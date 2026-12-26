@@ -33,6 +33,8 @@ import {
 } from '../../lib/passkey/credentials'
 import { accountHasPasskeyKey } from '../../lib/passkey/passkeyKey'
 import { PASSKEY_KINDS } from '../../lib/passkey/userHandle'
+import { NATIVE_CAPABILITIES } from '../../lib/native/runtime'
+import NativeCapabilityNotice from '../native/NativeCapabilityNotice'
 import AddressInput from '../ui/AddressInput'
 import AddressBookButton from '../ui/AddressBookButton'
 import QRScanner from '../ui/QRScanner'
@@ -466,6 +468,7 @@ function RecoverAccountPanel({ deps = {}, defaultOpen = false }) {
               restore that key from its phrase under Recovery ▸ Encryption key phrase, or use a passkey or device that
               has it.
             </p>
+            <NativeCapabilityNotice capability={NATIVE_CAPABILITIES.PASSKEY_PRF} />
             <div className="recover-step__actions">
               <button type="button" className="btn btn-primary" onClick={closeWizard}>
                 Done

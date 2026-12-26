@@ -20,7 +20,7 @@
  * and native (FR-003).
  */
 import { getRuntime, nativeCapability, NATIVE_CAPABILITIES, RUNTIMES } from '../native/runtime'
-import { nativeCredentialManager } from '../native/nativeCredentials'
+import { nativeCredentialManager, nativePasskeyCapability } from '../native/nativeCredentials'
 import { makeUserHandle, readUserHandle } from './userHandle'
 
 const RP_NAME = 'FairWins'
@@ -169,9 +169,9 @@ function mapCeremonyError(err) {
  * AuthenticatorUnavailable with the seam's reason otherwise, never a dead
  * ceremony against a WebView API that is not there).
  */
-function resolveCredentialManager() {
+export function resolveCredentialManager() {
   if (getRuntime() === RUNTIMES.WEB) return globalThis.navigator?.credentials
-  const capability = nativeCapability(NATIVE_CAPABILITIES.PASSKEY_CEREMONY)
+  const capability = nativePasskeyCapability()
   if (capability.state !== 'available') throw new AuthenticatorUnavailable(capability.reason)
   return nativeCredentialManager()
 }
@@ -186,7 +186,7 @@ export async function detectCapability(env = globalThis) {
   // platform bridge is the ceremony, and the seam's three-state answer is the
   // honest capability (spec 102, contract §2).
   if (getRuntime() !== RUNTIMES.WEB) {
-    const capability = nativeCapability(NATIVE_CAPABILITIES.PASSKEY_CEREMONY)
+    const capability = nativePasskeyCapability()
     return capability.state === 'available'
       ? { available: true, platformAuthenticator: true }
       : { available: false, reason: capability.reason }
@@ -390,7 +390,9 @@ export async function createCredential({ label, kind, userName = 'FairWins accou
   const publicKey = { x: toHex(point.slice(1, 33)), y: toHex(point.slice(33, 65)) }
 
   const ext = cred.getClientExtensionResults?.() ?? {}
-  const prfCapable = Boolean(ext.prf?.enabled ?? ext.prf?.results)
+  // Where the APP cannot ask (iOS), the passkey was not asked: `undefined`, never a stored "no".
+  const asked = nativeCapability(NATIVE_CAPABILITIES.PASSKEY_PRF).state === 'available'
+  const prfCapable = asked ? Boolean(ext.prf?.enabled ?? ext.prf?.results) : undefined
 
   // The user handle is KEPT, not discarded. It is the only key the platform
   // accepts for renaming a saved passkey later (`signalCurrentUserDetails`),
@@ -479,7 +481,9 @@ export async function getAssertion({ challenge, credentialId, prfSalt, discovera
   // guarantee is not.
   let assertion
   try {
-    const pinned = allowCredentials.length > 0
+    // Web only. A native request that is still open refuses the second one (iOS), and the sheet the
+    // member then completes would be lost. There the pinned request keeps the whole deadline.
+    const pinned = allowCredentials.length > 0 && getRuntime() === RUNTIMES.WEB
     try {
       assertion = await request(allowCredentials, pinned ? PINNED_CEREMONY_TIMEOUT_MS : timeoutMs)
     } catch (err) {

@@ -10,6 +10,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { __resetRuntimeForTests } from '../../../lib/native/runtime'
 
 const mockWallet = {
   address: '0x' + 'e'.repeat(40),
@@ -209,6 +210,7 @@ describe('RecoverAccountPanel', () => {
     expect(createCredential).toHaveBeenCalled()
     expect(createCredential.mock.calls[0][0].kind).toBeUndefined() // nobody here knows how the account was made
     expect(screen.getByText(/does not bring your encryption key/i)).toBeInTheDocument()
+    expect(screen.queryByText(/iPhone and iPad app/i)).toBeNull()
     // DECODED from real calldata, aimed at the account being recovered — the old assertion read
     // two arguments off a fake whose constructor discarded the address it was given.
     const tx = addOwnerPublicKey.mock.calls[0][0]
@@ -220,6 +222,22 @@ describe('RecoverAccountPanel', () => {
     const [rec] = knownCredentials()
     expect(rec.credentialId).toBe('cred-new')
     expect(rec.address.toLowerCase()).toBe(ACCOUNT.toLowerCase())
+  })
+
+  it('on the iPhone, does not send the member to a restore this app cannot do', async () => {
+    vi.stubGlobal('webkit', { messageHandlers: { bridge: { postMessage() {} } } })
+    __resetRuntimeForTests()
+    try {
+      const user = userEvent.setup()
+      renderPanel({ deps: baseDeps() })
+      await enterAndVerify(user)
+      await waitFor(() => expect(screen.getByTestId('recover-verified')).toBeInTheDocument())
+      await user.click(screen.getByRole('button', { name: 'Create & authorize new passkey' }))
+      expect(await screen.findByText(/in the iPhone and iPad app, a passkey cannot unlock/i)).toBeInTheDocument()
+    } finally {
+      vi.unstubAllGlobals()
+      __resetRuntimeForTests()
+    }
   })
 
   it('reports a reverted authorization honestly and does NOT record the credential', async () => {

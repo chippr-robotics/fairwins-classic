@@ -9,6 +9,8 @@ import { passkeyKind } from '../../lib/passkey/credentials'
 import { PASSKEY_KINDS } from '../../lib/passkey/userHandle'
 import { onSavedKeysChange } from '../../lib/passkey/seedChange'
 import { sessionCredential } from '../../lib/passkey/sessionCredential'
+import { nativeCapability, NATIVE_CAPABILITIES } from '../../lib/native/runtime'
+import NativeCapabilityNotice from '../native/NativeCapabilityNotice'
 import AccordionSection from './AccordionSection'
 import ActionSheet from './ActionSheet'
 import KeyRegistrationStatus, { LeftBehind, RegistrationTerms, SEEN_BY } from './KeyRegistrationStatus'
@@ -394,7 +396,9 @@ export default function EncryptionPhrasePanel() {
             In use here: {keyName(keys.inUse.seedId)}. Your other devices show the same name if they use the same key.
           </p>
         )}
-        {prfCapable === false ? (
+        {nativeCapability(NATIVE_CAPABILITIES.PASSKEY_PRF).state !== 'available' ? (
+          <NativeCapabilityNotice capability={NATIVE_CAPABILITIES.PASSKEY_PRF} />
+        ) : prfCapable === false ? (
           <p className="encryption-phrase__note" role="note">
             This passkey cannot hold an encryption key. Sign in with a passkey that can, on a device that supports it.
           </p>
