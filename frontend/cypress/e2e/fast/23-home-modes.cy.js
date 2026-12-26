@@ -79,7 +79,7 @@ describe('Home modes (spec 058)', () => {
     cy.get('section[aria-label="Create a challenge"]', { timeout: 10000 }).should('be.visible')
     // The bar belongs to this screen, not to the app.
     cy.visit('/wallet?tab=trade')
-    cy.contains('[role="tab"]', 'Swap', { timeout: 15000 }).should('exist')
+    cy.contains('Connect your wallet', { timeout: 15000 }).should('be.visible')
     cy.get('nav[aria-label="Home mode"]').should('not.exist')
   })
 

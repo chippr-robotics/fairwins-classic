@@ -242,7 +242,9 @@ describe('Accessibility', () => {
       expect($card.prop('tabIndex')).to.equal(0)
     })
     cy.contains('.quick-action-card', 'My Wagers').focus()
-    cy.focused().should('contain.text', 'My Wagers').type('{enter}')
+    cy.focused().should('contain.text', 'My Wagers')
+    // A real key press: the browser turns Enter into the click, which is the behaviour under test.
+    cy.press(Cypress.Keyboard.Keys.ENTER)
     cy.get('[role="dialog"]', { timeout: 5000 }).should('be.visible')
   })
 
@@ -377,7 +379,8 @@ describe('Accessibility', () => {
 
     // Present is not reachable: `be.visible` passes for an element scrolled outside a clipping
     // ancestor, which is exactly how a phone layout breaks without any test noticing.
-    cy.assertReachable('.home-wager-rows')
+    cy.assertReachable('[aria-labelledby="home-your-wagers"]')
+    cy.assertReachable('[aria-labelledby="home-other-wagers"]')
     cy.assertReachable('.theme-toggle')
     cy.assertReachable('.wallet-account-button, button[aria-label="Wallet Account"]')
   })
