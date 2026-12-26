@@ -4,7 +4,7 @@
  * confirmed, and this browser switches last.
  */
 import { Buffer } from 'node:buffer'
-import { Interface } from 'ethers'
+import { decodeFunctionData, parseAbi } from 'viem'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   noteKeyOpened, onOtherKeyRegistered, planRegistration, registeredKeyStatus, registerKey, registrationStore, SEND_AGAIN_AFTER_MS,
@@ -19,7 +19,6 @@ import { seedId } from '../seedId'
 import { sendPasskeyBatch } from '../sendBatch'
 import { CeremonyCancelled } from '../credentials'
 import { PASSKEY_KINDS } from '../userHandle'
-import { KEY_REGISTRY_ABI } from '../../../abis/KeyRegistry'
 import { getCurrentDocument } from '../../../utils/legalDocs'
 import { membershipChainId } from '../../../config/networks'
 import { bundlerRail, httpAnswer, rpcAnswer } from '../../../test/fixtures/bundler'
@@ -143,8 +142,8 @@ describe('sending one registration', () => {
   it('records the Terms in force with the key, as both sheets tell the member', async () => {
     await go()
     const [[[{ data }]]] = sendCalls.mock.calls
-    const { name, args } = new Interface(KEY_REGISTRY_ABI).parseTransaction({ data })
-    expect(name).toBe('registerKeyWithEligibility')
+    const abi = parseAbi(['function registerKeyWithEligibility(bytes publicKey, bytes32 termsVersionHash)'])
+    const { args } = decodeFunctionData({ abi, data }) // throws for any other function
     expect([...args]).toEqual([NEW_KEY, `0x${getCurrentDocument('terms').hash.replace(/^0x/, '')}`])
   })
 
