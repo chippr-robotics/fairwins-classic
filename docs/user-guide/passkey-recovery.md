@@ -37,6 +37,17 @@ warning until a second controller exists.
   recovers your account and the funds in it, but not those three. A new device
   tells you this; it does not create a second key unless you say it is your
   first time. Write the key down before you need it (next section).
+- **The exception is a new account whose passkey makes its encryption key.** The
+  app told you so when you created the account, and *Recovery → Encryption key
+  phrase* says so too. On another device that passkey opens the same key. FairWins
+  first looks for signs that you now use a different key, and asks you if it finds
+  nothing to compare with. Three things to know:
+  - Anyone who has that passkey can open your Bitcoin wallet, and any encrypted data
+    they can get. Removing the passkey from your account does not undo that. If someone
+    else may have it, move your bitcoin out.
+  - Only the account's first passkey can do this. One you add later cannot.
+  - If you switch to another key, your other devices do not learn of it. Restore the
+    new key there from its phrase.
 - A passkey you add from a device that holds the key can use the key in that
   same browser.
 

@@ -110,3 +110,57 @@ derivation constant, wrapping format or on-chain record changes.
   key or fails to answer (a new account excepted for the latter).
 - Other held seeds of the session's credential may READ (terms, backups, saved codes), from the same
   ceremony. Only the active seed encrypts.
+
+## A seed made by the account's first passkey (B-040)
+
+Providers: `frontend/src/lib/passkey/prfKeys.js` (`seedFromPrfOutput`), `passkeyKey.js`, `userHandle.js`.
+Only for accounts created while `VITE_PASSKEY_MAKES_KEY_ENABLED` is on. Every other account keeps the
+random seed above. **Everything in the first two tables is wallet-breaking if changed.**
+
+```text
+masterSeed = HKDF-SHA256(ikm = prfOutput, salt = 32 zero bytes, info = "fairwins-master-seed-v1", 32 bytes)
+```
+
+`prfOutput` is the one from the pipeline above, with the same `SALT_FAIRWINS_V1`. It must be exactly 32
+bytes, from an assertion (never the creation ceremony) with the user-verified flag, whose signature is
+by the account's initial owner key. The KEK comes from the same output with a different info string, so
+neither gives away the other, and the wrapped copy says nothing about the seed beyond its `seedId`.
+
+| PRF output | Seed | X25519 public key |
+|---|---|---|
+| `000102…1e1f` | `a6450442945f35c1bae8a28c96b561e67912bea255e52bd361252ef7ecd794b7` | `1e98985445ac016a41eced70fa22398bc87acd66e3eb4ba04c4e47dc1869c462` |
+| 32 × `ff` | `9c4b6c933c8165392f613baa3ece3cd8a1eb6188b385c72d1d70c6f77ed92abc` | `2c12ef61e36c28beb50060cb7e2f935c04dfc52b712bbd44a86da241880a3205` |
+
+The mark is the WebAuthn `user.id`, 24 bytes. It is not secret, and the password manager can see it.
+
+| Bytes | Field |
+|---|---|
+| 0-3 | `46 57 50 4b` ("FWPK") |
+| 4 | version, `1` |
+| 5 | `1` the account's first passkey, makes the seed; `2` added later, never makes one |
+| 6-7 | reserved, `0` |
+| 8-23 | random |
+
+- No magic ⇒ unmarked ⇒ the random-seed rules. Magic with any other version, kind, length or reserved
+  value ⇒ refused as made by a newer version, never read as unmarked.
+- Kinds 1 and 2 never get a random seed. If the mark first shows up in the assertion, `initMasterSeed`
+  records it and stops before it makes anything.
+- Kind 1 derives only when the session account is the counterfactual address of this passkey as sole
+  owner at nonce 0. Traces are compared with it: the registered key on every chain, the backup, Bitcoin
+  ledgers, other passkeys' copies, held copies, and codes locked with another key.
+
+| Found | Result |
+|---|---|
+| account made in this tab, no trace of another key | seed used |
+| something fits, nothing differs, everything was read | seed used, member told its name |
+| anything differs | refused, copy set aside in the held list |
+| nothing differs, something could not be read | refused as retryable, copy set aside |
+| nothing to compare with | member asked; their yes goes through the same comparison |
+
+- **Known gap.** A B-042 switch on another device is seen only if its key was registered, backed up, or
+  used in this browser. If the first key is still the registered one, another device opens the first key
+  and says so. The switch dialog warns of this before the switch.
+- **Known gap.** A build from before B-040 does not know the mark. It asks "Is this your first time?"
+  and makes a random seed after a yes.
+- Removing the passkey from the account does not change the seed. Whoever has the passkey can always
+  make it again.

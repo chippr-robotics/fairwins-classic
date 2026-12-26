@@ -336,4 +336,100 @@ function addressAfterChange(prev) {
       cy.get('@first').should('not.equal', address)
     })
   })
+
+  describe('an account whose passkey makes its encryption key (B-040)', () => {
+    const SEEDS = 'fairwins.passkey.wrappedSeeds.v1'
+    const word = (hex) => hex.padStart(64, '0')
+    const bytes = (hex) => `0x${word('20')}${word((hex.length / 2).toString(16))}${hex}`
+
+    /** Every network answers: this account registered `key` (hex, '' for none) and has no backup. */
+    function chainsAnswer(key) {
+      cy.intercept({ method: 'POST', url: /^https:\/\// }, (req) => {
+        const one = ({ method, id, params }) => {
+          const data = String(params?.[0]?.data ?? '')
+          const reads = { '0x857cdbb8': bytes(key), '0x6bd15a9f': bytes('') } // getPublicKey, getPointer
+          const answers = { eth_chainId: '0x89', eth_blockNumber: '0x20', eth_getCode: '0x', eth_getBalance: '0x0' }
+          const call = reads[data.slice(0, 10)] ?? `0x${word('0')}`
+          return { jsonrpc: '2.0', id, result: method === 'eth_call' ? call : (answers[method] ?? '0x0') }
+        }
+        const rpc = Array.isArray(req.body) ? req.body : [req.body]
+        if (!rpc[0]?.jsonrpc) return req.reply({ statusCode: 503, body: '' })
+        return req.reply({ statusCode: 200, body: Array.isArray(req.body) ? rpc.map(one) : one(req.body) })
+      })
+    }
+
+    function openWallet() {
+      cy.visit('/wallet?tab=settings')
+      cy.get('#wallet-display-header', { timeout: 40000 }).should('exist').click()
+      cy.contains('button', /receive bitcoin/i, { timeout: 20000 }).click()
+      cy.contains('button', /unlock with your passkey/i, { timeout: 20000 }).click()
+    }
+
+    /** The same passkey, storage as another device would have it. */
+    function becomeAnotherDevice() {
+      cy.window().then((win) => {
+        for (const key of [SEEDS, 'fairwins.passkey.heldSeeds.v1', 'fairwins.bitcoin.ledger.v1']) win.localStorage.removeItem(key)
+        win.sessionStorage.clear()
+      })
+    }
+
+    function expectNoWallet() {
+      cy.get('.address-qr-address--bitcoin').should('not.exist')
+      cy.window().then((win) => expect(win.localStorage.getItem(SEEDS), 'no key was taken into use').to.equal(null))
+    }
+
+    beforeEach(() => {
+      // Off in every build (`config/passkeyMakesKey.js`). A dev server reads this instead.
+      cy.on('window:before:load', (win) => {
+        win.__fwPasskeyMakesKey__ = true
+      })
+      chainsAnswer('')
+      addAuthenticator({ prf: true })
+      cy.visit('/fairwins')
+      cy.contains('button', /connect wallet/i).click()
+      choosePasskey()
+      expectConnected()
+      openWallet()
+      shownAddress().as('original')
+      becomeAnotherDevice()
+    })
+
+    it('[BTC-07] bitcoin.passkey-makes-key — another device asks first, and then opens the same wallet', () => {
+      openWallet()
+      cy.contains(/nothing this account has published shows/i, { timeout: 20000 }).should('be.visible')
+      expectNoWallet()
+
+      cy.visit('/wallet?tab=security#encryption-key')
+      cy.get('#encryption-key-region', { timeout: 40000 }).should('be.visible')
+      cy.contains('button', /register encryption key/i).click()
+      cy.contains('[role="dialog"]', /if you switched to another key on a different device/i, { timeout: 20000 }).should('be.visible')
+      expectNoWallet()
+      cy.contains('button', /use my passkey.s key/i).click()
+      // There is no bundler here, so the registration itself fails. The key is made before that.
+      cy.window({ timeout: 30000 }).should((win) => expect(win.localStorage.getItem(SEEDS)).to.be.a('string'))
+
+      openWallet()
+      cy.get('@original').then((original) => shownAddress().should('equal', original))
+    })
+
+    it('[BTC-08] bitcoin.passkey-makes-key — a different registered key stops it, until the member decides', () => {
+      chainsAnswer('11'.repeat(32))
+      openWallet()
+      cy.contains(/we found another encryption key for this account/i, { timeout: 30000 }).should('be.visible')
+      expectNoWallet()
+
+      cy.visit('/wallet?tab=security#encryption-phrase')
+      cy.get('#encryption-phrase-region', { timeout: 40000 }).should('be.visible')
+      cy.contains(/no key is in use here yet/i).should('exist')
+      cy.contains('.encryption-phrase__keys button', /^switch$/i).click()
+      cy.contains('button', /check it with my passkey/i).click()
+      cy.contains(/nothing has changed yet/i, { timeout: 20000 }).should('be.visible')
+      cy.contains(/it is not the encryption key registered on/i).should('exist')
+      cy.contains('button', /switch to this key/i).click()
+      cy.contains(/this browser now uses key/i, { timeout: 20000 }).should('be.visible')
+
+      openWallet()
+      cy.get('@original').then((original) => shownAddress().should('equal', original))
+    })
+  })
 })

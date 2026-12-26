@@ -22,7 +22,7 @@ import {
   encodeExtensionBinaries,
   decodePrfResults,
 } from '../../lib/native/nativeCredentials'
-import { createCredential, getAssertion, detectCapability, AuthenticatorUnavailable } from '../../lib/passkey/credentials'
+import { createCredential, getAssertion, userHandleKind, detectCapability, AuthenticatorUnavailable } from '../../lib/passkey/credentials'
 import { __resetRuntimeForTests } from '../../lib/native/runtime'
 
 const b64u = (bytes) => Buffer.from(bytes).toString('base64url')
@@ -102,6 +102,16 @@ describe('native passkey bridge', () => {
     expect(result.signature).toEqual(new Uint8Array(64).fill(9))
     expect(result.authenticatorData).toEqual(new Uint8Array(37).fill(7))
     expect(result.prfOutput).toEqual(new Uint8Array(prfBytes))
+  })
+
+  it('the user handle comes back whole, so the mark in it is read on native too (B-040)', async () => {
+    const handle = Buffer.from('FWPK\x01\x01\x00\x00' + 'r'.repeat(16), 'latin1')
+    const json = assertionJson({ prf: Buffer.alloc(32, 4) })
+    json.response.userHandle = b64u(handle)
+    const manager = nativeCredentialManager({ loadPlugin: async () => ({ getCredential: async () => json, createCredential: vi.fn() }) })
+    const { userHandle } = await getAssertion({ challenge: new Uint8Array(32), deps: { credentials: manager } })
+    expect(userHandle).toBe(b64u(handle))
+    expect(userHandleKind(userHandle)).toBe(1)
   })
 
   it('createCredential over the bridge yields the P-256 point and prfCapable', async () => {

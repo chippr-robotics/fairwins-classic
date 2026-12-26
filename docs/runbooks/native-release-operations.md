@@ -87,3 +87,39 @@ before any store submission, record outcomes on the release issue:
   `docs/runbooks/hardware-wallet-staging-validation.md` (native addendum).
 - A share link from a messaging app landing on the linked surface through the
   unlock gate; the same link on a clean device serving the web app.
+
+### The same key from one passkey on web, iOS and Android (B-040)
+
+`VITE_PASSKEY_MAKES_KEY_ENABLED` makes new accounts take their encryption key from their passkey. It is
+**off by default** and set in no build. Do not set it for members until this has passed. If one platform
+answers PRF differently, a member's Bitcoin wallet looks empty there.
+
+Use a staging build with the switch on, for web, iOS and Android, from the same commit. Use a new
+account with nothing of value in it (a little POL, if gas is not sponsored, for step 4). Never write down a PRF output, a key or a phrase. Compare the first
+Bitcoin address and the key's short name (*Recovery → Encryption key phrase*, "In use here: Key …").
+
+1. On device A, create an account. Check that the sign-up screen says what the passkey opens.
+2. Unlock Bitcoin. Note the first `bc1q…` address and the key's name. Do not register the key.
+3. On device B, with the passkey synced, sign in to the same account and unlock Bitcoin. The app must
+   **ask** and show no address.
+4. Under *Recovery → Encryption key*, choose **Register Encryption Key**, then **Use my passkey's key**.
+   The name and the first address must equal those from step 2.
+5. On device C, sign in and unlock. The key is registered now, so it must open **without** a question, with
+   a notice that gives the same name. The first address must be the same.
+
+| Provider | Create on | Then open on |
+|---|---|---|
+| iCloud Keychain | iOS app | Safari on macOS, Safari on iOS, Chrome on macOS |
+| iCloud Keychain | Safari on macOS | iOS app |
+| Google Password Manager | Android app | Chrome on Android, Chrome on a desktop |
+| Google Password Manager | Chrome on a desktop | Android app |
+| any (phone used through a QR code) | either app | a desktop browser without the passkey |
+
+Record device, OS and browser versions, and pass or fail per row. A different address, or a device that
+opens a wallet in step 3 without asking, is a **red stop**. A device without PRF must say that encrypted
+features are not available, and that is a pass. A device that asks "Is this your first time?" got no mark
+back from the provider: record it as a fail for that provider and do not answer yes.
+
+To enable after a pass: add `--build-arg VITE_PASSKEY_MAKES_KEY_ENABLED=true` to the web build and the same
+variable to the native builds, in one change. Do it only once most members no longer run a build from
+before B-040, which does not know the mark. Turning it off later affects new accounts only.

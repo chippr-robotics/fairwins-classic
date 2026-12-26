@@ -21,7 +21,9 @@ import PropTypes from 'prop-types'
 import { usePasskeyAccount } from '../../hooks/usePasskeyAccount'
 import { useWallet } from '../../hooks/useWalletManagement'
 import { readSession } from '../../connectors/passkey'
-import { createCredential, rememberCredential } from '../../lib/passkey/credentials'
+import { createCredential, passkeyKind, rememberCredential } from '../../lib/passkey/credentials'
+import { accountKeyIsPasskeys, isFirstPasskey } from '../../lib/passkey/passkeyKey'
+import { PASSKEY_KINDS } from '../../lib/passkey/userHandle'
 import {
   encodeAddPasskeyOwner,
   encodeAddWalletOwner,
@@ -54,6 +56,16 @@ function mayHoldOnlyKeyCopy(account, credentialId, controllers, deps) {
   } catch {
     return true
   }
+}
+
+/**
+ * Does this controller make the account's encryption key by itself (B-040)? Its own mark says so. For
+ * one this browser never signed in with, the session's mark says how the account was made.
+ */
+function makesAccountKey(account, controller, sessionId, storage) {
+  if (controller?.kind !== 'passkey' || !account) return false
+  if (passkeyKind(controller.credentialId, storage) === PASSKEY_KINDS.FIRST) return true
+  return accountKeyIsPasskeys(sessionId, storage) && isFirstPasskey(account, controller.ownerBytes)
 }
 
 /** `sendCalls` resolves on failure too. A result with no `state` is not a UserOp: leave it alone. */
@@ -115,7 +127,12 @@ function ControllersPanel({ deps = {}, defaultOpen = false }) {
   const addPasskey = useCallback(
     () =>
       run(async () => {
-        const cred = await (deps.createCredential ?? createCredential)({ label: 'New device', deps })
+        // The passkey this session signed in with, not merely the first one this browser knows.
+        const credentialId = readSession(deps.storage)?.credentialId
+        // On such an account the new passkey must never make a key of its own (B-040).
+        const passkeyKey = accountKeyIsPasskeys(credentialId, deps.storage)
+        const kind = passkeyKey ? PASSKEY_KINDS.ADDED : undefined
+        const cred = await (deps.createCredential ?? createCredential)({ label: 'New device', kind, deps })
         const res = await sendCalls([{ target: address, data: encodeAddPasskeyOwner(cred.publicKey) }])
         // Remember it even when unconfirmed: the change may still land, and this browser is the
         // only place that knows the new passkey's public key.
@@ -125,8 +142,6 @@ function ControllersPanel({ deps = {}, defaultOpen = false }) {
         // confirmation check: an addition that lands late must still find its copy here.
         let granted = false
         if (res?.state !== 'failed') try {
-          // The passkey this session signed in with, not merely the first one this browser knows.
-          const credentialId = readSession(deps.storage)?.credentialId
           const seed = await unwrapMasterSeed({ account: address, credentialId, deps })
           await wrapForController({ account: address, seed, credentialId: cred.credentialId, deps })
           granted = true
@@ -137,7 +152,9 @@ function ControllersPanel({ deps = {}, defaultOpen = false }) {
         if (!granted) {
           setNotice({
             kind: 'info',
-            text: 'Passkey added. It does not hold your encryption key, so it cannot open your Bitcoin wallet, backup or private terms. Keep the device that can.',
+            text: passkeyKey
+              ? 'Passkey added. It does not hold your encryption key, so it cannot open your Bitcoin wallet, backup or private terms. Keep your first passkey, which can.'
+              : 'Passkey added. It does not hold your encryption key, so it cannot open your Bitcoin wallet, backup or private terms. Keep the device that can.',
           })
         }
       }),
@@ -458,6 +475,12 @@ function ControllersPanel({ deps = {}, defaultOpen = false }) {
             This passkey may hold the only copy of your encryption key in this browser. Without it you may lose
             access to your Bitcoin wallet, backup and private terms for good. First sign in with it and write the key
             down under Encryption key phrase, or move your bitcoin out.
+          </p>
+        )}
+        {makesAccountKey(address, pendingRemoval, readSession(deps.storage)?.credentialId, deps.storage) && (
+          <p className="action-sheet__warn" data-testid="removal-keeps-key">
+            Removing this passkey does not take your encryption key back. Anyone who has the passkey can still open your
+            Bitcoin wallet, and any encrypted data they can get. If someone else may have it, move your bitcoin out.
           </p>
         )}
         {busy && <p className="action-sheet__progress">Removing… confirm any prompts.</p>}

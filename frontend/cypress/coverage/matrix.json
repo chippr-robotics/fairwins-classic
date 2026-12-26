@@ -1762,6 +1762,18 @@
           ]
         },
         {
+          "id": "bitcoin.passkey-makes-key",
+          "name": "With a new account's passkey on another device, be asked before its key is used, get the same Bitcoin wallet back, and be stopped when a different key is registered",
+          "status": "covered",
+          "tier": "account-native",
+          "depth": "flow",
+          "risk": "custody",
+          "tests": [
+            "frontend/cypress/e2e/passkey/bitcoin-receive.cy.js::BTC-07",
+            "frontend/cypress/e2e/passkey/bitcoin-receive.cy.js::BTC-08"
+          ]
+        },
+        {
           "id": "bitcoin.fee-quote-expiry",
           "name": "Be refused a stale fee quote rather than signing at the wrong fee",
           "status": "covered",

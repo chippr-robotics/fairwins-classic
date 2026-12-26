@@ -7,6 +7,7 @@
  *   1. Recover the per-account master seed with the WebAuthn PRF extension — ONE
  *      assertion ceremony (prfKeys.js). A new seed is made only for an account created
  *      in this tab, or when the member says this is their first use (createMasterSeed).
+ *      For an account made since B-040 the seed is made BY its first passkey (passkeyKey.js).
  *   2. Deterministically derive the X25519 + X-Wing keypairs from that seed
  *      (crypto/envelopeEncryption.js seed helpers). Same seed ⇒ same keys for
  *      every controller that holds it.
@@ -27,6 +28,9 @@ import { announceSavedKeysChange, announceSeedChange } from './seedChange'
 import { checkSeed } from './seedChecks'
 import { findSeedEvidence, SEED_STATES } from './seedEvidence'
 import { clearNewAccount, isNewAccount } from './newAccount'
+import { passkeyKind } from './credentials'
+import { openPasskeyKey, refuseByKind } from './passkeyKey'
+import { PASSKEY_KINDS } from './userHandle'
 import { deriveKeyPairFromSeed, deriveXWingKeyPairFromSeed } from '../../utils/crypto/envelopeEncryption'
 
 const NO_SEED = {
@@ -79,6 +83,7 @@ function requireCredential(account, credentialId) {
  * copy for this credential is unwrapped; an account created in this very tab gets its first seed;
  * everything else throws, with `code` naming the state:
  *   store-unreadable | unlock-failed | other-passkey | exists-elsewhere | unverified | records-unreadable | not-found
+ * and the `passkey-key-…` ones of passkeyKey.js.
  *
  * @param {object} opts
  * @param {string} opts.account - passkey smart-account address
@@ -114,6 +119,13 @@ async function seedsFor({ account, credentialId, create = false, deps, open }) {
   requireCredential(account, credentialId)
   const store = deps.store ?? blobStore()
   if (store.get(account, credentialId)) return open({ account, credentialId, deps })
+  const kind = passkeyKind(credentialId, deps.storage)
+  if (kind === PASSKEY_KINDS.FIRST) {
+    const seed = await openPasskeyKey({ account, credentialId, create, deps })
+    if (!seed) throw new EncryptionUnavailable(NO_SEED[SEED_STATES.RECORDS_UNREADABLE], SEED_STATES.RECORDS_UNREADABLE)
+    ;(deps.clearNewAccount ?? clearNewAccount)()
+    return { seed, others: [] }
+  }
   const missing = await missingSeed({ account, store, deps })
   // That took a network read. Another call may have written this passkey's copy meanwhile.
   if (store.get(account, credentialId)) return open({ account, credentialId, deps })
@@ -121,19 +133,26 @@ async function seedsFor({ account, credentialId, create = false, deps, open }) {
   // can SEE is: the passkey may already have been used on another device.
   const unproven = missing.code !== 'other-passkey' && missing.code !== SEED_STATES.EXISTS_ELSEWHERE
   const mayCreate = create ? missing.canCreate : unproven && (deps.isNewAccount ?? isNewAccount)(account, credentialId)
+  // A marked passkey that does not make the key must not get a random one, whoever asks (B-040).
+  if (mayCreate || missing.canCreate) {
+    const refused = refuseByKind(kind)
+    if (refused) throw refused
+  }
   if (!mayCreate) throw missing
   return { seed: await firstSeed({ account, credentialId, deps }), others: [] }
 }
 
 /**
- * The 28 words for the seed in use here. Always a fresh passkey prompt, and never makes a seed:
- * with no copy in this browser it throws the same reason `resolveMasterSeed` would.
+ * The 28 words for the seed in use here. Always a fresh passkey prompt, and never makes a RANDOM seed:
+ * with no copy in this browser it throws the same reason `resolveMasterSeed` would. A passkey that makes
+ * its account's key opens it here under the same rules as anywhere else.
  */
 export async function readSeedPhrase({ account, credentialId, deps = {} }) {
   requireCredential(account, credentialId)
   const store = deps.store ?? blobStore()
-  if (!store.get(account, credentialId)) throw await missingSeed({ account, store, deps })
-  const seed = await unwrapMasterSeed({ account, credentialId, deps })
+  const makesKey = passkeyKind(credentialId, deps.storage) === PASSKEY_KINDS.FIRST
+  if (!store.get(account, credentialId) && !makesKey) throw await missingSeed({ account, store, deps })
+  const seed = await resolveMasterSeed({ account, credentialId, deps })
   try {
     return seedToPhrase({ account, seed })
   } finally {

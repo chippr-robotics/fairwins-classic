@@ -3,6 +3,10 @@ import { useWallet } from '../../hooks/useWalletManagement'
 import { checkSeedPhrase, readSeedPhrase, restoreSeedPhrase } from '../../lib/passkey/encryption'
 import { applyKeySwitch, prepareKeySwitch } from '../../lib/passkey/keySwitch'
 import { listSavedKeys } from '../../lib/passkey/prfKeys'
+import { keyName } from '../../lib/passkey/keyName'
+import { accountKeyIsPasskeys, passkeyKeyName } from '../../lib/passkey/passkeyKey'
+import { passkeyKind } from '../../lib/passkey/credentials'
+import { PASSKEY_KINDS } from '../../lib/passkey/userHandle'
 import { onSavedKeysChange } from '../../lib/passkey/seedChange'
 import { sessionCredential } from '../../lib/passkey/sessionCredential'
 import AccordionSection from './AccordionSection'
@@ -77,9 +81,6 @@ function Checks({ checks }) {
   )
 }
 
-/** A seed's public name, short enough to compare by eye. */
-const keyName = (id) => (id ? `Key ${id.slice(0, 4)} ${id.slice(4, 8)}` : 'Key without a name')
-
 /**
  * How the list, its button and the sheet call a saved key. Those without a name are numbered in the
  * order they are listed, so no two buttons say the same.
@@ -136,13 +137,14 @@ function SavedKeys({ keys, onSwitch }) {
     )
   }
   if (keys.saved.length === 0) return null
+  // The key a passkey makes is set aside unused when it does not fit what the account shows (B-040).
+  const intro = keys.inUse
+    ? 'This passkey has more than one encryption key here. The one in use locks new things and opens your Bitcoin wallet.'
+    : 'No key is in use here yet. Choose Switch to compare a saved key with what your account has published. You decide after that.'
   return (
     <div className="encryption-phrase__saved">
       <h4 id="encryption-phrase-saved">Keys saved in this browser</h4>
-      <p className="section-description">
-        This passkey has more than one encryption key here. The one in use locks new things and opens your Bitcoin
-        wallet.
-      </p>
+      <p className="section-description">{intro}</p>
       <ul role="list" aria-labelledby="encryption-phrase-saved" className="encryption-phrase__keys">
         {keys.inUse && (
           <li>
@@ -190,7 +192,7 @@ function SwitchSide({ title, side, children }) {
   )
 }
 
-function SwitchReview({ prepared }) {
+function SwitchReview({ prepared, otherDevices }) {
   return (
     <>
       <p key="review" className="action-sheet__text" role="status" tabIndex={-1} ref={takeFocus}>
@@ -221,6 +223,12 @@ function SwitchReview({ prepared }) {
           saved here.
         </li>
         <li>FairWins tabs already open in this browser close their Bitcoin wallet and ask for your passkey again.</li>
+        {otherDevices && (
+          <li>
+            Other devices: they do not learn of this switch. This account’s first passkey still makes its own key there,
+            unless a registered key or a backup shows another one. To use this key there too, restore it from its phrase.
+          </li>
+        )}
       </ul>
       <p className="action-sheet__text">
         What does not change: no key is deleted, and a switch sends nothing to a network. {registeredKeyLine(prepared)}
@@ -250,6 +258,12 @@ export default function EncryptionPhrasePanel() {
   if (loginMethod !== 'passkey' || !address) return null
 
   const { credentialId, prfCapable } = sessionCredential(address)
+  const keys = readSavedKeys(address, credentialId)
+  // True only of the key the passkey makes: after a switch the one in use lives here and nowhere else.
+  const makesKeyInUse =
+    passkeyKind(credentialId) === PASSKEY_KINDS.FIRST &&
+    Boolean(keys) &&
+    (!keys.inUse || (Boolean(keys.inUse.seedId) && keys.inUse.seedId === passkeyKeyName(credentialId)))
   const differs = checks?.some((c) => c.state === 'differs')
 
   const close = () => {
@@ -302,10 +316,19 @@ export default function EncryptionPhrasePanel() {
     <>
       <AccordionSection id="encryption-phrase" title="Encryption key phrase" summary="Move your encryption key to another device">
         <p className="section-description">
-          Your encryption key opens your Bitcoin wallet, your encrypted backup and your private wager terms. It is
-          saved only in the browser or app where it was set up, and it does not follow your passkey. Write it down as
-          28 words to restore it somewhere else.
+          Your encryption key opens your Bitcoin wallet, your encrypted backup and your private wager terms.{' '}
+          {makesKeyInUse
+            ? 'Your passkey makes it, on any device where the passkey syncs and that supports this. Anyone who has the ' +
+              'passkey can open them too, and removing the passkey from your account does not undo that. Write the key ' +
+              'down as 28 words in case you lose the passkey.'
+            : 'It is saved only in the browser or app where it was set up, and it does not follow your passkey. Write it ' +
+              'down as 28 words to restore it somewhere else.'}
         </p>
+        {makesKeyInUse && keys.inUse && (
+          <p className="section-description">
+            In use here: {keyName(keys.inUse.seedId)}. Your other devices show the same name if they use the same key.
+          </p>
+        )}
         {prfCapable === false ? (
           <p className="encryption-phrase__note" role="note">
             This passkey cannot hold an encryption key. Sign in with a passkey that can, on a device that supports it.
@@ -321,7 +344,7 @@ export default function EncryptionPhrasePanel() {
               </button>
             </div>
             <SavedKeys
-              keys={readSavedKeys(address, credentialId)}
+              keys={keys}
               onSwitch={(key) => {
                 setTarget(key)
                 setSheet('switch')
@@ -491,16 +514,19 @@ export default function EncryptionPhrasePanel() {
         {!switched && (
           <>
             {prepared ? (
-              <SwitchReview prepared={prepared} />
+              <SwitchReview prepared={prepared} otherDevices={accountKeyIsPasskeys(credentialId)} />
             ) : (
               <>
                 <p className="action-sheet__text">
-                  You are about to use {target?.label} in this browser instead of the key in use. We open both
-                  keys with your passkey and compare them with what your account has published. You decide after that.
+                  {keys?.inUse
+                    ? `You are about to use ${target?.label} in this browser instead of the key in use. We open both keys with your passkey and compare them with what your account has published. You decide after that.`
+                    : `You are about to use ${target?.label} in this browser. We open it with your passkey and compare it with what your account has published. You decide after that.`}
                 </p>
-                <p className="action-sheet__warn">
-                  If you have not written down the key in use, close this and choose Show my phrase first.
-                </p>
+                {keys?.inUse && (
+                  <p className="action-sheet__warn">
+                    If you have not written down the key in use, close this and choose Show my phrase first.
+                  </p>
+                )}
               </>
             )}
             {problem}
@@ -523,10 +549,14 @@ export default function EncryptionPhrasePanel() {
                   {busy
                     ? prepared
                       ? 'Switching…'
-                      : 'Checking both keys…'
+                      : keys?.inUse
+                        ? 'Checking both keys…'
+                        : 'Checking the key…'
                     : prepared
                       ? 'Switch to this key'
-                      : 'Check both with my passkey'}
+                      : keys?.inUse
+                        ? 'Check both with my passkey'
+                        : 'Check it with my passkey'}
                 </button>
               )}
             </div>

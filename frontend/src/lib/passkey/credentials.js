@@ -21,6 +21,7 @@
  */
 import { getRuntime, nativeCapability, NATIVE_CAPABILITIES, RUNTIMES } from '../native/runtime'
 import { nativeCredentialManager } from '../native/nativeCredentials'
+import { makeUserHandle, readUserHandle } from './userHandle'
 
 const RP_NAME = 'FairWins'
 const CREDENTIALS_KEY = 'fairwins.passkey.credentials.v1'
@@ -253,6 +254,23 @@ export function isTransactComplete(record) {
   return Boolean(record?.credentialId && record?.publicKey?.x && record?.publicKey?.y)
 }
 
+/**
+ * How this passkey relates to its account's encryption key (userHandle.js), from the user handle its
+ * provider gave us. `null` for an unmarked passkey, and for one whose handle nobody has seen yet.
+ */
+export function passkeyKind(credentialId, storage = globalThis.localStorage) {
+  return userHandleKind(knownCredentials(storage).find((c) => c.credentialId === credentialId)?.userId)
+}
+
+/** The same, for a `userHandle` as `getAssertion` returns it. */
+export function userHandleKind(userHandle) {
+  try {
+    return userHandle ? readUserHandle(base64urlToBytes(userHandle)) : null
+  } catch {
+    return null
+  }
+}
+
 export function forgetCredential(credentialId, storage = globalThis.localStorage) {
   const list = knownCredentials(storage).filter((c) => c.credentialId !== credentialId)
   storage.setItem(CREDENTIALS_KEY, JSON.stringify(list))
@@ -328,14 +346,17 @@ const b64url = (buf) => {
  * Requests the PRF extension (FR-012) and a platform authenticator with user
  * verification. Returns { credentialId, publicKey: {x, y}, prfCapable, label }.
  *
+ * `kind` marks the passkey for life (userHandle.js, B-040). Pass FIRST only for a new account whose
+ * member was told what that means, and only behind `passkeyMakesKey()`.
+ *
  * `deps` is injectable for tests: { credentials, rpId }.
  */
-export async function createCredential({ label, userName = 'FairWins account', timeoutMs, deps = {} } = {}) {
+export async function createCredential({ label, kind, userName = 'FairWins account', timeoutMs, deps = {} } = {}) {
   const credentials = deps.credentials ?? resolveCredentialManager()
   if (!credentials) throw new AuthenticatorUnavailable('no credential manager in this context')
 
   const challenge = crypto.getRandomValues(new Uint8Array(32))
-  const userId = crypto.getRandomValues(new Uint8Array(16))
+  const userId = makeUserHandle(kind)
 
   let cred
   try {

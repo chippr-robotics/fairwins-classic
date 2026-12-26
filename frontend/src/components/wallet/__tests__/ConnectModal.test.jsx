@@ -11,7 +11,7 @@
  * the dialog OPENS on that chooser (unlock in one tap) instead of methods →
  * Passkey → chooser, with every connector still one tap away.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -483,5 +483,35 @@ describe('ConnectModal — recovery when the account cannot be confirmed (spec 1
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/should start with 0x/i)
     expect(mockWallet.connectWallet).not.toHaveBeenCalled()
+  })
+})
+
+describe('a new account whose passkey makes its encryption key (B-040)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  const openPicker = async () => {
+    markExplainerSeen()
+    render(<ConnectModal />)
+    await userEvent.click(screen.getByRole('button', { name: /passkey/i }))
+    return screen.getByRole('button', { name: 'Create a new account' })
+  }
+
+  it('says nothing and asks for nothing new while the switch is off', async () => {
+    const create = await openPicker()
+    expect(screen.queryByTestId('passkey-key-disclosure')).toBeNull()
+    expect(create).not.toHaveAttribute('aria-describedby')
+    await userEvent.click(create)
+    expect(mockWallet.connectWallet).toHaveBeenCalledWith('fairwinsPasskey', { mode: 'sign-up' })
+  })
+
+  it('tells the member first, on the button itself for a screen reader', async () => {
+    vi.stubEnv('VITE_PASSKEY_MAKES_KEY_ENABLED', 'true')
+    const create = await openPicker()
+    expect(create).toHaveAccessibleDescription(
+      'If you create an account, its passkey also opens your Bitcoin wallet and encrypted data, on any device where it ' +
+        'syncs and that supports this. Anyone who has the passkey can open them too. Removing it from your account later ' +
+        'does not undo that.'
+    )
+    await userEvent.click(create)
+    expect(mockWallet.connectWallet).toHaveBeenCalledWith('fairwinsPasskey', { mode: 'sign-up', passkeyMakesKey: true })
   })
 })

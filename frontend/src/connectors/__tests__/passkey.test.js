@@ -37,7 +37,7 @@ vi.mock('../../config/contracts', () => ({
 import { passkeyConnector, readSession, writeSession, PASSKEY_CONNECTOR_ID } from '../passkey'
 import { ChainNotSupportedError } from '../../lib/passkey/smartAccount'
 import { isNewAccount } from '../../lib/passkey/newAccount'
-import { rememberCredential, knownCredentials, isTransactComplete } from '../../lib/passkey/credentials'
+import { rememberCredential, knownCredentials, isTransactComplete, passkeyKind } from '../../lib/passkey/credentials'
 import { computeAccountAddress, publicKeyToOwnerBytes } from '../../lib/passkey/smartAccount'
 /*
  * `@noble/curves/nist.js`, not `p256.js`. The dependabot bump to @noble/curves 2.x (#1157)
@@ -83,6 +83,24 @@ beforeEach(() => {
 })
 
 describe('connect', () => {
+  it('sign-up marks the passkey only when the screen that told the member asks for it (B-040)', async () => {
+    for (const [opts, kind] of [[{}, undefined], [{ passkeyMakesKey: true }, 1]]) {
+      const { connector, deps } = makeConnector()
+      await connector.connect({ mode: 'sign-up', ...opts })
+      expect(deps.createCredential.mock.calls[0][0].kind).toBe(kind)
+    }
+  })
+
+  it('sign-in on a new device remembers the user handle, which holds the mark', async () => {
+    const userHandle = btoa('FWPK\x01\x01\x00\x00' + 'r'.repeat(16))
+    const { connector } = makeConnector({
+      getAssertion: vi.fn().mockResolvedValue({ credentialId: 'cred-1', userHandle }),
+      resolveAccount: vi.fn().mockResolvedValue({ address: ACCOUNT, publicKey: PUBLIC_KEY }),
+    })
+    await connector.connect({ mode: 'sign-in' })
+    expect(passkeyKind('cred-1')).toBe(1)
+  })
+
   it('sign-up: creates a credential, derives the counterfactual address, persists the session', async () => {
     const { connector } = makeConnector()
     const out = await connector.connect({ chainId: 80002 })

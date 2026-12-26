@@ -33,6 +33,8 @@ import AddressBookPanel from '../components/account/AddressBookPanel'
 import CallsignPanel from '../components/account/CallsignPanel'
 import BackupPanel from '../components/account/BackupPanel'
 import AccordionGroup from '../components/account/AccordionGroup'
+import { ASK_ABOUT_PASSKEY_KEY } from '../lib/passkey/passkeyKey'
+import PasskeyKeyQuestion from '../components/account/PasskeyKeyQuestion'
 import EncryptionPhrasePanel from '../components/account/EncryptionPhrasePanel'
 import AccordionSection from '../components/account/AccordionSection'
 import ActionSheet from '../components/account/ActionSheet'
@@ -304,7 +306,7 @@ function WalletPage() {
     } catch (err) {
       if (err.canCreate && !createSeed) {
         // Nothing we can read says a key exists, which is not proof. Only the member knows.
-        setConfirmFirstKey(address)
+        setConfirmFirstKey({ account: address, passkeyKey: err.code === ASK_ABOUT_PASSKEY_KEY })
       } else if (err.canAllowElsewhere) {
         setConfirmElsewhere({ account: address, message: err.message })
       } else if (err.name === 'EncryptionUnavailable') {
@@ -630,7 +632,7 @@ function WalletPage() {
                           )}
                         </div>
                         <ActionSheet
-                          open={Boolean(address) && confirmFirstKey === address}
+                          open={Boolean(address) && confirmFirstKey?.account === address && !confirmFirstKey.passkeyKey}
                           onClose={() => setConfirmFirstKey(null)}
                           title="Is this your first time?"
                         >
@@ -652,6 +654,11 @@ function WalletPage() {
                             </button>
                           </div>
                         </ActionSheet>
+                        <PasskeyKeyQuestion
+                          open={Boolean(address) && confirmFirstKey?.account === address && confirmFirstKey.passkeyKey}
+                          onClose={() => setConfirmFirstKey(null)}
+                          onUse={() => handleRegisterKey({ createSeed: true })}
+                        />
                         <ActionSheet
                           open={Boolean(address) && confirmElsewhere?.account === address}
                           onClose={() => setConfirmElsewhere(null)}
