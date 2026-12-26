@@ -1452,7 +1452,7 @@ describe('MyMarketsModal', () => {
       await waitFor(() => expect(sendCalls).toHaveBeenCalledTimes(2))
     })
 
-    const resolve = async (sendCalls) => {
+    const resolve = async (sendCalls, options) => {
       passkey(sendCalls)
       const user = userEvent.setup()
       const active = {
@@ -1460,7 +1460,7 @@ describe('MyMarketsModal', () => {
         resolutionType: 0, status: 'active', marketType: 'friend', tradingEndTime: Date.now() - 86_400_000, chainId: 63,
       }
       await act(async () => {
-        renderWithProviders(<MyMarketsModal isOpen onClose={mockOnClose} friendMarkets={[active]} />)
+        renderWithProviders(<MyMarketsModal isOpen onClose={mockOnClose} friendMarkets={[active]} />, options)
       })
       await user.click(screen.getByRole('tab', { name: /created/i }))
       await user.click(await screen.findByRole('button', { name: /^resolve$/i }))
@@ -1470,6 +1470,14 @@ describe('MyMarketsModal', () => {
       await user.click(confirm)
       return { user, confirm }
     }
+
+    it('reads the wagers again as soon as a resolution lands, before Done is pressed', async () => {
+      const refresh = vi.fn()
+      const sendCalls = vi.fn().mockResolvedValue({ txHash: '0x' + 'a'.repeat(64) })
+      await resolve(sendCalls, { friendMarketsContext: { ...defaultFriendMarketsContext, refresh } })
+      expect(await screen.findByRole('button', { name: 'Done' })).toBeInTheDocument()
+      expect(refresh).toHaveBeenCalledTimes(1)
+    })
 
     it('resolves once', async () => {
       const sendCalls = vi.fn().mockRejectedValue(incompleteError())

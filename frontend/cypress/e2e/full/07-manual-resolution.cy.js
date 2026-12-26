@@ -415,10 +415,12 @@ describe('Manual Resolution', () => {
     resolveWithOutcome('Pass')
     // resolveWithOutcome already polls wagerInfo until status === Resolved (3) — the chain fact.
 
-    // And it shows up as resolved in History immediately, with no extra wait beyond that.
+    // And History lists it as resolved without a reload. Only the list counts: the status filter has a
+    // "Resolved" option and the dialog says "Wager Resolved" whether or not the list was read again.
+    // The wait covers the app's own limit for one read of every network (20 s).
     cy.openMyWagers('history')
-    cy.get('.mm-panel, [role="tabpanel"]', { timeout: 10000 })
-      .find('.status-resolved, :contains("Resolved")', { timeout: 10000 })
+    cy.get('.mm-panel', { timeout: 10000 })
+      .find('.status-resolved, :contains("Resolved")', { timeout: 25000 })
       .should('have.length.greaterThan', 0)
   })
 
