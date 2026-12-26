@@ -49,6 +49,8 @@ const at = { account: ACCOUNT, credentialId: 'c' }
 const OLD = new Uint8Array(32).fill(1)
 const NEW = new Uint8Array(32).fill(2)
 const name = (seed) => `Key ${seedId(seed).slice(0, 4)} ${seedId(seed).slice(4, 8)}`
+// keyRegistration.test.js checks that the transaction does what this says.
+const TERMS_RECORD = /records, for anyone to see, the date and the version of our Terms that apply, as your acknowledgment of them/
 const button = (label) => screen.getByRole('button', { name: label })
 const inUse = async () => Array.from(await unwrapMasterSeed(at))
 
@@ -244,6 +246,7 @@ describe('a switch that is registered (B-040)', () => {
     const dialog = screen.getByRole('dialog')
     expect(dialog).toHaveTextContent(/one transaction on .*amoy.* registers key .+ in place of the key registered there now/i)
     expect(dialog).toHaveTextContent(/registering is public\. anyone can see/i)
+    expect(dialog).toHaveTextContent(TERMS_RECORD)
     expect(dialog).toHaveTextContent(/fairwins pays the network fee\. if that is not possible, your account pays it in/i)
     expect(dialog).toHaveTextContent(/do not switch by themselves\. those with this version of fairwins or a later one notice/i)
     expect(dialog).toHaveTextContent(/one with an older version can go on opening the earlier key.*without a warning/i)
@@ -398,6 +401,7 @@ describe('a switch that is registered (B-040)', () => {
       fireEvent.click(button(`Register ${name(OLD)}`))
       const dialog = await screen.findByRole('dialog', { name: 'Register this key' })
       expect(dialog).toHaveTextContent(/registering is public/i)
+      expect(dialog).toHaveTextContent(TERMS_RECORD)
       expect((await axe(baseElement)).violations).toEqual([])
       fireEvent.click(within(dialog).getByRole('button', { name: /^register on/i }))
       expect(await screen.findByText(/is now registered on/i)).toHaveTextContent(name(OLD))
@@ -511,9 +515,9 @@ describe('a switch that is registered (B-040)', () => {
       registrationStore().dropSent(ACCOUNT, () => true)
       sent(OLD, { at: Date.now() - TEN_MINUTES, sponsored: true })
       render(<EncryptionPhrasePanel />)
-      expect(await card()).toHaveTextContent(/has expired and cannot go through any more/i)
+      expect(await card()).toHaveTextContent(/is not the key registered on .+ now\. the registration we sent there earlier is no longer expected\./i)
       fireEvent.click(button(/stop showing the registration/i))
-      await waitFor(() => expect(screen.queryByText(/has expired/i)).toBeNull())
+      await waitFor(() => expect(screen.queryByText(/no longer expected/i)).toBeNull())
       expect(await card()).toHaveTextContent(/another encryption key is registered/i)
     })
 

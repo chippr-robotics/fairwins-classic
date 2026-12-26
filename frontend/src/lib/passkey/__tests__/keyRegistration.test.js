@@ -4,6 +4,7 @@
  * confirmed, and this browser switches last.
  */
 import { Buffer } from 'node:buffer'
+import { Interface } from 'ethers'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   noteKeyOpened, onOtherKeyRegistered, planRegistration, registeredKeyStatus, registerKey, registrationStore, SEND_AGAIN_AFTER_MS,
@@ -18,6 +19,8 @@ import { seedId } from '../seedId'
 import { sendPasskeyBatch } from '../sendBatch'
 import { CeremonyCancelled } from '../credentials'
 import { PASSKEY_KINDS } from '../userHandle'
+import { KEY_REGISTRY_ABI } from '../../../abis/KeyRegistry'
+import { getCurrentDocument } from '../../../utils/legalDocs'
 import { membershipChainId } from '../../../config/networks'
 import { bundlerRail, httpAnswer, rpcAnswer } from '../../../test/fixtures/bundler'
 import { device, fakePasskey, memStorage } from '../../../test/fixtures/fakePasskey'
@@ -135,6 +138,14 @@ describe('sending one registration', () => {
     expect(opts.chainId).toBe(137)
     expect(calls).toHaveLength(1)
     expect(calls[0].data).toContain(NEW_KEY.slice(2))
+  })
+
+  it('records the Terms in force with the key, as both sheets tell the member', async () => {
+    await go()
+    const [[[{ data }]]] = sendCalls.mock.calls
+    const { name, args } = new Interface(KEY_REGISTRY_ABI).parseTransaction({ data })
+    expect(name).toBe('registerKeyWithEligibility')
+    expect([...args]).toEqual([NEW_KEY, `0x${getCurrentDocument('terms').hash.replace(/^0x/, '')}`])
   })
 
   it('a registration of another key at the same moment does not borrow the answer of the first', async () => {

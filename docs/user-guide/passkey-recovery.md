@@ -111,7 +111,7 @@ This browser switches after the network has confirmed the registration.
 - **If the app does not know yet whether it went through**, do not send another one. Choose
   **Check again**. You can close the page: the Encryption key phrase card keeps showing it.
   After 10 minutes you can send another one, or choose **Stop showing the registration we
-  sent**. If FairWins paid the fee, the app can tell you that the old one has expired. If
+  sent**. If FairWins paid the fee, the app can tell you that the old one is no longer expected. If
   your account paid, it has no expiry: it can still go through later, even after a newer
   one. The key it was for is then the registered one again, and the app tells you.
 - **If the key cannot be registered** (for example, your account cannot pay the fee),

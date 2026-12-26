@@ -84,7 +84,10 @@ function sentLine({ seedId, chainId, at, age }, { checks, inUse }) {
   const key = keyName(seedId)
   const network = checks.find((c) => c.chainId === chainId)?.network ?? 'a network'
   const replaces = seedId === inUse ? '' : ` If it does, ${key} becomes the registered key.`
-  if (age === 'expired') return `${key} is not registered on ${network}. The registration we sent there has expired and cannot go through any more.`
+  if (age === 'expired') {
+    // It may have arrived and been replaced since: the registry shows only the last one.
+    return `${key} is not the key registered on ${network} now. The registration we sent there earlier is no longer expected.`
+  }
   if (age === 'late') {
     return (
       `We sent a registration of ${key} on ${network} on ${new Date(at).toLocaleString()} and have not seen it arrive. It may ` +
