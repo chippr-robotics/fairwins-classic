@@ -242,8 +242,8 @@ describe('Accessibility', () => {
       expect($card.prop('tabIndex')).to.equal(0)
     })
     cy.contains('.quick-action-card', 'My Wagers').focus()
-    // Enter itself is tested in src/test/HomeScreen.test.jsx: cy.type sends a click that does not bubble
-    // and cy.press a key with no character, so React never sees the first and Chrome ignores the second.
+    // Enter itself is tested in src/test/HomeScreen.test.jsx: neither cy.type('{enter}') nor
+    // cy.press(ENTER) opened this in CI, though a real Enter key does in Chromium.
     cy.focused().should('contain.text', 'My Wagers').click({ scrollBehavior: 'center' })
     cy.get('[role="dialog"]', { timeout: 5000 }).should('be.visible')
   })
