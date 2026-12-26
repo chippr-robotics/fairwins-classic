@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 
 // Stub the heavy children to assert the HomeScreen wiring (not their internals).
@@ -303,6 +304,16 @@ describe('HomeScreen (specs 053 + 058) — the three-mode money landing', () => 
       renderHome()
       expect(screen.queryByTestId('my-wagers-modal')).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: /my wagers/i }))
+      expect(screen.getByTestId('my-wagers-modal')).toBeInTheDocument()
+    })
+
+    it('My Wagers opens from the keyboard', async () => {
+      const user = userEvent.setup()
+      renderHome()
+      const card = screen.getByRole('button', { name: /my wagers/i })
+      card.focus()
+      expect(card).toHaveFocus()
+      await user.keyboard('{Enter}')
       expect(screen.getByTestId('my-wagers-modal')).toBeInTheDocument()
     })
 

@@ -25,6 +25,13 @@ vi.mock('../hooks/useWagerActivity', () => ({
   useWagerActivityOptional: () => wagerActivityCtx
 }))
 
+// The acceptance flow has its own tests; here only what My Wagers does once it succeeds matters.
+vi.mock('../components/fairwins/MarketAcceptanceModal', () => ({
+  default: ({ marketId, onAccepted }) => (
+    <button type="button" onClick={() => onAccepted(marketId)}>Accept lands</button>
+  ),
+}))
+
 // Mock hooks
 vi.mock('../hooks', () => ({
   useWallet: vi.fn(() => ({
@@ -1477,6 +1484,56 @@ describe('MyMarketsModal', () => {
       await resolve(sendCalls, { friendMarketsContext: { ...defaultFriendMarketsContext, refresh } })
       expect(await screen.findByRole('button', { name: 'Done' })).toBeInTheDocument()
       expect(refresh).toHaveBeenCalledTimes(1)
+    })
+
+    describe('reads the wagers again once', () => {
+      const day = 86_400_000
+      const offer = {
+        id: '9', description: 'Open Offer', participants: [me, other], resolutionType: 0,
+        marketType: 'friend', status: 'pending_acceptance', chainId: 63,
+        acceptanceDeadline: Date.now() + day, tradingEndTime: Date.now() + 2 * day,
+      }
+      const openRow = async (market, tab) => {
+        const refresh = vi.fn()
+        const sendCalls = vi.fn().mockResolvedValue({ txHash: '0x' + 'a'.repeat(64) })
+        passkey(sendCalls)
+        const user = userEvent.setup()
+        await act(async () => {
+          renderWithProviders(<MyMarketsModal isOpen onClose={mockOnClose} friendMarkets={[market]} />, {
+            friendMarketsContext: { ...defaultFriendMarketsContext, refresh },
+          })
+        })
+        await user.click(screen.getByRole('tab', { name: tab }))
+        return { user, refresh, sendCalls }
+      }
+
+      it('an offer is accepted', async () => {
+        const { user, refresh } = await openRow({ ...offer, creator: other, opponent: me }, /participating/i)
+        await user.click(await screen.findByRole('button', { name: /^view offer$/i }))
+        expect(refresh).not.toHaveBeenCalled()
+        await user.click(await screen.findByRole('button', { name: 'Accept lands' }))
+        expect(refresh).toHaveBeenCalledTimes(1)
+      })
+
+      it('an offer is withdrawn', async () => {
+        const { user, refresh, sendCalls } = await openRow({ ...offer, creator: me, opponent: other }, /created/i)
+        await user.click(await screen.findByText('Open Offer'))
+        await user.click(await screen.findByRole('button', { name: /withdraw offer/i }))
+        await waitFor(() => expect(sendCalls).toHaveBeenCalledTimes(1))
+        await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+      })
+
+      it.each([
+        ['created', me, other, /created/i],
+        ['participating', other, me, /participating/i],
+      ])('a stake is reclaimed from the %s list', async (_list, creator, opponent, tab) => {
+        const unresolved = { ...offer, description: 'Unresolved', creator, opponent, status: 'pending_resolution', tradingEndTime: Date.now() - 9 * day }
+        const { user, refresh, sendCalls } = await openRow(unresolved, tab)
+        await user.click(await screen.findByText('Unresolved'))
+        await user.click(await screen.findByRole('button', { name: /refund|reclaim/i }))
+        await waitFor(() => expect(sendCalls).toHaveBeenCalledTimes(1))
+        await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+      })
     })
 
     it('resolves once', async () => {

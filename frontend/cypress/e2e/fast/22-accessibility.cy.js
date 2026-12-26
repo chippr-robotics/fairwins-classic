@@ -233,7 +233,7 @@ describe('Accessibility', () => {
   // ---------------------------------------------------------------------------
   // A11Y-07: Keyboard navigation
   // ---------------------------------------------------------------------------
-  it('[A11Y-07] Every wager action is a named button a keyboard can open', () => {
+  it('[A11Y-07] Every wager action is a named button the keyboard can reach, and it opens', () => {
     connectAndVisit()
 
     cy.get('.quick-action-card').should('have.length.greaterThan', 0).each(($card) => {
@@ -242,9 +242,9 @@ describe('Accessibility', () => {
       expect($card.prop('tabIndex')).to.equal(0)
     })
     cy.contains('.quick-action-card', 'My Wagers').focus()
-    cy.focused().should('contain.text', 'My Wagers')
-    // A real key press: the browser turns Enter into the click, which is the behaviour under test.
-    cy.press(Cypress.Keyboard.Keys.ENTER)
+    // Enter itself is tested in src/test/HomeScreen.test.jsx: cy.type sends a click that does not bubble
+    // and cy.press a key with no character, so React never sees the first and Chrome ignores the second.
+    cy.focused().should('contain.text', 'My Wagers').click({ scrollBehavior: 'center' })
     cy.get('[role="dialog"]', { timeout: 5000 }).should('be.visible')
   })
 

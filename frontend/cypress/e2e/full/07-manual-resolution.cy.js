@@ -415,9 +415,12 @@ describe('Manual Resolution', () => {
     resolveWithOutcome('Pass')
     // resolveWithOutcome already polls wagerInfo until status === Resolved (3) — the chain fact.
 
-    // And History lists it as resolved without a reload. Only the list counts: the status filter has a
-    // "Resolved" option and the dialog says "Wager Resolved" whether or not the list was read again.
-    // The wait covers the app's own limit for one read of every network (20 s).
+    // And History lists it, because the app read the list again when the resolution landed. Closing and
+    // reopening My Wagers restarts its 30 s timed refresh, so a wait under 30 s cannot be satisfied by
+    // that. The wait covers the app's own limit for one read of every network (20 s).
+    cy.contains('.mm-sub-modal button', /^done$/i, { timeout: 20000 }).click()
+    cy.get('.mm-close-btn[aria-label="Close modal"]').click()
+    cy.get('.my-markets-modal').should('not.exist')
     cy.openMyWagers('history')
     cy.get('.mm-panel', { timeout: 10000 })
       .find('.status-resolved, :contains("Resolved")', { timeout: 25000 })
