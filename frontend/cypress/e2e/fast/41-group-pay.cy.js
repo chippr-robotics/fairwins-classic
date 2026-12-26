@@ -72,7 +72,7 @@ groupPayDescribe('Group pay — building the recipient list (release 1.14.0)', (
     cy.get('[data-testid="group-pay-row"]').should('not.exist')
     // Back to the single-recipient journey, unchanged.
     cy.contains('section[aria-label="Pay"] button', /^Pay( \d+ recipients)?$/).click()
-    cy.get('[data-testid="pay-confirm"]').should('contain.text', '1 USDC')
+    cy.get('[data-testid="pay-confirm"]').should('contain.text', '1 ETH') // the sandbox names no stablecoin
     cy.get('[data-testid="group-pay-confirm"]').should('not.exist')
   })
 
@@ -179,7 +179,7 @@ describe('Group pay — withdrawn from the send surfaces (#1441)', () => {
     draftPrimary('1')
     cy.contains('section[aria-label="Pay"] button', /^Pay( \d+ recipients)?$/).should('be.enabled').click()
     // One payment, and no group confirm anywhere.
-    cy.get('[data-testid="pay-confirm"]').should('contain.text', '1 USDC')
+    cy.get('[data-testid="pay-confirm"]').should('contain.text', '1 ETH') // the sandbox names no stablecoin
     cy.get('[data-testid="group-pay-confirm"]').should('not.exist')
   })
 })
