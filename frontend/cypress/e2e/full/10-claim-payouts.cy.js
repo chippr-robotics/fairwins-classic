@@ -88,7 +88,7 @@ function createAcceptAndResolve(config = {}) {
   // block that used to uncheck it was a no-op guarded by `if (length > 0)`, so it silently did
   // nothing while the spec read as though it controlled encryption. (#1028)
 
-  cy.get('.fm-btn-primary', { timeout: 10000 }).should('not.be.disabled').click()
+  cy.get('[role="dialog"] .fm-btn-primary', { timeout: 10000 }).should('not.be.disabled').click()
 
   cy.contains('Wager Created', { timeout: 60000 }).should('exist')
 

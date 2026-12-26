@@ -30,7 +30,7 @@ function attemptCreate() {
   // from FriendMarketsModal several sprints ago (grep `checkbox` there returns nothing). The
   // block that used to uncheck it was a no-op guarded by `if (length > 0)`, so it silently did
   // nothing while the spec read as though it controlled encryption. (#1028)
-  cy.get('.fm-btn-primary', { timeout: 10000 }).should('not.be.disabled').click()
+  cy.get('[role="dialog"] .fm-btn-primary', { timeout: 10000 }).should('not.be.disabled').click()
 }
 
 describe('Paused Protocol', () => {

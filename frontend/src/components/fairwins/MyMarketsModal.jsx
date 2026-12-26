@@ -835,8 +835,7 @@ function MyMarketsModal({
 
   const handleMarketAccepted = () => {
     handleCloseAcceptance()
-    // Refresh markets data
-    fetchMarketsData()
+    refreshFriendMarkets?.()
   }
 
   const handleClearAllExpired = useCallback((markets) => {
@@ -1450,7 +1449,7 @@ function MyMarketsModal({
                       claimError={claimError}
                       onRefunded={() => {
                         setSelectedMarketId(null)
-                        fetchMarketsData?.()
+                        refreshFriendMarkets?.()
                       }}
                     />
                   ) : categorizedMarkets.participating.length === 0 ? (
@@ -1523,11 +1522,11 @@ function MyMarketsModal({
                       signer={signer}
                       onWithdraw={() => {
                         setSelectedMarketId(null)
-                        fetchMarketsData?.()
+                        refreshFriendMarkets?.()
                       }}
                       onRefunded={() => {
                         setSelectedMarketId(null)
-                        fetchMarketsData?.()
+                        refreshFriendMarkets?.()
                       }}
                     />
                   ) : categorizedMarkets.created.length === 0 ? (
@@ -1691,10 +1690,8 @@ function MyMarketsModal({
           market={resolutionMarket}
           account={account}
           onClose={() => setShowResolutionModal(false)}
-          onResolved={() => {
-            setShowResolutionModal(false)
-            fetchMarketsData()
-          }}
+          onResolved={() => setShowResolutionModal(false)}
+          onSubmitted={refreshFriendMarkets}
           signer={signer}
         />
       )}
@@ -2421,6 +2418,7 @@ function ResolutionModal({
   account,
   onClose,
   onResolved,
+  onSubmitted,
   signer,
 }) {
   const [selectedOutcome, setSelectedOutcome] = useState(null)
@@ -2431,6 +2429,11 @@ function ResolutionModal({
   const [step, setStep] = useState('select') // 'select', 'confirm', 'success'
   // Spec 126: the last attempt may have taken effect in part, so it cannot be sent again from here.
   const [incomplete, setIncomplete] = useState(false)
+  // Read the list again as soon as this lands, not when "Done" is pressed: the dialog can be left
+  // by other routes, and the wager would keep its old status until the next timed refresh.
+  useEffect(() => {
+    if (step === 'success') onSubmitted?.()
+  }, [step, onSubmitted])
   // For a draw on a participant wager, the first call only PROPOSES (awaiting the
   // counterparty); the second SETTLES. Detected from the WagerDrawn event below.
   const [drawSettled, setDrawSettled] = useState(false)

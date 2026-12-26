@@ -50,7 +50,7 @@ function connectAndOpenGroupPoolModal() {
   cy.get('.wallet-account-button, button[aria-label="Wallet Account"]', { timeout: 10000 })
     .should('be.visible')
 
-  cy.contains('button, [role="button"]', /group pool/i, { timeout: 10000 })
+  cy.contains('.quick-action-card', 'Group Pool', { timeout: 10000 })
     .should('be.visible')
     .click({ force: true })
   cy.get('[role="dialog"][aria-labelledby="group-pool-title"]', { timeout: 5000 }).should('be.visible')
@@ -92,7 +92,7 @@ describe('Wager Pools', () => {
     cy.enterAmountViaKeypad('gp-buyin', '10')
     // Maximum members / threshold / deadlines: leave the form's own defaults (10, Majority, 7d/10d).
 
-    cy.get('.fm-btn-primary').should('not.be.disabled').click()
+    cy.get('[role="dialog"] .fm-btn-primary').should('not.be.disabled').click()
     cy.get('[data-testid="pool-created"]', { timeout: 60000 }).should('exist')
 
     cy.contains('button', /open my pool/i).click()
