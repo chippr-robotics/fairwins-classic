@@ -64,6 +64,12 @@ export function ledgerStore(storage = globalThis.localStorage) {
         ([key, value]) => (key === own || key.startsWith(`${own}:`)) && (value?.seedId || value?.issued?.length > 0)
       )
     },
+    /** The seeds this account's wallets here came from, on any network. `null` for a ledger that names none. */
+    seedIds(account) {
+      return Object.entries(read())
+        .filter(([key, value]) => key.startsWith(`${account.toLowerCase()}:`) && (value?.seedId || value?.issued?.length > 0))
+        .map(([, value]) => value.seedId ?? null)
+    },
     /**
      * Make `seedId`'s ledger the current one and return a store bound to it.
      *

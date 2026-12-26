@@ -94,8 +94,9 @@ before any store submission, record outcomes on the release issue:
 
 - Passkey ceremony end-to-end on iOS and Android hardware, INCLUDING the PRF
   output check: sign in with a web-created passkey and confirm the same
-  account (addresses match). A ceremony that signs in but cannot derive keys
-  is a red stop (research R3a). Steps below.
+  account (addresses match). On Android, a ceremony that signs in but cannot
+  derive keys is a red stop (research R3a). On iOS it is the known gap of step 8.
+  Steps below.
 - Ledger over Bluetooth per
   `docs/runbooks/hardware-wallet-staging-validation.md` (native addendum).
 - A share link from a messaging app landing on the linked surface through the
@@ -155,3 +156,75 @@ in the plugin: no request from the app avoids that branch.
 
 "Passkeys are not available: …" followed by a sentence about the domain means the
 association file, the app id, or the signing certificate does not match.
+
+### The same key from one passkey on web, iOS and Android (B-040)
+
+`VITE_PASSKEY_MAKES_KEY_ENABLED` makes new accounts take their encryption key from their passkey. It is
+**off by default** and set in no build. Do not set it for members until this has passed. If one platform
+answers PRF differently, a member's Bitcoin wallet looks empty there.
+
+**The iOS app can only take part as the place where the passkey is made.** `@capgo/capacitor-passkey` 8.5.1
+has no PRF there, so the app offers no Bitcoin, no key phrase, no key registration and no key switch, and
+says so. Steps 2 to 5 cannot be done in it. When the plugin gains PRF, run the row that is marked below
+before the gap in `lib/native/runtime.js` is removed.
+
+Use a staging build with the switch on, for web, iOS and Android, from the same commit. Make a **new
+account for every row** of the table, with nothing of value in it (a little POL, if gas is not sponsored,
+for step 4). A second row on the same account proves nothing: its key is registered, and the devices
+already hold it. Never write down a PRF output, a key or a phrase. Compare the first Bitcoin address and
+the key's short name (*Recovery → Encryption key phrase*, "In use here: Key …").
+
+1. On device A, create an account. Check that the sign-up screen says what the passkey opens.
+2. Unlock Bitcoin. Note the first `bc1q…` address and the key's name. Do not register the key.
+3. On device B, with the passkey synced, sign in to the same account and unlock Bitcoin. The app must
+   show no address. This alone is not a pass: a passkey whose mark was lost shows none either.
+4. Under *Recovery → Encryption key*, choose **Register Encryption Key**. The sheet must be titled **"Use
+   the key your passkey makes?"**. This is the step that tells a marked passkey from an unmarked one. If it
+   is titled "Is this your first time?", the provider gave no mark back: record a fail for that provider,
+   and do not answer yes. Otherwise choose **Use my passkey's key**. The name and the first address must
+   equal those from step 2.
+5. On device C, sign in and unlock. The key is registered now, so it must open **without** a question, with
+   a notice that gives the same name. The first address must be the same.
+
+| Provider | Create on | Then open on |
+|---|---|---|
+| iCloud Keychain | iOS app (step 1 only; use Safari on that iPhone for step 2) | Safari on macOS, Chrome on macOS |
+| iCloud Keychain | Safari on macOS | Safari on iOS |
+| iCloud Keychain | Safari on macOS | iOS app: **not possible with plugin 8.5.1**. It must open the account, say what it cannot do, and ask for no key |
+| Google Password Manager | Android app | Chrome on Android, Chrome on a desktop |
+| Google Password Manager | Chrome on a desktop | Android app |
+| any (phone used through a QR code) | Android app | a desktop browser without the passkey |
+| any, device B has signed in to another passkey account before | Android app | that device B |
+| any, a passkey added under *Devices & controllers* on device A | Android app | device B, signed in with the **added** passkey |
+
+For the last row, steps 3 and 4 differ: *Register Encryption Key* must say that the account's key comes from
+its first passkey, and offer no sheet and no way to create a key.
+
+Record device, OS and browser versions, and pass or fail per row. **Red stop**, for all providers, until it is
+explained:
+
+- a different name or address in step 4 or 5;
+- a device that opens a wallet in step 3 without asking;
+- a device C that **refuses** in step 5 ("we found another encryption key"). The registered key is the one
+  from step 4, so a refusal means that this platform makes a different key from the same passkey.
+
+A device without PRF must say that encrypted features are not available, and that is a pass. For the first
+row it is not: the iOS app marks the passkey it makes, and does not ask for PRF support while making it. If
+Safari then cannot open a key with that passkey, record a fail and do not enable the switch for iOS.
+
+**A key switch and the other device** (B-040; applies to every account, whatever the switch above says). A
+phrase works for its own account only, so the second key has to be made on that account. A and B are browsers
+or the Android app; the iOS app cannot do any of these steps:
+
+1. In browser A, create an account with `VITE_PASSKEY_MAKES_KEY_ENABLED` off and unlock Bitcoin. Do not
+   register the key. In browser B, sign in with the same passkey and choose *Register Encryption Key ▸ First
+   time: create my key*. The account now has two keys, and the one in B is registered.
+2. Unlock Bitcoin in A. It must open A's own wallet **and** say that another encryption key is registered.
+3. Restore the phrase from B in A, and switch to it. The review must say that it is already registered and
+   that nothing is sent. The first address must be the one B shows.
+4. Switch back in A. The review must name Polygon and who pays; **Register on Polygon and switch** sends one
+   transaction. Reload B and unlock Bitcoin: B must keep its wallet and say that another key is registered.
+
+To enable after a pass: add `--build-arg VITE_PASSKEY_MAKES_KEY_ENABLED=true` to the web build and the same
+variable to the native builds, in one change. Do it only once most members no longer run a build from
+before B-040, which does not know the mark. Turning it off later affects new accounts only.

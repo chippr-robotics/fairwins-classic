@@ -99,6 +99,12 @@ describe('getAssertion', () => {
     expect(arg.userVerification).toBe('required')
   })
 
+  it('an empty user handle is none (B-040)', async () => {
+    const userHandle = new ArrayBuffer(0)
+    const credentials = { get: vi.fn().mockResolvedValue({ ...fakeAssertion, response: { ...fakeAssertion.response, userHandle } }) }
+    expect((await getAssertion({ challenge: new Uint8Array(32), deps: { credentials } })).userHandle).toBeUndefined()
+  })
+
   it('offers the whole local book via allowCredentials when unpinned (forces a chooser — spec 045 US3)', async () => {
     // Brave/Chromium silently assert the FIRST discoverable credential on a
     // bare get(); listing every known credential makes the platform show its

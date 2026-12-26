@@ -23,6 +23,7 @@ import {
   nameCredentialForAccount,
 } from '../lib/passkey/credentials'
 import { deriveAddress, publicKeyToOwnerBytes, readControllers } from '../lib/passkey/smartAccount'
+import { PASSKEY_KINDS } from '../lib/passkey/userHandle'
 import { clearNewAccount, markNewAccount } from '../lib/passkey/newAccount'
 import { getCurrentChainId } from '../config/networks'
 
@@ -177,7 +178,7 @@ export function passkeyConnector(options = {}) {
       this.capability = await (deps.detectCapability ?? detectCapability)()
     },
 
-    async connect({ chainId, isReconnecting, credentialId, discoverable, accountAddress, acceptCounterfactual, mode: requestedMode } = {}) {
+    async connect({ chainId, isReconnecting, credentialId, discoverable, accountAddress, acceptCounterfactual, mode: requestedMode, passkeyMakesKey = false } = {}) {
       const targetChain = chainId ?? buildDefaultChainId(config)
       // NO network gate here, deliberately. Signing in is a WebAuthn ceremony plus a local address
       // derivation — it needs no bundler, no EntryPoint and no RPC. Gating it on submission support
@@ -216,7 +217,9 @@ export function passkeyConnector(options = {}) {
         requestedMode ?? options.mode ?? (hasExistingCredential(deps.storage) ? 'sign-in' : 'sign-up')
 
       if (mode === 'sign-up') {
-        credential = await (deps.createCredential ?? createCredential)({ label: options.label, deps })
+        // `passkeyMakesKey` comes from the screen that TOLD the member what it means (B-040).
+        const kind = passkeyMakesKey ? PASSKEY_KINDS.FIRST : undefined
+        credential = await (deps.createCredential ?? createCredential)({ label: options.label, kind, deps })
         const ownersBytes = [publicKeyToOwnerBytes(credential.publicKey)]
         address = await (deps.deriveAddress ?? deriveAddress)({ chainId: targetChain, ownersBytes, deps })
         rememberCredential({ ...credential, address }, deps.storage)

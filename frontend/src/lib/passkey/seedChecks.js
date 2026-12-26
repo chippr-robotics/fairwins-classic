@@ -17,11 +17,14 @@ export const CHECK_DEADLINE_MS = 10_000
 
 const toHex = (bytes) => `0x${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`
 
+/** The key others lock private terms with, as the registry holds it. Public. */
+export const publicKeyOf = (seed) => toHex(deriveKeyPairFromSeed(seed).publicKey)
+
 async function checkRegisteredKey(account, publicKey, { id, address }) {
   const published = (await readRegisteredKey(account, id, address)).toLowerCase()
   if (published === '0x') return 'none'
   if (published.length !== 66) return 'unreadable'
-  return published === publicKey ? 'match' : 'differs'
+  return { state: published === publicKey ? 'match' : 'differs', published }
 }
 
 async function checkBackup(account, key) {
@@ -41,20 +44,25 @@ async function checkBackup(account, key) {
 
 const registeredKeyChecks = (account, publicKey, chains) =>
   chains.map((chain) => ({
-    about: { kind: 'registered-key', network: getNetwork(chain.id)?.name ?? `chain ${chain.id}` },
-    run: () => checkRegisteredKey(account, toHex(publicKey), chain),
+    about: { kind: 'registered-key', network: getNetwork(chain.id)?.name ?? `chain ${chain.id}`, chainId: chain.id },
+    run: () => checkRegisteredKey(account, publicKey, chain),
   }))
 
 /**
- * @returns {Promise<Array<{kind: 'registered-key'|'backup', network?: string,
- *   state: 'match'|'differs'|'none'|'unreadable'}>>} never rejects; a late answer is `unreadable`
+ * @returns {Promise<Array<{kind: 'registered-key'|'backup', network?: string, chainId?: number,
+ *   state: 'match'|'differs'|'none'|'unreadable', published?: string}>>} never rejects; a late answer is
+ *   `unreadable`. `published` is the registered key itself, where there is one
  */
 export async function checkSeed({ account, seed, deadlineMs = CHECK_DEADLINE_MS }) {
   const backupKey = deriveKeyFromSeed(seed)
-  const checks = registeredKeyChecks(account, deriveKeyPairFromSeed(seed).publicKey, keyRegistryChains())
+  const checks = registeredKeyChecks(account, publicKeyOf(seed), keyRegistryChains())
   if (isBackupAvailable()) checks.push({ about: { kind: 'backup' }, run: () => checkBackup(account, backupKey) })
   return runChecks(checks, deadlineMs)
 }
+
+/** The registered-key half of `checkSeed`, for a public key alone. Needs no passkey. */
+export const checkRegisteredKeys = ({ account, publicKey, deadlineMs = CHECK_DEADLINE_MS }) =>
+  runChecks(registeredKeyChecks(account, publicKey, keyRegistryChains()), deadlineMs)
 
 /**
  * May this key be registered on `chainId`, where the account has none, without asking the member?
@@ -65,7 +73,7 @@ export async function checkSeed({ account, seed, deadlineMs = CHECK_DEADLINE_MS 
  */
 export async function mayRegisterUnasked({ account, publicKey, chainId, fresh = false, deadlineMs = CHECK_DEADLINE_MS }) {
   const others = keyRegistryChains().filter(({ id }) => id !== Number(chainId))
-  const checks = await runChecks(registeredKeyChecks(account, publicKey, others), deadlineMs)
+  const checks = await runChecks(registeredKeyChecks(account, toHex(publicKey), others), deadlineMs)
   for (const why of fresh ? ['differs'] : ['differs', 'unreadable']) {
     const found = checks.filter((c) => c.state === why)
     if (found.length > 0) return { ok: false, why, networks: found.map((c) => c.network).join(' and ') }
@@ -80,9 +88,9 @@ function runChecks(checks, deadlineMs) {
       const late = new Promise((resolve) => {
         timer = setTimeout(() => resolve('unreadable'), deadlineMs)
       })
-      const state = await Promise.race([Promise.resolve().then(run).catch(() => 'unreadable'), late])
+      const found = await Promise.race([Promise.resolve().then(run).catch(() => 'unreadable'), late])
       clearTimeout(timer)
-      return { ...about, state }
+      return { ...about, ...(typeof found === 'string' ? { state: found } : found) }
     })
   )
 }

@@ -138,6 +138,10 @@
   margin: 0 0 12px;
 }
 
+.action-sheet__warn--below-text {
+  margin-top: 12px;
+}
+
 .action-sheet__addr {
   display: block;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);

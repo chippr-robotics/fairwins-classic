@@ -21,6 +21,7 @@
  */
 import { getRuntime, nativeCapability, NATIVE_CAPABILITIES, RUNTIMES } from '../native/runtime'
 import { nativeCredentialManager, nativePasskeyCapability } from '../native/nativeCredentials'
+import { makeUserHandle, readUserHandle } from './userHandle'
 
 const RP_NAME = 'FairWins'
 const CREDENTIALS_KEY = 'fairwins.passkey.credentials.v1'
@@ -232,7 +233,7 @@ export function upsertCredential(partial, storage = globalThis.localStorage) {
   if (!partial?.credentialId) return
   const list = knownCredentials(storage)
   const existing = list.find((c) => c.credentialId === partial.credentialId)
-  const merged = { ...existing, ...stripUndefined(partial), updatedAt: Date.now() }
+  const merged = { ...existing, ...stripUndefined({ ...partial, userId: partial.userId || undefined }), updatedAt: Date.now() }
   const rest = list.filter((c) => c.credentialId !== partial.credentialId)
   rest.push(merged)
   storage.setItem(CREDENTIALS_KEY, JSON.stringify(rest))
@@ -251,6 +252,23 @@ function stripUndefined(obj) {
  */
 export function isTransactComplete(record) {
   return Boolean(record?.credentialId && record?.publicKey?.x && record?.publicKey?.y)
+}
+
+/**
+ * How this passkey relates to its account's encryption key (userHandle.js), from the user handle its
+ * provider gave us. `null` for an unmarked passkey, and for one whose handle nobody has seen yet.
+ */
+export function passkeyKind(credentialId, storage = globalThis.localStorage) {
+  return userHandleKind(knownCredentials(storage).find((c) => c.credentialId === credentialId)?.userId)
+}
+
+/** The same, for a `userHandle` as `getAssertion` returns it. */
+export function userHandleKind(userHandle) {
+  try {
+    return userHandle ? readUserHandle(base64urlToBytes(userHandle)) : null
+  } catch {
+    return null
+  }
 }
 
 export function forgetCredential(credentialId, storage = globalThis.localStorage) {
@@ -328,14 +346,17 @@ const b64url = (buf) => {
  * Requests the PRF extension (FR-012) and a platform authenticator with user
  * verification. Returns { credentialId, publicKey: {x, y}, prfCapable, label }.
  *
+ * `kind` marks the passkey for life (userHandle.js, B-040). Pass FIRST only for a new account whose
+ * member was told what that means, and only behind `passkeyMakesKey()`.
+ *
  * `deps` is injectable for tests: { credentials, rpId }.
  */
-export async function createCredential({ label, userName = 'FairWins account', timeoutMs, deps = {} } = {}) {
+export async function createCredential({ label, kind, userName = 'FairWins account', timeoutMs, deps = {} } = {}) {
   const credentials = deps.credentials ?? resolveCredentialManager()
   if (!credentials) throw new AuthenticatorUnavailable('no credential manager in this context')
 
   const challenge = crypto.getRandomValues(new Uint8Array(32))
-  const userId = crypto.getRandomValues(new Uint8Array(16))
+  const userId = makeUserHandle(kind)
 
   let cred
   try {
@@ -495,7 +516,8 @@ export async function getAssertion({ challenge, credentialId, prfSalt, discovera
     // the platform's own list (see nameCredentialForAccount). Passkeys created
     // before that naming existed have no stored userId, so recovering it from
     // the assertion is what lets them be healed on sign-in.
-    userHandle: assertion.response.userHandle ? b64url(assertion.response.userHandle) : undefined,
+    // An empty one is no handle: written down, it would erase the mark we know (B-040).
+    userHandle: assertion.response.userHandle?.byteLength ? b64url(assertion.response.userHandle) : undefined,
   }
 }
 

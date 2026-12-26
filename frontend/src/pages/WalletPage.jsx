@@ -32,6 +32,9 @@ import AddressBookPanel from '../components/account/AddressBookPanel'
 import CallsignPanel from '../components/account/CallsignPanel'
 import BackupPanel from '../components/account/BackupPanel'
 import AccordionGroup from '../components/account/AccordionGroup'
+import FirstKeyDoubt from '../components/account/FirstKeyDoubt'
+import { ASK_ABOUT_PASSKEY_KEY } from '../lib/passkey/passkeyKey'
+import PasskeyKeyQuestion from '../components/account/PasskeyKeyQuestion'
 import EncryptionPhrasePanel from '../components/account/EncryptionPhrasePanel'
 import AccordionSection from '../components/account/AccordionSection'
 import ActionSheet from '../components/account/ActionSheet'
@@ -303,7 +306,7 @@ function WalletPage() {
     } catch (err) {
       if (err.canCreate && !createSeed) {
         // Nothing we can read says a key exists, which is not proof. Only the member knows.
-        setConfirmFirstKey(address)
+        setConfirmFirstKey({ account: address, passkeyKey: err.code === ASK_ABOUT_PASSKEY_KEY, doubt: err.doubt })
       } else if (err.canAllowElsewhere) {
         setConfirmElsewhere({ account: address, message: err.message })
       } else if (err.name === 'EncryptionUnavailable') {
@@ -616,7 +619,7 @@ function WalletPage() {
                           )}
                         </div>
                         <ActionSheet
-                          open={Boolean(address) && confirmFirstKey === address}
+                          open={Boolean(address) && confirmFirstKey?.account === address && !confirmFirstKey.passkeyKey}
                           onClose={() => setConfirmFirstKey(null)}
                           title="Is this your first time?"
                         >
@@ -624,6 +627,7 @@ function WalletPage() {
                             This browser holds no encryption key for this account, and we found no sign of one
                             elsewhere. We cannot see every use, such as a Bitcoin wallet you opened on another device.
                           </p>
+                          <FirstKeyDoubt doubt={confirmFirstKey?.doubt} />
                           <p>
                             If you have used Bitcoin, backup or private wagers with this account before, restore your
                             key under Encryption key phrase, or go back to that device or browser. A new key opens a different, empty Bitcoin wallet and cannot
@@ -638,6 +642,11 @@ function WalletPage() {
                             </button>
                           </div>
                         </ActionSheet>
+                        <PasskeyKeyQuestion
+                          open={Boolean(address) && confirmFirstKey?.account === address && confirmFirstKey.passkeyKey}
+                          onClose={() => setConfirmFirstKey(null)}
+                          onUse={() => handleRegisterKey({ createSeed: true })}
+                        />
                         <ActionSheet
                           open={Boolean(address) && confirmElsewhere?.account === address}
                           onClose={() => setConfirmElsewhere(null)}

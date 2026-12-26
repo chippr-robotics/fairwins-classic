@@ -75,6 +75,9 @@ it. Use for incident response or runaway burn.
    control plane's paymaster card (the button is owner-gated; the tx reverts for anyone else).
 3. Swap `PM_SIGNER_KMS_KEY` in the gateway; redeploy. Boot check re-validates the match.
 
+`PM_APPROVAL_TTL_SEC` (default 180) must stay well below 10 minutes: after that time the app tells members
+that a sponsored key registration has expired (`SEND_AGAIN_AFTER_MS`, keyRegistration.js).
+
 In-flight approvals signed by the old key remain valid until their short TTL expires — no need to
 drain first.
 
