@@ -110,6 +110,16 @@ describe('Encryption key phrase', () => {
     expect(screen.getByText(STAYS)).toBeInTheDocument()
   })
 
+  it.each([[undefined], [PASSKEY_KINDS.FIRST]])('a saved key nobody named is not called the one a passkey (kind %s) makes', async (kind) => {
+    await signIn(kind)
+    localStorage.setItem(
+      'fairwins.passkey.heldSeeds.v1',
+      JSON.stringify({ [`${at.account.toLowerCase()}:${at.credentialId}`]: [{ v: 1, iv: 'AAAA', ct: 'AAAA', seedId: null }] })
+    )
+    render(<EncryptionPhrasePanel />)
+    expect(screen.queryByText(/from the one your passkey makes/i)).toBeNull()
+  })
+
   it('a refused key can be compared and used, and the text does not speak of one in use', async () => {
     published(OTHER)
     await expect(resolveMasterSeed(at)).rejects.toMatchObject({ code: 'passkey-key-differs' })

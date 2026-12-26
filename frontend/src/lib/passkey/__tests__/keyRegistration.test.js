@@ -137,6 +137,12 @@ describe('sending one registration', () => {
     expect(calls[0].data).toContain(NEW_KEY.slice(2))
   })
 
+  it('a registration of another key at the same moment does not borrow the answer of the first', async () => {
+    const answers = await Promise.all([code(go()), code(go({ seedId: 'b'.repeat(16), publicKey: `0x${'bb'.repeat(32)}` }))])
+    // The second stops before it leaves, because the first one is on its way.
+    expect(answers).toEqual(['done', 'unsettled'])
+  })
+
   it('two taps are one registration', async () => {
     await Promise.all([go(), go()])
     expect(sendCalls).toHaveBeenCalledTimes(1)
@@ -303,6 +309,11 @@ describe('sending one registration', () => {
     expect(err.message).not.toMatch(/fee is paid/)
     expect(await code(go({ again: true }))).toBe('done')
     expect(store.sent(ACCOUNT)).toMatchObject([{ seedId: 'b'.repeat(16) }])
+  })
+
+  it('a clock that was set back does not hold the member for good', async () => {
+    sentBefore({ at: clock + SEND_AGAIN_AFTER_MS * 100, sponsored: true })
+    expect(await go().catch((e) => e)).toMatchObject({ code: 'unsettled', canSendAgain: true })
   })
 
   it('one that arrived holds nothing back, whichever key it was for', async () => {

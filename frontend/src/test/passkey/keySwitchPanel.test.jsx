@@ -282,6 +282,7 @@ describe('a switch that is registered (B-040)', () => {
     fireEvent.click(go())
     expect(await screen.findByRole('alert')).toHaveTextContent(/another key was registered .* close this and start again/i)
     expect(screen.queryByRole('button', { name: /this browser only/i })).toBeNull()
+    expect(screen.queryByText(/you can also switch this browser only/i)).toBeNull()
     expect(screen.queryByRole('button', { name: /^register on/i })).toBeNull()
   })
 
