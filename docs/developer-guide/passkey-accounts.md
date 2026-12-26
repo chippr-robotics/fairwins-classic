@@ -94,12 +94,22 @@ accepts the contract-account authorization.
     the key with every trace of another one: any that differs outweighs any that
     fits, and an unread one is a retry, never a yes.
   - On a device that did not just make the account, **no trace means a question**
-    (`passkey-key-asked`), because a B-042 switch on another device leaves no
-    public trace. A match opens it, and `PasskeyKeyNotice` says which key it is.
+    (`passkey-key-asked`), because a switch on another device that was not
+    registered leaves no public trace. A match opens it, and `PasskeyKeyNotice` says which key it is.
   - A refused key is saved under "Keys saved in this browser" and not used, so the
     member can compare it and switch to it.
   - A passkey added to such an account is marked too (kind 2). It makes no key at
     all, and says to use the first passkey or the phrase.
+  - **A recovered passkey is marked only where this browser knows** that a passkey
+    makes the account's key (`accountHasPasskeyKey`). On a clean browser it does not:
+    the chain does not say how an account was made. Such a passkey is unmarked, and so
+    is one added from its session. "Is this your first time?" then says that another
+    passkey may make the key (`doubtAbout`: `later-passkey`), because this one is not
+    the account's first owner. A yes still makes a random key, since an account made
+    before B-040 may need one. A provider that never returned a user handle gets its own
+    sentence (`no-mark`).
+  - A damaged list of saved keys refuses even a key that fits, because it can hide the
+    one the member switched to.
   - The switch only decides whether **new** accounts get the mark. Turning it off
     never stops a marked passkey from opening its key. It is **off by default**, and
     stays off until `docs/runbooks/native-release-operations.md` § "The same key
@@ -130,7 +140,40 @@ accepts the contract-account authorization.
   `checkSeed` on each; `applyKeySwitch` runs after the member has read that. The
   old copy is appended to the held list and read back **before** the chosen one
   is written, and held entries are never removed, so a stop at any step leaves an
-  extra copy. It sends no transaction and never touches the registered key.
+  extra copy.
+- **`keyRegistration.js`** (B-040) — a switch registers the chosen key, on every
+  account, so that no other device opens the earlier key and its Bitcoin wallet
+  unwarned. `registerThenSwitch` **registers first and switches this browser last**:
+  a closed prompt, a refusal or a lost answer leaves this browser as it was.
+  - **Which networks** (`planRegistration`). Every device reads the registry on every
+    network of its cohort, and one that differs is enough to stop it. So: each network
+    that holds another key and takes a passkey transaction, one transaction each. If
+    none does and no network has this key yet, one where nothing is registered, the
+    membership home first. A mainnet build has one registry, on Polygon. On a testnet
+    build Mordor has no bundler, so its key stays and the review names it. Networks
+    that disagree are read as a different key; none is ever picked.
+  - **Never sent twice.** The registration is written to
+    `fairwins.passkey.keyRegistration.v1` in `beforeSend`, and dropped only on a known
+    outcome or when the registry shows the key. While it is there, "Check again" reads
+    the registry and sends nothing. After 10 minutes the member may choose to send
+    another, told that both fees may be paid. More than one confirmation, `AA25`, and
+    `OUTCOME_UNRESOLVED` all count as unknown.
+  - The registry is read again right before the send. Unread, or not what the review
+    showed, sends nothing: a later registration from another device is not overwritten
+    unseen. The contract has no conditional write, so two sends within seconds of each
+    other still end with the later one.
+  - **Switch this browser only** (`applyKeySwitch` alone) is offered when nothing can be
+    registered (no bundler, no fee, registry unread), or when a registration did not
+    finish. The text says that other devices may then open the earlier key without a
+    warning. `KeyRegistrationStatus` on the Encryption key phrase card says so for as
+    long as it is true, also after a reload, and can register the key later.
+  - **A device that already uses the earlier key** is not stopped: that key can hold the
+    member's bitcoin, and switches made before this did not register. `noteKeyOpened`
+    compares after each opening, and `PasskeyKeyNotice` says that another key is
+    registered. It never registers its own again. A failed read there says nothing; the
+    card in Recovery says that it could not check.
+  - The record holds key names, public keys, networks and times. It is device-only and
+    not in `lib/backup/syncedObjects.js`.
 - **Reading with the other keys**: `resolveSavedSeeds` returns `{ seed, others }`
   from one prompt. Private terms, backups and saved codes try `others` when `seed`
   does not open them. **Lock new things with `seed` only.** A backup opened by
@@ -141,8 +184,8 @@ accepts the contract-account authorization.
 - **First registration.** A key is registered without asking only where the account
   has none AND no other network with a registry holds a different one
   (`mayRegisterUnasked` in `seedChecks.js`): after a switch that would give the
-  account a different key per network. "Differs" is told to the member, who decides
-  under Recovery ▸ Encryption key. "Unreadable" registers nothing either, except for
+  account a different key per network, and could undo a switch made on another device.
+  "Differs" is told to the member, who decides under Recovery ▸ Encryption key. "Unreadable" registers nothing either, except for
   an account made in this tab moments ago.
 - **`lib/bitcoin/pendingSends.js`**: a switch stops for a Bitcoin send that has not
   confirmed, or that cannot be checked, and offers "Switch anyway". No money is at

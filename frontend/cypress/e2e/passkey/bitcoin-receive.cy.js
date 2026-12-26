@@ -277,8 +277,11 @@ function addressAfterChange(prev) {
       cy.contains('button', /check both with my passkey/i).click()
       // Bounded at 10 s each and run together. No answer of theirs stops a switch.
       cy.contains(/nothing has changed yet/i, { timeout: 20000 }).should('be.visible')
-      cy.contains('button', /switch to this key/i).click()
-      cy.contains(/this browser now uses key/i, { timeout: 20000 }).should('be.visible')
+      // This tier has no bundler, so no key can be registered. The member is told before the switch.
+      cy.contains(/this switch cannot be registered now/i).scrollIntoView().should('be.visible')
+      cy.contains(/may still open the earlier key and its bitcoin wallet, without a warning/i).should('exist')
+      cy.contains('button', /^switch this browser only$/i).click()
+      cy.contains(/this browser now uses key/i, { timeout: 20000 }).should('contain.text', 'It is not registered')
       cy.contains('[role="dialog"] button', /^done$/i).click()
     }
 
@@ -425,11 +428,20 @@ function addressAfterChange(prev) {
       cy.contains('button', /check it with my passkey/i).click()
       cy.contains(/nothing has changed yet/i, { timeout: 20000 }).should('be.visible')
       cy.contains(/it is not the encryption key registered on/i).should('exist')
-      cy.contains('button', /switch to this key/i).click()
-      cy.contains(/this browser now uses key/i, { timeout: 20000 }).should('be.visible')
+      cy.contains(/stays registered\. other members keep locking private terms/i).should('exist')
+      cy.contains('button', /^switch this browser only$/i).click()
+      cy.contains(/this browser now uses key/i, { timeout: 20000 }).should('contain.text', 'It is not registered')
 
+      // The card goes on saying it after a reload.
+      cy.reload()
+      cy.contains('[role="group"][aria-label="Registered key"]', /another encryption key is registered for your account/i, {
+        timeout: 40000,
+      }).should('exist')
+
+      // The wallet the member chose opens, and not silently: another key is the registered one.
       openWallet()
       cy.get('@original').then((original) => shownAddress().should('equal', original))
+      cy.contains(/this browser still uses key/i, { timeout: 30000 }).should('exist')
     })
   })
 })

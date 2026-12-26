@@ -65,6 +65,25 @@ export const ASK_ABOUT_PASSKEY_KEY = 'passkey-key-asked'
 export const accountKeyIsPasskeys = (credentialId, storage) =>
   [PASSKEY_KINDS.FIRST, PASSKEY_KINDS.ADDED].includes(passkeyKind(credentialId, storage))
 
+/** Does a passkey this browser knows say that this account's key is made by its first passkey? */
+export const accountHasPasskeyKey = (account, storage) =>
+  knownCredentials(storage).some(
+    (c) => c.address?.toLowerCase() === account?.toLowerCase() && accountKeyIsPasskeys(c.credentialId, storage)
+  )
+
+/**
+ * Why an unmarked passkey may still belong to an account whose key a passkey makes. The question
+ * about a first key must say so: a wrong yes there makes a second key.
+ *   later-passkey: it is not the one the account was made with (recovered or added). Nothing on the
+ *                  chain says how that one was marked
+ *   no-mark:       its provider never told us its user handle, so it may have a mark we cannot see
+ */
+export function doubtAbout(account, credentialId, storage) {
+  const { publicKey, userId } = knownCredentials(storage).find((c) => c.credentialId === credentialId) ?? {}
+  if (publicKey?.x && publicKey?.y && !isFirstPasskey(account, publicKeyToOwnerBytes(publicKey))) return 'later-passkey'
+  return userId ? null : 'no-mark'
+}
+
 /** Is this owner the passkey the account was made with? True for any account made in this app. */
 export function isFirstPasskey(account, ownerBytes) {
   try {
@@ -95,7 +114,10 @@ function requireOwn(assertion, ownerBytes) {
   if (!signers.includes(ownerBytes.toLowerCase())) throw refusal('no-proof')
 }
 
-/** Does anything saved in this browser belong to another key? One we cannot identify counts as one. */
+/**
+ * Does anything saved in this browser belong to another key? One we cannot identify counts as one. A
+ * damaged list throws, and nothing is used: what it hides may be the key the member switched to.
+ */
 function anotherKeyHere({ account, credentialId, seed, deps }) {
   const id = seedId(seed)
   const store = deps.store ?? blobStore()
@@ -145,9 +167,10 @@ export async function openPasskeyKey({ account, credentialId, create = false, de
       throw refusal(found)
     }
     if (found === 'nothing' && !create) throw refusal('asked', { canCreate: true })
+    const own = seedId(made.seed) // `use` wipes it when another tab saved a different key meanwhile
     const seed = await made.use()
     kept = true
-    if (found === 'match') announcePasskeyKeyUsed({ seedId: seedId(seed) })
+    if (found === 'match' && seedId(seed) === own) announcePasskeyKeyUsed({ seedId: own })
     return seed
   } finally {
     if (!kept) made.seed.fill(0)
@@ -163,9 +186,9 @@ async function compare({ account, credentialId, seed, deps }) {
   return states.includes('match') ? 'match' : 'nothing'
 }
 
-/** Why a marked passkey must not fall through to the random-seed path, or `null` for an unmarked one. */
-export function refuseByKind(kind) {
+/** Why a passkey must not fall through to the random-seed path, or `null`. Unmarked, another one here can still say. */
+export function refuseByKind({ kind, account, storage }) {
   if (kind === UNSUPPORTED) return refusal('newer')
-  if (kind === PASSKEY_KINDS.ADDED) return refusal('added')
+  if (kind === PASSKEY_KINDS.ADDED || accountHasPasskeyKey(account, storage)) return refusal('added')
   return null
 }

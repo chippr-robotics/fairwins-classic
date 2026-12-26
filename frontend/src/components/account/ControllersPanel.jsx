@@ -22,7 +22,7 @@ import { usePasskeyAccount } from '../../hooks/usePasskeyAccount'
 import { useWallet } from '../../hooks/useWalletManagement'
 import { readSession } from '../../connectors/passkey'
 import { createCredential, passkeyKind, rememberCredential } from '../../lib/passkey/credentials'
-import { accountKeyIsPasskeys, isFirstPasskey } from '../../lib/passkey/passkeyKey'
+import { accountHasPasskeyKey, accountKeyIsPasskeys, isFirstPasskey } from '../../lib/passkey/passkeyKey'
 import { PASSKEY_KINDS } from '../../lib/passkey/userHandle'
 import {
   encodeAddPasskeyOwner,
@@ -130,7 +130,7 @@ function ControllersPanel({ deps = {}, defaultOpen = false }) {
         // The passkey this session signed in with, not merely the first one this browser knows.
         const credentialId = readSession(deps.storage)?.credentialId
         // On such an account the new passkey must never make a key of its own (B-040).
-        const passkeyKey = accountKeyIsPasskeys(credentialId, deps.storage)
+        const passkeyKey = accountKeyIsPasskeys(credentialId, deps.storage) || accountHasPasskeyKey(address, deps.storage)
         const kind = passkeyKey ? PASSKEY_KINDS.ADDED : undefined
         const cred = await (deps.createCredential ?? createCredential)({ label: 'New device', kind, deps })
         const res = await sendCalls([{ target: address, data: encodeAddPasskeyOwner(cred.publicKey) }])
@@ -479,8 +479,10 @@ function ControllersPanel({ deps = {}, defaultOpen = false }) {
         )}
         {makesAccountKey(address, pendingRemoval, readSession(deps.storage)?.credentialId, deps.storage) && (
           <p className="action-sheet__warn" data-testid="removal-keeps-key">
-            Removing this passkey does not take your encryption key back. Anyone who has the passkey can still open your
-            Bitcoin wallet, and any encrypted data they can get. If someone else may have it, move your bitcoin out.
+            This passkey makes an encryption key by itself, and removing it does not take that key back. Anyone who has
+            the passkey can still open that key’s Bitcoin wallet, and any data locked with it that they can get. Unless
+            you switched to another key, that is the wallet you use now. If someone else may have the passkey, move the
+            bitcoin out of that wallet.
           </p>
         )}
         {busy && <p className="action-sheet__progress">Removing… confirm any prompts.</p>}

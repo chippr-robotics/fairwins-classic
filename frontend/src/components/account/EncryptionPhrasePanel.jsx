@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useWallet } from '../../hooks/useWalletManagement'
 import { checkSeedPhrase, readSeedPhrase, restoreSeedPhrase } from '../../lib/passkey/encryption'
-import { applyKeySwitch, prepareKeySwitch } from '../../lib/passkey/keySwitch'
+import { applyKeySwitch, prepareKeySwitch, registerThenSwitch } from '../../lib/passkey/keySwitch'
 import { listSavedKeys } from '../../lib/passkey/prfKeys'
 import { keyName } from '../../lib/passkey/keyName'
 import { accountKeyIsPasskeys, passkeyKeyName } from '../../lib/passkey/passkeyKey'
@@ -11,6 +11,8 @@ import { onSavedKeysChange } from '../../lib/passkey/seedChange'
 import { sessionCredential } from '../../lib/passkey/sessionCredential'
 import AccordionSection from './AccordionSection'
 import ActionSheet from './ActionSheet'
+import KeyRegistrationStatus, { LeftBehind, RegistrationTerms } from './KeyRegistrationStatus'
+import { registerLabel } from './registerLabel'
 import './EncryptionPhrasePanel.css'
 
 /**
@@ -25,7 +27,8 @@ import './EncryptionPhrasePanel.css'
  * nothing saved; then the member decides. What is said afterwards is what was checked, no more.
  *
  * When this passkey has more than one key saved here, the card lists them and can switch (B-042).
- * That works the same way: both keys are checked and shown side by side before anything changes.
+ * That works the same way: both keys are checked and shown side by side before anything changes. A
+ * switch first registers the chosen key, so that the account's other devices can see it (B-040).
  */
 const OUTCOME = {
   active: 'This browser now uses this key for this account.',
@@ -56,7 +59,7 @@ function checkLine({ kind, network, state }) {
 /** Only our own sentences reach the screen. Anything else could carry text we did not write. */
 function messageFor(err) {
   if (err?.name === 'CeremonyCancelled') return 'The passkey prompt was closed. Nothing was changed.'
-  if (['EncryptionUnavailable', 'RecoveryPhraseError', 'KeySwitchRefused'].includes(err?.name)) return err.message
+  if (['EncryptionUnavailable', 'RecoveryPhraseError', 'KeySwitchRefused', 'KeyRegistrationError'].includes(err?.name)) return err.message
   return 'That did not work. Nothing was changed. Try again.'
 }
 
@@ -90,25 +93,31 @@ function labelOf(key, saved) {
   return `Unnamed key ${saved.filter((k) => !k.seedId).findIndex((k) => k.ref === key.ref) + 1}`
 }
 
-/** "It is registered" is a claim about the account. Say only what the checks found. */
-function registeredKeyLine({ chosen, current }) {
-  const checks = [...chosen.checks, ...(current?.checks ?? [])].filter((c) => c.kind === 'registered-key')
-  const on = (...states) => [...new Set(checks.filter((c) => states.includes(c.state)).map((c) => c.network))]
-  const registered = on('match', 'differs')
-  const unread = on('unreadable').filter((n) => !registered.includes(n))
-  const lines = []
-  if (registered.length > 0) {
-    lines.push(
-      `The key registered on ${registered.join(' and ')} stays registered. Other members keep locking terms with that one.`
-    )
-  }
-  if (unread.length > 0) lines.push(`We could not check ${unread.join(' and ')}. If a key is registered there, it stays registered.`)
-  if (lines.length === 0) {
-    lines.push(
-      'No key is registered for your account yet. A switch does not register one, but the key in use may be registered when you next use private terms.'
-    )
-  }
-  return lines.join(' ')
+/** What stays true for the account when this browser switches and nothing is registered. */
+function UnregisteredTerms({ prepared }) {
+  const { reasons } = prepared.registration
+  const other = prepared.chosen.checks.filter((c) => c.kind === 'registered-key' && c.state === 'differs').map((c) => c.network)
+  return (
+    <>
+      <p className="action-sheet__warn">
+        This switch cannot be registered now. {reasons.join(' ')} You can switch this browser only.
+      </p>
+      <p className="action-sheet__text">If you do:</p>
+      <ul className="action-sheet__list">
+        <li>
+          Your other devices do not learn of it. They may still open the earlier key and its Bitcoin wallet, without a
+          warning.
+        </li>
+        {other.length > 0 && (
+          <li>
+            The key registered on {other.join(' and ')} stays registered. Other members keep locking private terms with
+            that one.
+          </li>
+        )}
+        <li>When this key can be registered, you can do it on the Encryption key phrase card.</li>
+      </ul>
+    </>
+  )
 }
 
 function savedNote(key, inUse) {
@@ -192,7 +201,8 @@ function SwitchSide({ title, side, children }) {
   )
 }
 
-function SwitchReview({ prepared, otherDevices }) {
+function SwitchReview({ prepared, registered }) {
+  const { registration } = prepared
   return (
     <>
       <p key="review" className="action-sheet__text" role="status" tabIndex={-1} ref={takeFocus}>
@@ -223,22 +233,42 @@ function SwitchReview({ prepared, otherDevices }) {
           saved here.
         </li>
         <li>FairWins tabs already open in this browser close their Bitcoin wallet and ask for your passkey again.</li>
-        {otherDevices && (
-          <li>
-            Other devices: they do not learn of this switch. This account’s first passkey still makes its own key there,
-            unless a registered key or a backup shows another one. To use this key there too, restore it from its phrase.
-          </li>
-        )}
+        {registration.state === 'registered' && registration.left.length > 0 && <LeftBehind networks={registration.left} />}
       </ul>
+      {registration.state === 'needed' && (
+        <RegistrationTerms registration={registration} seedId={prepared.chosen.seedId} done={registered} />
+      )}
+      {registration.state === 'unavailable' && <UnregisteredTerms prepared={prepared} />}
       <p className="action-sheet__text">
-        What does not change: no key is deleted, and a switch sends nothing to a network. {registeredKeyLine(prepared)}
+        {registration.state === 'needed' &&
+          'This browser switches after the registration is confirmed. If it is not, this browser keeps the key it has. '}
+        {registration.state === 'registered' && 'This key is already registered, so nothing is sent to a network. '}
+        No key is deleted.
       </p>
     </>
   )
 }
 
+/** After a switch: what the account's other devices know now. */
+function switchedLine({ prepared, registered, unsettled }) {
+  const { registration } = prepared
+  if (registration.state === 'registered' || registration.targets.some((t) => registered.includes(t.chainId))) {
+    return ' It is the registered key, so your other devices can see it. To use it there, restore it from its phrase.'
+  }
+  if (unsettled) {
+    return (
+      ' We do not know yet whether it was registered. Until it is, your other devices may still open the earlier key and ' +
+      'its Bitcoin wallet. The Encryption key phrase card shows when it is confirmed.'
+    )
+  }
+  return (
+    ' It is not registered, so your other devices do not know about it. They may still open the earlier key and its ' +
+    'Bitcoin wallet. When it can be registered, you can do it on the Encryption key phrase card.'
+  )
+}
+
 export default function EncryptionPhrasePanel() {
-  const { address, loginMethod } = useWallet() || {}
+  const { address, loginMethod, sendCalls } = useWallet() || {}
   const [sheet, setSheet] = useState(null) // null | 'show' | 'restore' | 'switch'
   const [words, setWords] = useState(null)
   const [typed, setTyped] = useState('')
@@ -248,8 +278,11 @@ export default function EncryptionPhrasePanel() {
   const [busy, setBusy] = useState(false)
   const [target, setTarget] = useState(null) // the saved key a switch is about
   const [prepared, setPrepared] = useState(null)
+  const [switchOnly, setSwitchOnly] = useState(null) // 'chosen' | 'unsettled': this browser alone
   const [switched, setSwitched] = useState(false)
   const [unsettled, setUnsettled] = useState(null) // the refusal about Bitcoin sends, while it is on screen
+  const [registered, setRegistered] = useState([]) // chain ids confirmed while this sheet is open
+  const [notRegistered, setNotRegistered] = useState(null) // why the last registration did not finish
   const [acceptedSends, setAcceptedSends] = useState([]) // the ones the member read about and went on from
   // The list is read while rendering. Another tab can change it.
   const [, redraw] = useState(0)
@@ -260,10 +293,11 @@ export default function EncryptionPhrasePanel() {
   const { credentialId, prfCapable } = sessionCredential(address)
   const keys = readSavedKeys(address, credentialId)
   // True only of the key the passkey makes: after a switch the one in use lives here and nowhere else.
-  const makesKeyInUse =
-    passkeyKind(credentialId) === PASSKEY_KINDS.FIRST &&
-    Boolean(keys) &&
-    (!keys.inUse || (Boolean(keys.inUse.seedId) && keys.inUse.seedId === passkeyKeyName(credentialId)))
+  const makes = passkeyKind(credentialId) === PASSKEY_KINDS.FIRST
+  const madeKey = makes ? passkeyKeyName(credentialId) : null
+  // Made here and set aside: something showed another key, or could not be read.
+  const setAside = Boolean(madeKey) && !keys?.inUse && Boolean(keys?.saved.some((k) => k.seedId === madeKey))
+  const makesKeyInUse = makes && Boolean(keys) && !setAside && (!keys.inUse || (Boolean(madeKey) && keys.inUse.seedId === madeKey))
   const differs = checks?.some((c) => c.state === 'differs')
 
   const close = () => {
@@ -278,16 +312,21 @@ export default function EncryptionPhrasePanel() {
     setSwitched(false)
     setUnsettled(null)
     setAcceptedSends([])
+    setRegistered([])
+    setNotRegistered(null)
+    setSwitchOnly(null)
   }
 
   const run = async (work, done) => {
     setBusy(true)
     setError(null)
     setUnsettled(null)
+    setNotRegistered(null)
     try {
       done(await work())
     } catch (err) {
       if (err?.sends) setUnsettled({ message: messageFor(err), sends: err.sends })
+      else if (err?.name === 'KeyRegistrationError') setNotRegistered(err)
       else setError(messageFor(err))
     } finally {
       setBusy(false)
@@ -297,14 +336,30 @@ export default function EncryptionPhrasePanel() {
   const check = () => run(() => checkSeedPhrase({ account: address, phrase: typed }), setChecks)
   const restore = () => run(() => restoreSeedPhrase({ account: address, credentialId, phrase: typed }), setResult)
   // The same step again, now with what the member has read. Asked again if another send turns up.
-  const goOn = (accepted = acceptedSends) =>
-    prepared
-      ? run(() => applyKeySwitch({ plan: prepared.plan, acceptedSends: accepted }), () => setSwitched(true))
-      : run(() => prepareKeySwitch({ account: address, credentialId, ref: target.ref, acceptedSends: accepted }), setPrepared)
+  // `only`: this browser and no registration. `again`: they waited, and chose to send another one.
+  const goOn = ({ accepted = acceptedSends, only = switchOnly, again = false } = {}) => {
+    if (!prepared) return run(() => prepareKeySwitch({ account: address, credentialId, ref: target.ref, acceptedSends: accepted }), setPrepared)
+    if (only) return run(() => applyKeySwitch({ plan: prepared.plan, acceptedSends: accepted }), () => setSwitched(true))
+    const done = [...registered]
+    const onRegistered = (chainId) => {
+      done.push(chainId)
+      setRegistered([...done])
+    }
+    return run(
+      () => registerThenSwitch({ prepared, registered, acceptedSends: accepted, sendCalls, again, onRegistered }),
+      (result) => setSwitched(result.switched)
+    )
+  }
   const switchAnyway = () => {
     setAcceptedSends(unsettled.sends)
-    goOn(unsettled.sends)
+    goOn({ accepted: unsettled.sends })
   }
+  const switchThisBrowserOnly = () => {
+    setSwitchOnly(notRegistered?.code === 'unsettled' ? 'unsettled' : 'chosen')
+    goOn({ only: true })
+  }
+  const registration = prepared?.registration
+  const next = registration?.targets.find((t) => !registered.includes(t.chainId))
 
   const problem = error && (
     <p className="action-sheet__notice action-sheet__notice--error" role="alert">
@@ -321,9 +376,19 @@ export default function EncryptionPhrasePanel() {
             ? 'Your passkey makes it, on any device where the passkey syncs and that supports this. Anyone who has the ' +
               'passkey can open them too, and removing the passkey from your account does not undo that. Write the key ' +
               'down as 28 words in case you lose the passkey.'
-            : 'It is saved only in the browser or app where it was set up, and it does not follow your passkey. Write it ' +
+            : setAside
+              ? 'This browser has none in use. Your account may use a different key from the one your passkey makes, so ' +
+                'that one was not used. Restore the other key from its phrase, or compare the saved key below.'
+              : 'It is saved only in the browser or app where it was set up, and it does not follow your passkey. Write it ' +
               'down as 28 words to restore it somewhere else.'}
         </p>
+        {makes && !makesKeyInUse && (
+          <p className="section-description">
+            Your passkey also makes a key by itself{madeKey ? `, ${keyName(madeKey)}` : ''}. Anyone who has the passkey can
+            open that key’s Bitcoin wallet and the data locked with it, and removing the passkey from your account does
+            not undo that.
+          </p>
+        )}
         {makesKeyInUse && keys.inUse && (
           <p className="section-description">
             In use here: {keyName(keys.inUse.seedId)}. Your other devices show the same name if they use the same key.
@@ -343,6 +408,11 @@ export default function EncryptionPhrasePanel() {
                 Restore from a phrase
               </button>
             </div>
+            <KeyRegistrationStatus
+              account={address}
+              keys={keys}
+              switchedAway={keys?.saved.length > 0 || (accountKeyIsPasskeys(credentialId) && !makesKeyInUse)}
+            />
             <SavedKeys
               keys={keys}
               onSwitch={(key) => {
@@ -501,6 +571,7 @@ export default function EncryptionPhrasePanel() {
           <>
             <p key="switched" className="action-sheet__text" role="status" tabIndex={-1} ref={takeFocus}>
               This browser now uses {keyName(prepared.chosen.seedId)} for this account.
+              {switchedLine({ prepared, registered, unsettled: switchOnly === 'unsettled' })}
               {prepared.plan.keep ? ' The key you used before is still saved here.' : ''}
               {acceptedSends.length > 0 ? ' If your earlier Bitcoin send has not confirmed, it can still go through. Do not send it again.' : ''}
             </p>
@@ -514,7 +585,7 @@ export default function EncryptionPhrasePanel() {
         {!switched && (
           <>
             {prepared ? (
-              <SwitchReview prepared={prepared} otherDevices={accountKeyIsPasskeys(credentialId)} />
+              <SwitchReview prepared={prepared} registered={registered} />
             ) : (
               <>
                 <p className="action-sheet__text">
@@ -530,34 +601,72 @@ export default function EncryptionPhrasePanel() {
               </>
             )}
             {problem}
+            {notRegistered && (
+              <p className="action-sheet__warn" role="alert" tabIndex={-1} ref={takeFocus}>
+                {notRegistered.message} This browser has not switched.
+                {notRegistered.code !== 'changed' &&
+                  ' You can also switch this browser only. Your other devices may then still open the earlier key and its Bitcoin wallet, without a warning.'}
+              </p>
+            )}
             {unsettled && (
               <p className="action-sheet__warn" role="alert" tabIndex={-1} ref={takeFocus}>
+                {registered.length > 0 && !next ? `${keyName(prepared.chosen.seedId)} is registered, but this browser has not switched yet. ` : ''}
                 {unsettled.message}
+              </p>
+            )}
+            {error && registered.length > 0 && (
+              <p className="action-sheet__warn">
+                {keyName(prepared.chosen.seedId)} is registered, but this browser still uses the key it had. You can close
+                this and choose Switch again. Nothing more has to be sent.
               </p>
             )}
             <div className="action-sheet__actions">
               <button type="button" className="btn" onClick={close} disabled={busy}>
                 Cancel
               </button>
+              {notRegistered && notRegistered.code !== 'changed' && (
+                <button key="only" type="button" className="btn" onClick={switchThisBrowserOnly}>
+                  Switch this browser only
+                </button>
+              )}
               {/* Two buttons, so a second tap on the first cannot also be the answer to the warning. */}
               {unsettled ? (
                 <button key="anyway" type="button" className="btn btn-primary" onClick={switchAnyway}>
                   Switch anyway
                 </button>
-              ) : (
-                <button key="go" type="button" className="btn btn-primary" onClick={() => goOn()} disabled={busy}>
-                  {busy
-                    ? prepared
-                      ? 'Switching…'
-                      : keys?.inUse
-                        ? 'Checking both keys…'
-                        : 'Checking the key…'
-                    : prepared
-                      ? 'Switch to this key'
-                      : keys?.inUse
-                        ? 'Check both with my passkey'
-                        : 'Check it with my passkey'}
+              ) : registration?.state === 'unavailable' ? (
+                <button key="only-now" type="button" className="btn btn-primary" onClick={switchThisBrowserOnly} disabled={busy}>
+                  {busy ? 'Switching…' : 'Switch this browser only'}
                 </button>
+              ) : (
+                notRegistered?.code !== 'changed' && (
+                  <button
+                    key={notRegistered?.canSendAgain ? 'again' : 'go'}
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => goOn({ again: Boolean(notRegistered?.canSendAgain) })}
+                    disabled={busy}
+                  >
+                    {next
+                      ? registerLabel({
+                          busy,
+                          problem: notRegistered,
+                          network: next.network,
+                          andSwitch: registration.targets.length === registered.length + 1,
+                        })
+                      : busy
+                        ? prepared
+                          ? 'Switching…'
+                          : keys?.inUse
+                            ? 'Checking both keys…'
+                            : 'Checking the key…'
+                        : prepared
+                          ? 'Switch to this key'
+                          : keys?.inUse
+                            ? 'Check both with my passkey'
+                            : 'Check it with my passkey'}
+                  </button>
+                )
               )}
             </div>
           </>

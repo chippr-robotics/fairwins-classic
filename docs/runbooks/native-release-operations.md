@@ -94,16 +94,21 @@ before any store submission, record outcomes on the release issue:
 **off by default** and set in no build. Do not set it for members until this has passed. If one platform
 answers PRF differently, a member's Bitcoin wallet looks empty there.
 
-Use a staging build with the switch on, for web, iOS and Android, from the same commit. Use a new
-account with nothing of value in it (a little POL, if gas is not sponsored, for step 4). Never write down a PRF output, a key or a phrase. Compare the first
-Bitcoin address and the key's short name (*Recovery → Encryption key phrase*, "In use here: Key …").
+Use a staging build with the switch on, for web, iOS and Android, from the same commit. Make a **new
+account for every row** of the table, with nothing of value in it (a little POL, if gas is not sponsored,
+for step 4). A second row on the same account proves nothing: its key is registered, and the devices
+already hold it. Never write down a PRF output, a key or a phrase. Compare the first Bitcoin address and
+the key's short name (*Recovery → Encryption key phrase*, "In use here: Key …").
 
 1. On device A, create an account. Check that the sign-up screen says what the passkey opens.
 2. Unlock Bitcoin. Note the first `bc1q…` address and the key's name. Do not register the key.
 3. On device B, with the passkey synced, sign in to the same account and unlock Bitcoin. The app must
-   **ask** and show no address.
-4. Under *Recovery → Encryption key*, choose **Register Encryption Key**, then **Use my passkey's key**.
-   The name and the first address must equal those from step 2.
+   show no address. This alone is not a pass: a passkey whose mark was lost shows none either.
+4. Under *Recovery → Encryption key*, choose **Register Encryption Key**. The sheet must be titled **"Use
+   the key your passkey makes?"**. This is the step that tells a marked passkey from an unmarked one. If it
+   is titled "Is this your first time?", the provider gave no mark back: record a fail for that provider,
+   and do not answer yes. Otherwise choose **Use my passkey's key**. The name and the first address must
+   equal those from step 2.
 5. On device C, sign in and unlock. The key is registered now, so it must open **without** a question, with
    a notice that gives the same name. The first address must be the same.
 
@@ -114,11 +119,33 @@ Bitcoin address and the key's short name (*Recovery → Encryption key phrase*, 
 | Google Password Manager | Android app | Chrome on Android, Chrome on a desktop |
 | Google Password Manager | Chrome on a desktop | Android app |
 | any (phone used through a QR code) | either app | a desktop browser without the passkey |
+| any, device B has signed in to another passkey account before | either app | that device B |
+| any, a passkey added under *Devices & controllers* on device A | either app | device B, signed in with the **added** passkey |
 
-Record device, OS and browser versions, and pass or fail per row. A different address, or a device that
-opens a wallet in step 3 without asking, is a **red stop**. A device without PRF must say that encrypted
-features are not available, and that is a pass. A device that asks "Is this your first time?" got no mark
-back from the provider: record it as a fail for that provider and do not answer yes.
+For the last row, steps 3 and 4 differ: *Register Encryption Key* must say that the account's key comes from
+its first passkey, and offer no sheet and no way to create a key.
+
+Record device, OS and browser versions, and pass or fail per row. **Red stop**, for all providers, until it is
+explained:
+
+- a different name or address in step 4 or 5;
+- a device that opens a wallet in step 3 without asking;
+- a device C that **refuses** in step 5 ("we found another encryption key"). The registered key is the one
+  from step 4, so a refusal means that this platform makes a different key from the same passkey.
+
+A device without PRF must say that encrypted features are not available, and that is a pass.
+
+**A key switch and the other device** (B-040; applies to every account, whatever the switch above says). A
+phrase works for its own account only, so the second key has to be made on that account:
+
+1. In browser A, create an account with `VITE_PASSKEY_MAKES_KEY_ENABLED` off and unlock Bitcoin. Do not
+   register the key. In browser B, sign in with the same passkey and choose *Register Encryption Key ▸ First
+   time: create my key*. The account now has two keys, and the one in B is registered.
+2. Unlock Bitcoin in A. It must open A's own wallet **and** say that another encryption key is registered.
+3. Restore the phrase from B in A, and switch to it. The review must say that it is already registered and
+   that nothing is sent. The first address must be the one B shows.
+4. Switch back in A. The review must name Polygon and who pays; **Register on Polygon and switch** sends one
+   transaction. Reload B and unlock Bitcoin: B must keep its wallet and say that another key is registered.
 
 To enable after a pass: add `--build-arg VITE_PASSKEY_MAKES_KEY_ENABLED=true` to the web build and the same
 variable to the native builds, in one change. Do it only once most members no longer run a build from

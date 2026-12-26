@@ -8,6 +8,7 @@ import { rememberCredential, bytesToBase64url } from '../../lib/passkey/credenti
 import { computeAccountAddress, publicKeyToOwnerBytes } from '../../lib/passkey/smartAccount'
 import { makeUserHandle } from '../../lib/passkey/userHandle'
 import { blobStore, heldSeedStore } from '../../lib/passkey/prfKeys'
+import { registrationStore } from '../../lib/passkey/keyRegistration'
 import { ledgerStore } from '../../lib/bitcoin/wallet'
 
 const hex = (bytes) => `0x${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`
@@ -77,6 +78,8 @@ export function device(passkey, { evidence = 'not-found', published = [], fresh 
     getAssertion: passkey.getAssertion,
     findSeedEvidence: async () => evidence,
     checkSeed: async () => published.map((state) => ({ kind: 'registered-key', state })),
+    noteKeyOpened: async () => {}, // the registry read after opening; tests of it put theirs here
+    registrations: registrationStore(storage),
     isNewAccount: () => fresh,
     clearNewAccount: () => {},
   }

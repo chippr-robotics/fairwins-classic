@@ -31,6 +31,8 @@ import {
   detectCapability,
   CeremonyCancelled,
 } from '../../lib/passkey/credentials'
+import { accountHasPasskeyKey } from '../../lib/passkey/passkeyKey'
+import { PASSKEY_KINDS } from '../../lib/passkey/userHandle'
 import AddressInput from '../ui/AddressInput'
 import AddressBookButton from '../ui/AddressBookButton'
 import QRScanner from '../ui/QRScanner'
@@ -210,7 +212,13 @@ function RecoverAccountPanel({ deps = {}, defaultOpen = false }) {
     setPhase('creating')
     let credential
     try {
-      credential = await (deps.createCredential ?? createCredential)({ label: 'Recovered device', deps })
+      credential = await (deps.createCredential ?? createCredential)({
+        label: 'Recovered device',
+        // Where this browser knows that a passkey makes the account's key, this one must never make one
+        // (B-040). Otherwise nobody can tell, and the question about a first key says so.
+        kind: accountHasPasskeyKey(target, deps.storage) ? PASSKEY_KINDS.ADDED : undefined,
+        deps,
+      })
     } catch (e) {
       setPhase('idle')
       if (e instanceof CeremonyCancelled || e?.name === 'CeremonyCancelled') return // clean abort
@@ -452,6 +460,11 @@ function RecoverAccountPanel({ deps = {}, defaultOpen = false }) {
             <p>
               Sign out of this wallet, then choose <strong>Passkey</strong> at sign-in to use your new
               passkey on this device.
+            </p>
+            <p>
+              The new passkey does not bring your encryption key. To open your Bitcoin wallet, backup and private terms,
+              restore that key from its phrase under Recovery ▸ Encryption key phrase, or use a passkey or device that
+              has it.
             </p>
             <div className="recover-step__actions">
               <button type="button" className="btn btn-primary" onClick={closeWizard}>

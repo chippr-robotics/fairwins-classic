@@ -233,7 +233,7 @@ export function upsertCredential(partial, storage = globalThis.localStorage) {
   if (!partial?.credentialId) return
   const list = knownCredentials(storage)
   const existing = list.find((c) => c.credentialId === partial.credentialId)
-  const merged = { ...existing, ...stripUndefined(partial), updatedAt: Date.now() }
+  const merged = { ...existing, ...stripUndefined({ ...partial, userId: partial.userId || undefined }), updatedAt: Date.now() }
   const rest = list.filter((c) => c.credentialId !== partial.credentialId)
   rest.push(merged)
   storage.setItem(CREDENTIALS_KEY, JSON.stringify(rest))
@@ -512,7 +512,8 @@ export async function getAssertion({ challenge, credentialId, prfSalt, discovera
     // the platform's own list (see nameCredentialForAccount). Passkeys created
     // before that naming existed have no stored userId, so recovering it from
     // the assertion is what lets them be healed on sign-in.
-    userHandle: assertion.response.userHandle ? b64url(assertion.response.userHandle) : undefined,
+    // An empty one is no handle: written down, it would erase the mark we know (B-040).
+    userHandle: assertion.response.userHandle?.byteLength ? b64url(assertion.response.userHandle) : undefined,
   }
 }
 

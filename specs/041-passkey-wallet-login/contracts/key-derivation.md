@@ -91,8 +91,9 @@ public and names a seed in local storage (held seeds, Bitcoin ledgers).
 
 ## Switching between held seeds (B-042)
 
-Provider: `frontend/src/lib/passkey/keySwitch.js`. Local to one browser and one credential. No
-derivation constant, wrapping format or on-chain record changes.
+Providers: `frontend/src/lib/passkey/keySwitch.js`, `keyRegistration.js`. The key in use changes in one
+browser for one credential; the registered key changes for the account. No derivation constant or
+wrapping format changes.
 
 - Order: one ceremony opens the active and the chosen copy → both are checked and shown → the active
   copy, ciphertext unchanged, is appended to the held list → read back → the chosen copy is written as
@@ -105,7 +106,14 @@ derivation constant, wrapping format or on-chain record changes.
   and is never a spare before that.
 - Stops while a Bitcoin send from this browser is pending or cannot be checked, before the ceremony
   and again before the write. The member can go on; that covers only the sends they were told about.
-- A switch sends no transaction and never registers a key. Registration elsewhere happens unasked only
+- A switch registers the chosen key and then switches this browser, in that order. Written: every
+  registry of the cohort that holds another key and takes a passkey transaction; if there is none and no
+  registry holds the chosen key, one empty one. Readers treat registries that disagree as a different key.
+- A registration with no known outcome is recorded before it leaves and is never sent again unasked.
+- Without a registration a switch is allowed only as "this browser only", after the member was told that
+  other devices may open the earlier key without a warning.
+- An active copy that opens while another key is registered stays in use, and the member is told.
+- Registration elsewhere happens unasked only
   where the registry answers that the account has none and no other chain's registry holds a different
   key or fails to answer (a new account excepted for the latter).
 - Other held seeds of the session's credential may READ (terms, backups, saved codes), from the same
@@ -143,6 +151,11 @@ The mark is the WebAuthn `user.id`, 24 bytes. It is not secret, and the password
 
 - No magic ⇒ unmarked ⇒ the random-seed rules. Magic with any other version, kind, length or reserved
   value ⇒ refused as made by a newer version, never read as unmarked.
+- A passkey made in wallet recovery gets kind 2 only where this browser holds a marked passkey of that
+  account. Otherwise it is unmarked: nothing on chain says how the account was made.
+- An unmarked passkey gets no random seed while this browser holds a marked one of the same account. When it
+  is not the account's first owner, or its provider never returned a user handle, the question about a first
+  key says that another passkey, or this one, may already make the key. An empty user handle counts as none.
 - Kinds 1 and 2 never get a random seed. If the mark first shows up in the assertion, `initMasterSeed`
   records it and stops before it makes anything.
 - Kind 1 derives only when the session account is the counterfactual address of this passkey as sole
@@ -155,11 +168,12 @@ The mark is the WebAuthn `user.id`, 24 bytes. It is not secret, and the password
 | something fits, nothing differs, everything was read | seed used, member told its name |
 | anything differs | refused, copy set aside in the held list |
 | nothing differs, something could not be read | refused as retryable, copy set aside |
+| the held list or another record here is damaged | refused, nothing saved (an account made in this tab goes on) |
 | nothing to compare with | member asked; their yes goes through the same comparison |
 
-- **Known gap.** A B-042 switch on another device is seen only if its key was registered, backed up, or
-  used in this browser. If the first key is still the registered one, another device opens the first key
-  and says so. The switch dialog warns of this before the switch.
+- **Known gap.** A switch on another device is seen only if its key was registered, backed up, or used in
+  this browser. Switches register since B-040. One made before that, or for this browser only, leaves the
+  first key registered: another device opens the first key and says so.
 - **Known gap.** A build from before B-040 does not know the mark. It asks "Is this your first time?"
   and makes a random seed after a yes.
 - Removing the passkey from the account does not change the seed. Whoever has the passkey can always

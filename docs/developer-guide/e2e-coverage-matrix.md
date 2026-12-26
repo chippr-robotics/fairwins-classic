@@ -205,8 +205,8 @@ establish the outcome. They are listed in full at the end of this document.
 | `bitcoin.receive-address-rotates` | Get a fresh receive address that is never reissued | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-01, BTC-02) |  |
 | `bitcoin.missing-seed` | Be told when this browser does not hold the wallet's key, instead of being shown a different, empty wallet | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-04) |  |
 | `bitcoin.restore-from-phrase` | Write the wallet's key down as words, restore it where it is missing, and get the same Bitcoin wallet back | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-05) |  |
-| `bitcoin.switch-key` | Switch between two encryption keys saved for one passkey, see each one's Bitcoin wallet, and lose neither | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-06) |  |
-| `bitcoin.passkey-makes-key` | With a new account's passkey on another device, be asked before its key is used, get the same Bitcoin wallet back, and be stopped when a different key is registered | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-07, BTC-08) |  |
+| `bitcoin.switch-key` | Be told that a key switch cannot be registered here, switch this browser only between two keys saved for one passkey, see each one's Bitcoin wallet, and lose neither | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-06) |  |
+| `bitcoin.passkey-makes-key` | With a new account's passkey on another device, be asked before its key is used, get the same Bitcoin wallet back, be stopped when a different key is registered, and be warned for as long as the key in use is not the registered one | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-07, BTC-08) |  |
 
 ### `062-legacy-account-recovery` — Legacy account recovery
 

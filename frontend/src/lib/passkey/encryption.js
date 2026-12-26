@@ -29,7 +29,8 @@ import { checkSeed } from './seedChecks'
 import { findSeedEvidence, SEED_STATES } from './seedEvidence'
 import { clearNewAccount, isNewAccount } from './newAccount'
 import { passkeyKind } from './credentials'
-import { openPasskeyKey, refuseByKind } from './passkeyKey'
+import { noteKeyOpened } from './keyRegistration'
+import { doubtAbout, openPasskeyKey, refuseByKind } from './passkeyKey'
 import { PASSKEY_KINDS } from './userHandle'
 import { deriveKeyPairFromSeed, deriveXWingKeyPairFromSeed } from '../../utils/crypto/envelopeEncryption'
 
@@ -48,18 +49,29 @@ const NO_SEED = {
     'this browser holds no encryption key for this account. If this is your first time, create one under ' +
     'Recovery ▸ Encryption key. If you have used Bitcoin, backup or private wagers before, restore your ' +
     'key under Recovery ▸ Encryption key phrase, or use the device or browser that has it',
+  'later-passkey':
+    'this browser holds no encryption key for this account, and this passkey is not the one the account was made ' +
+    'with. The first passkey may hold the key, or make it by itself. Sign in with that one, or restore the key under ' +
+    'Recovery ▸ Encryption key phrase. If this account never had an encryption key, create one under Recovery ▸ Encryption key',
+  'no-mark':
+    'this browser holds no encryption key for this account, and your passkey provider did not tell us whether this ' +
+    'passkey makes one by itself. If the app said so when you created the account, do not create another. Restore the ' +
+    'key under Recovery ▸ Encryption key phrase, or use the device or browser that has it. If this is your first time, ' +
+    'create one under Recovery ▸ Encryption key',
   'other-passkey':
     'the encryption key saved in this browser belongs to a different passkey on this account. Sign in with that passkey to use it, ' +
     'or restore the key for this one under Recovery ▸ Encryption key phrase',
 }
 
 /** Why this session has no seed, as the error to throw. Reads chains; starts no ceremony. */
-async function missingSeed({ account, store, deps }) {
+async function missingSeed({ account, credentialId, store, deps }) {
   const evidence = await (deps.findSeedEvidence ?? findSeedEvidence)(account, deps.evidence)
   // Another passkey's copy sits in this browser: name that first, it is the nearest way back.
   // It also proves a seed exists, so nothing the chains say can make a new one an option.
   const code = store.listCredentials(account).length > 0 ? 'other-passkey' : evidence
-  return new EncryptionUnavailable(NO_SEED[code], code, { canCreate: code === SEED_STATES.NOT_FOUND })
+  if (code !== SEED_STATES.NOT_FOUND) return new EncryptionUnavailable(NO_SEED[code], code)
+  const doubt = doubtAbout(account, credentialId, deps.storage)
+  return new EncryptionUnavailable(NO_SEED[doubt ?? code], code, { canCreate: true, doubt })
 }
 
 /** Make the first seed, and end the "just created" claim: from here on a seed exists. */
@@ -115,7 +127,19 @@ export async function resolveSavedSeeds({ account, credentialId, deps = {} }) {
   return seedsFor({ account, credentialId, deps, open: unwrapSavedSeeds })
 }
 
-async function seedsFor({ account, credentialId, create = false, deps, open }) {
+/** Another device may have switched since, and the registered key shows that (B-040). */
+async function seedsFor(args) {
+  const seeds = await findSeeds(args)
+  note(args, seeds)
+  return seeds
+}
+
+/** Reads the seeds at once, before the caller can wipe them. The network read is not waited for. */
+function note({ account, deps }, seeds) {
+  void (deps.noteKeyOpened ?? noteKeyOpened)({ account, ...seeds, deps: { storage: deps.storage } })
+}
+
+async function findSeeds({ account, credentialId, create = false, deps, open }) {
   requireCredential(account, credentialId)
   const store = deps.store ?? blobStore()
   if (store.get(account, credentialId)) return open({ account, credentialId, deps })
@@ -126,7 +150,7 @@ async function seedsFor({ account, credentialId, create = false, deps, open }) {
     ;(deps.clearNewAccount ?? clearNewAccount)()
     return { seed, others: [] }
   }
-  const missing = await missingSeed({ account, store, deps })
+  const missing = await missingSeed({ account, credentialId, store, deps })
   // That took a network read. Another call may have written this passkey's copy meanwhile.
   if (store.get(account, credentialId)) return open({ account, credentialId, deps })
   // For an account made here moments ago an unanswered read is no reason to stop, but a seed we
@@ -135,7 +159,7 @@ async function seedsFor({ account, credentialId, create = false, deps, open }) {
   const mayCreate = create ? missing.canCreate : unproven && (deps.isNewAccount ?? isNewAccount)(account, credentialId)
   // A marked passkey that does not make the key must not get a random one, whoever asks (B-040).
   if (mayCreate || missing.canCreate) {
-    const refused = refuseByKind(kind)
+    const refused = refuseByKind({ kind, account, storage: deps.storage })
     if (refused) throw refused
   }
   if (!mayCreate) throw missing
@@ -151,7 +175,7 @@ export async function readSeedPhrase({ account, credentialId, deps = {} }) {
   requireCredential(account, credentialId)
   const store = deps.store ?? blobStore()
   const makesKey = passkeyKind(credentialId, deps.storage) === PASSKEY_KINDS.FIRST
-  if (!store.get(account, credentialId) && !makesKey) throw await missingSeed({ account, store, deps })
+  if (!store.get(account, credentialId) && !makesKey) throw await missingSeed({ account, credentialId, store, deps })
   const seed = await resolveMasterSeed({ account, credentialId, deps })
   try {
     return seedToPhrase({ account, seed })
@@ -179,6 +203,7 @@ export async function restoreSeedPhrase({ account, credentialId, phrase, deps = 
   const seed = phraseToSeed({ account, phrase })
   try {
     const result = await restoreMasterSeed({ account, credentialId, seed, deps })
+    if (result.outcome === 'active' || result.outcome === 'already-active') note({ account, deps }, { seed })
     if (result.outcome === 'active') announceSeedChange()
     else if (result.outcome === 'held') announceSavedKeysChange()
     // The account has a seed now, so "just created here" must not make another.

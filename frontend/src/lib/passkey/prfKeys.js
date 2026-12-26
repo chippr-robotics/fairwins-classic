@@ -36,14 +36,16 @@ export class EncryptionUnavailable extends Error {
    * @param {string} reason sentence for the member
    * @param {string} [code] which state this is (see `resolveMasterSeed`); the NAME stays the same
    *   for all of them because the membership purchase completes on it.
-   * @param {{canCreate?: boolean}} [opts] the member may be asked whether to make a first seed
+   * @param {{canCreate?: boolean, doubt?: string|null}} [opts] `canCreate`: the member may be asked
+   *   whether to make a first seed. `doubt`: what that question must also say (`doubtAbout`)
    */
-  constructor(reason, code = 'unavailable', { canCreate = false } = {}) {
+  constructor(reason, code = 'unavailable', { canCreate = false, doubt = null } = {}) {
     super(`Encrypted features are unavailable: ${reason}`)
     this.name = 'EncryptionUnavailable'
     this.reason = reason
     this.code = code
     this.canCreate = canCreate
+    this.doubt = doubt
   }
 }
 
@@ -223,7 +225,15 @@ async function prfAssertion({ credentialId, deps = {} }) {
 }
 
 async function kekForCredential({ credentialId, deps = {} }) {
-  return kekFromPrfOutput((await prfAssertion({ credentialId, deps })).prfOutput, deps.subtle)
+  const { prfOutput } = await prfAssertion({ credentialId, deps })
+  // A first passkey names the key it makes, also when that key was restored here from its phrase. The
+  // screens can then say which key follows the passkey (B-040).
+  if (passkeyKind(credentialId, deps.storage) === PASSKEY_KINDS.FIRST && prfOutput.length === 32) {
+    const own = await seedFromPrfOutput(prfOutput, deps.subtle)
+    upsertCredential({ credentialId, keyId: seedId(own) }, deps.storage)
+    own.fill(0)
+  }
+  return kekFromPrfOutput(prfOutput, deps.subtle)
 }
 
 /**
@@ -256,7 +266,8 @@ export async function derivePasskeySeed({ account, credentialId, requireOwn, dep
     seed,
     /** Make it the one in use. Returns the seed in use, which another tab may have saved meanwhile. */
     async use() {
-      // A damaged list of other keys is no reason to refuse this one.
+      // A damaged list gets here only for an account made in this tab moments ago. For any other it
+      // could hide another key, and the comparison in passkeyKey.js has refused.
       const again = await saved().catch(() => undefined)
       const blob = again ? { v: again.v, iv: again.iv, ct: again.ct, seedId: seedId(seed) } : await wrapSeed(kek, seed, deps.subtle)
       const raced = store.get(account, credentialId)

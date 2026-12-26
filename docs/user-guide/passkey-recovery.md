@@ -45,9 +45,13 @@ warning until a second controller exists.
   - Anyone who has that passkey can open your Bitcoin wallet, and any encrypted data
     they can get. Removing the passkey from your account does not undo that. If someone
     else may have it, move your bitcoin out.
-  - Only the account's first passkey can do this. One you add later cannot.
-  - If you switch to another key, your other devices do not learn of it. Restore the
-    new key there from its phrase.
+  - Only the account's first passkey can do this. One you add later cannot, and neither
+    can one you make when you recover the account with a wallet. The app may then ask
+    whether this is your first time. Do not create a key if your first passkey made
+    one: sign in with that passkey, or restore the key from its phrase.
+  - If you switch to another key and register it, your other devices notice, and ask or
+    warn you. To use the new key there, restore it from its phrase. If you switch
+    without registering it, they do not know (see below).
 - A passkey you add from a device that holds the key can use the key in that
   same browser.
 
@@ -94,7 +98,26 @@ a short name, such as *Key 3f2a 91bc*.
 2. Choose **Switch** beside the other key and confirm with your passkey.
    FairWins compares both keys with your registered key and your backup, and
    shows the results side by side. Nothing has changed yet.
-3. Choose **Switch to this key**, or cancel.
+3. Choose **Register on Polygon and switch**, or cancel. This registers the key for
+   your account, so your other devices can see that you changed it. It is one
+   transaction, and you confirm it with your passkey. The app says first who pays the
+   network fee: FairWins, or your account. If the key is already registered, the button
+   says **Switch to this key** and nothing is sent.
+
+This browser switches after the network has confirmed the registration.
+
+- **If it does not go through**, this browser keeps the key it has. Try again, or choose
+  **Switch this browser only**.
+- **If the app does not know yet whether it went through**, do not send it again. Choose
+  **Check again**. You can close the page: the Encryption key phrase card keeps showing
+  it until it is confirmed.
+- **If the key cannot be registered** (for example, your account cannot pay the fee),
+  the app says so before you switch, and offers **Switch this browser only**. Your other
+  devices may then still open the earlier key and its Bitcoin wallet, without a warning.
+  You can register the key later from the same card.
+
+**Registering is public.** Anyone can see the public part of your key and that your
+account registered it. It does not show your Bitcoin addresses or your data.
 
 After a switch:
 
@@ -106,9 +129,14 @@ After a switch:
 - **Backup:** new backups use the key now in use. It cannot replace a backup it
   does not open. If you restore a backup locked with the other key, FairWins
   tells you first and asks whether to go on.
-- **A switch does not change your registered key**, and it sends nothing to a
-  network. Other members keep locking terms with the registered key. If another
-  network has no key for you yet, FairWins asks before it registers a different one.
+- **Other members** lock new private terms with the key you registered. A device that
+  does not have that key cannot open those. Terms locked with the earlier key still
+  open where that key is saved.
+- **Your other devices** do not switch by themselves. One that already uses the earlier
+  key goes on using it and warns you. One where you sign in for the first time stops and
+  asks. To use the new key there, restore it from its phrase.
+- **Switching back** registers the earlier key again. If you switch on two devices, the
+  key registered last is the one that counts, and the other device tells you.
 - **Other open FairWins tabs** in this browser close their Bitcoin wallet and ask
   for your passkey again.
 
@@ -117,6 +145,6 @@ it, FairWins warns you first. The send can still go through. You will not see it
 while the other key is in use, so do not send it again. You can wait, or choose
 **Switch anyway**. FairWins only knows about sends made in this browser.
 
-A switch affects only this browser and the passkey you are signed in with. If
+A switch changes the key in use only in this browser, for the passkey you are signed in with. If
 your passkey can no longer open a saved key, FairWins keeps it but cannot switch
 to it. Restore that key from its phrase instead.

@@ -6,11 +6,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { axe } from 'vitest-axe'
 import { bytesToHex } from 'viem'
+import { readFileSync } from 'node:fs'
 
-const h = vi.hoisted(() => ({ wallet: {}, account: {}, getAssertion: vi.fn(), readContract: vi.fn(), showNotification: vi.fn() }))
+const h = vi.hoisted(() => ({ wallet: {}, account: {}, getAssertion: vi.fn(), readContract: vi.fn(), showNotification: vi.fn(), notification: null }))
 vi.mock('../../hooks/useWalletManagement', () => ({ useWallet: () => h.wallet }))
 vi.mock('../../hooks/usePasskeyAccount', () => ({ usePasskeyAccount: () => h.account }))
-vi.mock('../../hooks/useUI', async (original) => ({ ...(await original()), useNotification: () => ({ showNotification: h.showNotification }) }))
+vi.mock('../../hooks/useUI', async (original) => ({ ...(await original()), useNotification: () => ({ notification: h.notification, showNotification: h.showNotification }) }))
 vi.mock('../../lib/passkey/credentials', async (original) => ({ ...(await original()), getAssertion: h.getAssertion }))
 vi.mock('../../lib/chains/readContract', async (original) => ({ ...(await original()), readContract: h.readContract }))
 vi.mock('../../lib/backup/backupRegistry', async (original) => ({ ...(await original()), isBackupAvailable: () => false }))
@@ -37,8 +38,8 @@ let own
 const name = (seed) => `Key ${seedId(seed).slice(0, 4)} ${seedId(seed).slice(4, 8)}`
 const published = (seed) => h.readContract.mockResolvedValue(seed ? bytesToHex(deriveKeyPairFromSeed(seed).publicKey) : '0x')
 
-async function signIn(kind) {
-  passkey = fakePasskey({ kind })
+async function signIn(kind, options) {
+  passkey = fakePasskey({ kind, ...options })
   at = { account: passkey.account, credentialId: passkey.credentialId }
   own = await seedFromPrfOutput(Uint8Array.from(passkey.prf))
   h.getAssertion.mockImplementation(passkey.getAssertion)
@@ -51,6 +52,7 @@ beforeEach(async () => {
   localStorage.clear()
   sessionStorage.clear()
   vi.clearAllMocks()
+  h.notification = null
   published(null)
   await signIn(PASSKEY_KINDS.FIRST)
 })
@@ -73,6 +75,21 @@ describe('Encryption key phrase', () => {
     render(<EncryptionPhrasePanel />)
     expect(screen.getByText(STAYS)).toBeInTheDocument()
     expect(screen.queryByText(MAKES)).toBeNull()
+    // Whoever has the passkey still has the key it makes.
+    expect(screen.getByText(/your passkey also makes a key by itself/i)).toHaveTextContent(/removing the passkey from your account does not undo that/i)
+  })
+
+  it('says it also before the first use, when there is no key here to name', () => {
+    render(<EncryptionPhrasePanel />)
+    expect(screen.getByText(MAKES)).toBeInTheDocument()
+    expect(screen.queryByText(STAYS)).toBeNull()
+    expect(screen.queryByText(/in use here:/i)).toBeNull()
+  })
+
+  it('knows its own key also when the phrase brought it here', async () => {
+    await restoreMasterSeed({ ...at, seed: own })
+    render(<EncryptionPhrasePanel />)
+    expect(screen.getByText(MAKES)).toBeInTheDocument()
   })
 
   it.each([[undefined], [PASSKEY_KINDS.ADDED]])('keeps the old text for a passkey of kind %s', async (kind) => {
@@ -86,27 +103,19 @@ describe('Encryption key phrase', () => {
     await expect(resolveMasterSeed(at)).rejects.toMatchObject({ code: 'passkey-key-differs' })
     render(<EncryptionPhrasePanel />)
     expect(screen.getByText(/no key is in use here yet/i)).toBeInTheDocument()
+    expect(screen.queryByText(MAKES)).toBeNull()
+    expect(screen.getByText(/this browser has none in use\. your account may use a different key/i)).toBeInTheDocument()
+    expect(screen.getByText(/your passkey also makes a key by itself/i)).toHaveTextContent(name(own))
     fireEvent.click(button(`Switch to ${name(own)}`))
     expect(screen.queryByText(/instead of the key in use/i)).toBeNull()
     expect(screen.queryByText(/have not written down the key in use/i)).toBeNull()
     fireEvent.click(button('Check it with my passkey'))
     await screen.findByText(/nothing has changed yet/i)
     expect(screen.getAllByText(/^it is not the encryption key registered on/i).length).toBeGreaterThan(0)
-    expect(screen.getByText(/other devices: they do not learn of this switch/i)).toBeInTheDocument()
-    fireEvent.click(button('Switch to this key'))
+    expect(screen.getByText(/^your other devices do not learn of it/i)).toBeInTheDocument()
+    fireEvent.click(button('Switch this browser only'))
     await screen.findByText(/this browser now uses/i)
     expect(await unwrapMasterSeed(at)).toEqual(own)
-  })
-
-  it('a switch on any other account says nothing about other devices', async () => {
-    await signIn(undefined)
-    await restoreMasterSeed({ ...at, seed: OTHER })
-    await restoreMasterSeed({ ...at, seed: own })
-    render(<EncryptionPhrasePanel />)
-    fireEvent.click(button(`Switch to ${name(own)}`))
-    fireEvent.click(button(/check both with my passkey/i))
-    await screen.findByText(/nothing has changed yet/i)
-    expect(screen.queryByText(/other devices:/i)).toBeNull()
   })
 })
 
@@ -125,7 +134,7 @@ describe('Devices & controllers', () => {
 
   it('says that removing the first passkey does not take the key back, and only for that one', () => {
     show([firstRow(), otherRow])
-    expect(removal('First')).toHaveTextContent(/does not take your encryption key back/i)
+    expect(removal('First')).toHaveTextContent(/removing it does not take that key back.*unless you switched to another key, that is the wallet you use now/i)
     fireEvent.click(button('Keep it'))
     expect(removal('Other')).toBeNull()
   })
@@ -152,6 +161,13 @@ describe('Devices & controllers', () => {
     }
   )
 
+  it('a passkey marked as the first is known by its own mark, whoever is signed in', async () => {
+    rememberCredential({ credentialId: 'cred-2', address: at.account, userId: fakePasskey().userId })
+    writeSession({ address: at.account, credentialId: 'cred-2', chainId: 137, loginMethod: 'passkey' })
+    show([firstRow(), otherRow])
+    expect(removal('First')).toBeInTheDocument()
+  })
+
   it('says nothing new for any other account', async () => {
     await signIn(undefined)
     show([firstRow(), otherRow])
@@ -161,13 +177,16 @@ describe('Devices & controllers', () => {
 
 it('the question says what we do not know, what to do, and what a passkey gives away', async () => {
   const onUse = vi.fn()
-  const { baseElement } = render(<PasskeyKeyQuestion open onClose={() => {}} onUse={onUse} />)
+  const onClose = vi.fn()
+  const { baseElement } = render(<PasskeyKeyQuestion open onClose={onClose} onUse={onUse} />)
   const sheet = within(screen.getByRole('dialog', { name: 'Use the key your passkey makes?' }))
   for (const said of [/no registered key and no backup/i, /switched to another key/i, /anyone who has this passkey/i, /does not undo that/i]) {
     expect(sheet.getByText(said)).toBeInTheDocument()
   }
+  fireEvent.click(sheet.getByRole('button', { name: /i use another key/i }))
+  expect([onClose.mock.calls.length, onUse.mock.calls.length]).toEqual([1, 0])
   fireEvent.click(sheet.getByRole('button', { name: /use my passkey’s key/i }))
-  expect(onUse).toHaveBeenCalled()
+  expect(onUse).toHaveBeenCalledTimes(1)
   expect((await axe(baseElement)).violations).toEqual([])
 })
 
@@ -176,5 +195,47 @@ it('a browser that starts using the key because a published one fits tells the m
   published(own)
   await act(() => resolveMasterSeed(at))
   expect(h.showNotification).toHaveBeenCalledWith(expect.stringContaining(name(own)), 'info', 0)
-  expect(h.showNotification.mock.calls[0][0]).toMatch(/if you switched to another key on a different device, restore that one/i)
+  expect(h.showNotification.mock.calls[0][0]).toMatch(/if you switched to another key on a different device and did not register it, restore that one/i)
+})
+
+it('the notice comes back after another message, and goes for good when the member closes it', async () => {
+  published(own)
+  const { rerender } = render(<PasskeyKeyNotice />)
+  const screenShows = (message) => {
+    h.notification = message && { message }
+    rerender(<PasskeyKeyNotice />)
+  }
+  screenShows('Copied')
+  await act(() => resolveMasterSeed(at))
+  expect(h.showNotification).not.toHaveBeenCalled() // it waits, and replaces nothing
+  screenShows(null)
+  expect(h.showNotification).toHaveBeenCalledTimes(1)
+  const [text] = h.showNotification.mock.calls[0]
+  screenShows(text)
+  screenShows('Copied') // replaced, not closed
+  screenShows(null)
+  expect(h.showNotification).toHaveBeenCalledTimes(2)
+  screenShows(text)
+  screenShows(null) // closed
+  screenShows('Copied')
+  screenShows(null)
+  expect(h.showNotification).toHaveBeenCalledTimes(2)
+})
+
+it('the app mounts the notice', () => {
+  expect(readFileSync('src/App.jsx', 'utf8')).toMatch(/^\s*<PasskeyKeyNotice \/>$/m)
+})
+
+// Two accounts: one that was told about is not told again on the same page.
+it.each([[PASSKEY_KINDS.FIRST, 7], [undefined, 8]])('opening a key here when another one is registered tells the member (kind %s)', async (kind, secret) => {
+  await signIn(kind, { secret })
+  await restoreMasterSeed({ ...at, seed: own })
+  published(OTHER)
+  render(<PasskeyKeyNotice />)
+  expect(await resolveMasterSeed(at)).toEqual(own)
+  await waitFor(() => expect(h.showNotification).toHaveBeenCalled())
+  const [text, type, duration] = h.showNotification.mock.calls[0]
+  expect(text).toMatch(/another encryption key is registered for your account on/i)
+  expect(text).toContain(`still uses ${name(own)}`)
+  expect([type, duration]).toEqual(['warning', 0])
 })

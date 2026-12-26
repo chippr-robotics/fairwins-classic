@@ -113,3 +113,14 @@
 .encryption-phrase__side .action-sheet__list {
   margin: 4px 0 0;
 }
+
+.encryption-phrase__registration .encryption-phrase__note {
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.encryption-phrase__registration {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}

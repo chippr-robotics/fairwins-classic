@@ -459,12 +459,14 @@ export function useEncryption() {
           if (keys.others?.some((other) => sameBytes(published.publicKey, other.publicKey))) {
             throw new Error(
               'Another encryption key saved in this browser is the one registered for this account, and it stays ' +
-                'registered. Terms sent to it still open here. Nothing was sent.'
+                'registered. Terms sent to it still open here. Nothing was sent. To register the key in use ' +
+                'instead, open Recovery ▸ Encryption key phrase.'
             )
           }
           throw new Error(
             'A different encryption key is already registered for this account. The key in this browser cannot ' +
-              'read terms sent to that one. Use the device or browser where you first set up encryption.'
+              'read terms sent to that one. Restore that key under Recovery ▸ Encryption key phrase, or register the one ' +
+              'in this browser there.'
           )
         }
         return { publicKey: keys.publicKey, alreadyRegistered: true }

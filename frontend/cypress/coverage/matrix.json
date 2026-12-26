@@ -1752,7 +1752,7 @@
         },
         {
           "id": "bitcoin.switch-key",
-          "name": "Switch between two encryption keys saved for one passkey, see each one's Bitcoin wallet, and lose neither",
+          "name": "Be told that a key switch cannot be registered here, switch this browser only between two keys saved for one passkey, see each one's Bitcoin wallet, and lose neither",
           "status": "covered",
           "tier": "account-native",
           "depth": "flow",
@@ -1763,7 +1763,7 @@
         },
         {
           "id": "bitcoin.passkey-makes-key",
-          "name": "With a new account's passkey on another device, be asked before its key is used, get the same Bitcoin wallet back, and be stopped when a different key is registered",
+          "name": "With a new account's passkey on another device, be asked before its key is used, get the same Bitcoin wallet back, be stopped when a different key is registered, and be warned for as long as the key in use is not the registered one",
           "status": "covered",
           "tier": "account-native",
           "depth": "flow",

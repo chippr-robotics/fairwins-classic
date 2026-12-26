@@ -64,7 +64,8 @@ const RECOVERY_ABI = [
   'function isOwnerAddress(address owner) view returns (bool)',
   'function addOwnerPublicKey(bytes32 x, bytes32 y)',
 ]
-import { knownCredentials } from '../../../lib/passkey/credentials'
+import { bytesToBase64url, knownCredentials, rememberCredential } from '../../../lib/passkey/credentials'
+import { makeUserHandle, PASSKEY_KINDS } from '../../../lib/passkey/userHandle'
 
 const ACCOUNT = '0x' + 'a'.repeat(40)
 const PUBLIC_KEY = { x: `0x${'1'.repeat(64)}`, y: `0x${'2'.repeat(64)}` }
@@ -185,6 +186,17 @@ describe('RecoverAccountPanel', () => {
     mockWallet.provider = {}
   })
 
+  it('marks the new passkey when this browser knows that a passkey makes the account’s key (B-040)', async () => {
+    const user = userEvent.setup()
+    rememberCredential({ credentialId: 'cred-first', address: ACCOUNT, userId: bytesToBase64url(makeUserHandle(PASSKEY_KINDS.FIRST)) })
+    renderPanel({ deps: baseDeps() })
+    await enterAndVerify(user)
+    await waitFor(() => expect(screen.getByTestId('recover-verified')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Create & authorize new passkey' }))
+    await waitFor(() => expect(createCredential).toHaveBeenCalled())
+    expect(createCredential.mock.calls[0][0].kind).toBe(PASSKEY_KINDS.ADDED)
+  })
+
   it('recovers end-to-end: verify → new passkey → wallet tx → receipt → book record → done', async () => {
     const user = userEvent.setup()
     renderPanel({ deps: baseDeps() })
@@ -195,6 +207,8 @@ describe('RecoverAccountPanel', () => {
     await waitFor(() => expect(screen.getByText(/New passkey authorized/i)).toBeInTheDocument())
 
     expect(createCredential).toHaveBeenCalled()
+    expect(createCredential.mock.calls[0][0].kind).toBeUndefined() // nobody here knows how the account was made
+    expect(screen.getByText(/does not bring your encryption key/i)).toBeInTheDocument()
     // DECODED from real calldata, aimed at the account being recovered — the old assertion read
     // two arguments off a fake whose constructor discarded the address it was given.
     const tx = addOwnerPublicKey.mock.calls[0][0]

@@ -102,3 +102,9 @@ it('no build this repo makes turns the switch on', async () => {
   for (const f of files) expect(readFileSync(`${root}/${f}`, 'utf8'), f).not.toContain('VITE_PASSKEY_MAKES_KEY_ENABLED')
   expect(text(makeUserHandle(PASSKEY_KINDS.FIRST).slice(0, 4))).toBe('FWPK')
 })
+
+it('three bytes of the magic are not a mark', () => {
+  const bytes = makeUserHandle(PASSKEY_KINDS.FIRST)
+  bytes[3] ^= 1
+  expect(readUserHandle(bytes)).toBe(null)
+})

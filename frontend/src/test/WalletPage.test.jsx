@@ -430,14 +430,41 @@ describe('WalletPage — creating a first encryption key', () => {
     delete Element.prototype.scrollIntoView
   })
 
-  const ask = async () => {
+  const ask = async (extra = {}, title = /first time/i) => {
     registerKeyNow.mockReset().mockRejectedValueOnce(
-      Object.assign(new Error('no key here'), { name: 'EncryptionUnavailable', code: 'not-found', canCreate: true })
+      Object.assign(new Error('no key here'), { name: 'EncryptionUnavailable', code: 'not-found', canCreate: true, ...extra })
     )
     renderPage({ ...connectedWalletContext, signer: {} }, '/wallet?tab=security#encryption-key')
     fireEvent.click(await screen.findByRole('button', { name: /register encryption key/i }))
-    return screen.findByRole('dialog', { name: /first time/i })
+    return screen.findByRole('dialog', { name: title })
   }
+
+  it.each([
+    ['later-passkey', /not the one your account was made with.*second, different one/i],
+    ['no-mark', /provider did not tell us.*do not create a key here/i],
+    [null, null],
+  ])('says why the answer may be no (%s)', async (doubt, says) => {
+    const sheet = await ask({ doubt })
+    if (says) expect(sheet).toHaveTextContent(says)
+    else expect(sheet).not.toHaveTextContent(/do not create a key here/i)
+  })
+
+  // B-040: for a passkey that makes its account's key the question is a different one.
+  it('a passkey that makes the key gets its own question, alone, and only a yes goes on', async () => {
+    const about = [{ code: 'passkey-key-asked' }, /use the key your passkey makes/i]
+    const sheet = await ask(...about)
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    fireEvent.click(within(sheet).getByRole('button', { name: /i use another key/i }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(registerKeyNow).toHaveBeenCalledTimes(1)
+
+    registerKeyNow.mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'EncryptionUnavailable', canCreate: true, ...about[0] }))
+    fireEvent.click(screen.getByRole('button', { name: /register encryption key/i }))
+    const again = await screen.findByRole('dialog', { name: about[1] })
+    registerKeyNow.mockResolvedValueOnce({ alreadyRegistered: false })
+    fireEvent.click(within(again).getByRole('button', { name: /use my passkey.s key/i }))
+    await waitFor(() => expect(registerKeyNow).toHaveBeenLastCalledWith({ createSeed: true, allowElsewhere: false }))
+  })
 
   it('asks, and "used it before" creates nothing', async () => {
     const sheet = await ask()

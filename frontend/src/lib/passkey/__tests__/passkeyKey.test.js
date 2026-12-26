@@ -13,6 +13,8 @@ import { deriveKeyPairFromSeed } from '../../../utils/crypto/envelopeEncryption'
 import { createMasterSeed, readSeedPhrase, resolveMasterSeed, restoreSeedPhrase } from '../encryption'
 import { applyKeySwitch, prepareKeySwitch } from '../keySwitch'
 import { capability, listSavedKeys, seedFromPrfOutput } from '../prfKeys'
+import { passkeyKeyName, refuseByKind } from '../passkeyKey'
+import { passkeyKind, upsertCredential } from '../credentials'
 import { onPasskeyKeyUsed } from '../passkeyKeyEvents'
 import { seedToPhrase } from '../recoveryPhrase'
 import { seedId } from '../seedId'
@@ -308,5 +310,172 @@ describe('passkeys that make no key', () => {
     // And it is not opened by a published key either: today's answer stands.
     const d = device(passkey, { evidence: 'exists-elsewhere', published: ['match'] })
     await expect(resolveMasterSeed(d.args)).rejects.toMatchObject({ code: 'exists-elsewhere' })
+  })
+})
+
+/** Found by the independent review of B-040. */
+describe('what the review found', () => {
+  const phraseOf = (passkey, seed) => seedToPhrase({ account: passkey.account, seed }).join(' ')
+  const book = (d) => JSON.parse(d.storage.getItem('fairwins.passkey.credentials.v1'))
+
+  it('the notice comes after the key is saved, and not when it was not', async () => {
+    const d = device(first(), { evidence: 'exists-elsewhere', published: ['match'] })
+    const inUse = []
+    const stop = onPasskeyKeyUsed(() => inUse.push(listSavedKeys(d.args).inUse))
+    const set = d.deps.store.set
+    d.deps.store.set = () => { throw new Error('storage is full') }
+    await expect(resolveMasterSeed(d.args)).rejects.toThrow('storage is full')
+    expect(inUse).toEqual([])
+    d.deps.store.set = set
+    await resolveMasterSeed(d.args)
+    stop()
+    expect(inUse).toEqual([expect.objectContaining({ seedId: expect.any(String) })])
+  })
+
+  it('a key another tab saved during the check is not called the passkey’s', async () => {
+    const passkey = first()
+    const d = device(passkey, { evidence: 'exists-elsewhere' })
+    const told = vi.fn()
+    const stop = onPasskeyKeyUsed(told)
+    d.deps.checkSeed = async () => {
+      await restoreSeedPhrase({ ...d.args, phrase: phraseOf(passkey, OTHER) })
+      return [{ state: 'match' }]
+    }
+    expect(await resolveMasterSeed(d.args)).toEqual(OTHER)
+    stop()
+    expect(told).not.toHaveBeenCalled()
+  })
+
+  it('restoring its own phrase on a new device tells which key the passkey makes, and so does any other prompt', async () => {
+    const passkey = first()
+    for (const seed of [await seedOf(passkey), OTHER]) {
+      const d = device(passkey)
+      await restoreSeedPhrase({ ...d.args, phrase: phraseOf(passkey, seed) })
+      expect(passkeyKeyName(passkey.credentialId, d.storage)).toBe(seedId(await seedOf(passkey)))
+    }
+    const unmarked = fakePasskey()
+    const d = device(unmarked)
+    await restoreSeedPhrase({ ...d.args, phrase: phraseOf(unmarked, OTHER) })
+    expect(passkeyKeyName(unmarked.credentialId, d.storage)).toBe(null)
+  })
+
+  it('an empty user handle does not erase the mark', () => {
+    const passkey = first()
+    const d = device(passkey)
+    for (const userId of ['', undefined, null]) upsertCredential({ credentialId: passkey.credentialId, userId }, d.storage)
+    expect(passkeyKind(passkey.credentialId, d.storage)).toBe(PASSKEY_KINDS.FIRST)
+  })
+
+  it('a provider that returns no handle: the question says that we cannot know', async () => {
+    const passkey = first()
+    passkey.returnsHandle = false
+    const err = await resolveMasterSeed(device(passkey, { knowsHandle: false }).args).catch((e) => e)
+    expect(err).toMatchObject({ code: 'not-found', canCreate: true, doubt: 'no-mark' })
+    expect(err.message).toMatch(/provider did not tell us/i)
+    expect(await resolveMasterSeed(device(fakePasskey()).args).catch((e) => e)).toMatchObject({ code: 'not-found', doubt: null })
+  })
+
+  it('a passkey added or recovered later: the question says that another one may make the key', async () => {
+    const passkey = { ...fakePasskey({ id: 'cred-rec', secret: 9 }), account: first().account }
+    const d = device(passkey)
+    const err = await resolveMasterSeed(d.args).catch((e) => e)
+    expect(err).toMatchObject({ code: 'not-found', canCreate: true, doubt: 'later-passkey' })
+    expect(err.message).toMatch(/not the one the account was made with/i)
+    expect(passkey.prompts).toBe(0)
+  })
+
+  it('and where this browser knows that one, no yes makes a second key', async () => {
+    const passkey = { ...fakePasskey({ id: 'cred-rec', secret: 9 }), account: first().account }
+    const d = device(passkey)
+    upsertCredential({ credentialId: 'cred-1', address: passkey.account.toUpperCase().replace('0X', '0x'), userId: first().userId }, d.storage)
+    for (const open of [resolveMasterSeed, createMasterSeed]) {
+      await expect(open(d.args)).rejects.toMatchObject({ code: 'passkey-key-added', canCreate: false })
+    }
+    expect(listSavedKeys(d.args)).toEqual({ inUse: null, saved: [] })
+  })
+
+  it('a damaged list of saved keys refuses even a key that fits: it may hide the one they switched to', async () => {
+    const passkey = first()
+    const damaged = (opts) => {
+      const d = device(passkey, opts)
+      d.storage.setItem('fairwins.passkey.heldSeeds.v1', '{broken')
+      return d
+    }
+    const d = damaged({ evidence: 'exists-elsewhere', published: ['match'] })
+    await expect(resolveMasterSeed(d.args)).rejects.toMatchObject({ code: 'store-unreadable' })
+    expect(d.deps.store.get(passkey.account, passkey.credentialId)).toBe(null)
+    // An account made moments ago in this tab has switched to nothing.
+    expect(await resolveMasterSeed(damaged({ fresh: true }).args)).toEqual(await seedOf(passkey))
+  })
+
+  it('a passkey that has only saved keys here is compared too', async () => {
+    const passkey = first()
+    const d = device(passkey, { evidence: 'exists-elsewhere', published: ['match'] })
+    d.deps.held.append(passkey.account, 'cred-2', { ct: 'x', iv: 'y', seedId: seedId(OTHER) })
+    await expect(resolveMasterSeed(d.args)).rejects.toMatchObject({ code: 'passkey-key-differs' })
+  })
+
+  it('records that cannot be read stop it before the prompt, with their own reason', async () => {
+    const passkey = first()
+    const d = device(passkey, { evidence: 'records-unreadable', published: ['match'] })
+    for (const open of [resolveMasterSeed, createMasterSeed]) {
+      await expect(open(d.args)).rejects.toMatchObject({ code: 'records-unreadable', canCreate: false })
+    }
+    expect(passkey.prompts).toBe(0)
+  })
+
+  it('ends "made moments ago", and the saved copy counts as proven', async () => {
+    const passkey = first()
+    const d = device(passkey, { fresh: true })
+    d.deps.clearNewAccount = vi.fn()
+    await resolveMasterSeed(d.args)
+    expect(d.deps.clearNewAccount).toHaveBeenCalled()
+    expect(d.deps.store.get(passkey.account, passkey.credentialId).openedAt).toBeTruthy()
+  })
+
+  it('a seed that is not used, or was only shown as words, is wiped', async () => {
+    const seen = []
+    const refused = device(first(), { evidence: 'exists-elsewhere' })
+    refused.deps.checkSeed = async ({ seed }) => {
+      seen.push(seed)
+      return [{ state: 'differs' }]
+    }
+    await expect(resolveMasterSeed(refused.args)).rejects.toThrow()
+    const shown = device(first(), { fresh: true })
+    shown.deps.noteKeyOpened = async ({ seed }) => void seen.push(seed)
+    await readSeedPhrase(shown.args)
+    expect(seen).toEqual([new Uint8Array(32), new Uint8Array(32)])
+  })
+
+  it('an incomplete record of the passkey stops it before the prompt', async () => {
+    const passkey = first()
+    const d = device(passkey, { fresh: true })
+    const [record] = book(d)
+    d.storage.setItem('fairwins.passkey.credentials.v1', JSON.stringify([{ ...record, publicKey: { x: record.publicKey.x } }]))
+    await expect(resolveMasterSeed(d.args)).rejects.toThrow(/record of this passkey is incomplete/i)
+    expect(passkey.prompts).toBe(0)
+  })
+})
+
+describe('which passkey must not get a random key', () => {
+  const MINE = '0x00000000000000000000000000000000000000A1'
+  const THEIRS = '0x00000000000000000000000000000000000000B2'
+  const marked = (address) => {
+    localStorage.clear()
+    upsertCredential({ credentialId: 'marked', kind: PASSKEY_KINDS.FIRST, userId: first().userId, address })
+    expect(passkeyKind('marked')).toBe(PASSKEY_KINDS.FIRST)
+  }
+  afterEach(() => localStorage.clear())
+
+  it('one marked as added, also when nothing else here knows it', () => {
+    localStorage.clear()
+    expect(refuseByKind({ kind: PASSKEY_KINDS.ADDED, account: MINE })?.code).toBe('passkey-key-added')
+  })
+
+  it('an unmarked one beside a marked one of the same account, and not of another account', () => {
+    marked(MINE.toLowerCase())
+    expect(refuseByKind({ kind: undefined, account: MINE })?.code).toBe('passkey-key-added')
+    marked(THEIRS)
+    expect(refuseByKind({ kind: undefined, account: MINE })).toBe(null)
   })
 })
