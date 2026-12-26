@@ -1774,7 +1774,7 @@
         },
         {
           "id": "bitcoin.switch-key",
-          "name": "Switch between two encryption keys saved for one passkey, see each one's Bitcoin wallet, and lose neither",
+          "name": "Be told that a key switch cannot be registered here, switch this browser only between two keys saved for one passkey, see each one's Bitcoin wallet, and lose neither",
           "status": "covered",
           "tier": "account-native",
           "depth": "flow",
@@ -1782,6 +1782,30 @@
           "tests": [
             "frontend/cypress/e2e/passkey/bitcoin-receive.cy.js::BTC-06"
           ]
+        },
+        {
+          "id": "bitcoin.passkey-makes-key",
+          "name": "With a new account's passkey on another device, be asked before its key is used, get the same Bitcoin wallet back, be stopped when a different key is registered, and be warned for as long as the key in use is not the registered one",
+          "status": "covered",
+          "tier": "account-native",
+          "depth": "flow",
+          "risk": "custody",
+          "tests": [
+            "frontend/cypress/e2e/passkey/bitcoin-receive.cy.js::BTC-07",
+            "frontend/cypress/e2e/passkey/bitcoin-receive.cy.js::BTC-08"
+          ]
+        },
+        {
+          "id": "bitcoin.register-key-on-switch",
+          "name": "Switch to another encryption key and register it for the account: read what is sent and who pays, confirm one transaction, and have this browser switch only once the network has it",
+          "status": "absent",
+          "tier": "none",
+          "proposedTier": "account-native",
+          "depth": "none",
+          "risk": "custody",
+          "tests": [],
+          "issue": "#1400",
+          "note": "B-040. The member can pay the network fee, and a wrong answer leaves other devices on another Bitcoin wallet, so this needs the full stack (bundler and KeyRegistry). Until then only unit and component tests cover it, with the sender stood in for: src/lib/passkey/__tests__/keyRegistration.test.js, src/test/passkey/keySwitchPanel.test.jsx. BTC-06 and BTC-08 run where nothing can be registered"
         },
         {
           "id": "bitcoin.fee-quote-expiry",

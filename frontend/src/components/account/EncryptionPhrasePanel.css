@@ -80,7 +80,7 @@
   gap: 8px;
   padding: 10px 12px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--bg-primary);
 }
 
@@ -105,11 +105,22 @@
 .encryption-phrase__side {
   padding: 10px 12px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--bg-primary);
   color: var(--text-secondary);
 }
 
 .encryption-phrase__side .action-sheet__list {
   margin: 4px 0 0;
+}
+
+.encryption-phrase__registration .encryption-phrase__note {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.encryption-phrase__registration {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
 }

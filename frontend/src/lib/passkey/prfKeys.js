@@ -3,7 +3,8 @@
  * contracts/key-derivation.md exactly:
  *
  *   PRF(SALT_FAIRWINS_V1) → HKDF-SHA256(info="fairwins-kek-v1") → KEK
- *   masterSeed (random 32B, per account, memory-only)
+ *   masterSeed (32B, per account, memory-only): random, or for an account made since B-040
+ *     HKDF-SHA256(PRF output, info="fairwins-master-seed-v1") of its first passkey (passkeyKey.js)
  *   wrappedSeed[credential] = AES-GCM(KEK, masterSeed)   → this browser's storage ONLY
  *   derived keys = existing derivation stack fed from masterSeed
  *
@@ -18,13 +19,16 @@
  */
 
 import { nativeCapability, NATIVE_CAPABILITIES } from '../native/runtime'
-import { getAssertion } from './credentials'
+import { getAssertion, passkeyKind, upsertCredential, userHandleKind } from './credentials'
 import { seedId } from './seedId'
+import { PASSKEY_KINDS } from './userHandle'
 
 // Fixed, versioned PRF evaluation point — same governance as the existing
 // "FairWins Market Encryption Terms v2" constant (utils/crypto/constants.js).
 export const SALT_FAIRWINS_V1 = new TextEncoder().encode('fairwins.prf.salt.v1')
 const HKDF_INFO = new TextEncoder().encode('fairwins-kek-v1')
+/** WALLET-BREAKING if changed: funds live under what this derives. Vectors in passkeyKey.test.js. */
+const MASTER_SEED_INFO = new TextEncoder().encode('fairwins-master-seed-v1')
 const BLOBS_KEY = 'fairwins.passkey.wrappedSeeds.v1'
 const HELD_KEY = 'fairwins.passkey.heldSeeds.v1'
 
@@ -33,14 +37,16 @@ export class EncryptionUnavailable extends Error {
    * @param {string} reason sentence for the member
    * @param {string} [code] which state this is (see `resolveMasterSeed`); the NAME stays the same
    *   for all of them because the membership purchase completes on it.
-   * @param {{canCreate?: boolean}} [opts] the member may be asked whether to make a first seed
+   * @param {{canCreate?: boolean, doubt?: string|null}} [opts] `canCreate`: the member may be asked
+   *   whether to make a first seed. `doubt`: what that question must also say (`doubtAbout`)
    */
-  constructor(reason, code = 'unavailable', { canCreate = false } = {}) {
+  constructor(reason, code = 'unavailable', { canCreate = false, doubt = null } = {}) {
     super(`Encrypted features are unavailable: ${reason}`)
     this.name = 'EncryptionUnavailable'
     this.reason = reason
     this.code = code
     this.canCreate = canCreate
+    this.doubt = doubt
   }
 }
 
@@ -68,6 +74,20 @@ async function kekFromPrfOutput(prfOutput, subtle = globalThis.crypto?.subtle) {
     { name: 'AES-GCM', length: 256 },
     false,
     ['encrypt', 'decrypt']
+  )
+}
+
+/**
+ * The master seed a first passkey makes (B-040). Same input and salt as the KEK above, another info
+ * string: HKDF gives independent outputs for different info, so the KEK says nothing about the seed.
+ */
+export async function seedFromPrfOutput(prfOutput, subtle = globalThis.crypto?.subtle) {
+  if (!(prfOutput instanceof Uint8Array) || prfOutput.length !== 32) {
+    throw new Error('seedFromPrfOutput: a 32-byte PRF output is required')
+  }
+  const ikm = await subtle.importKey('raw', prfOutput, 'HKDF', false, ['deriveBits'])
+  return new Uint8Array(
+    await subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: MASTER_SEED_INFO }, ikm, 256)
   )
 }
 
@@ -146,6 +166,11 @@ export function heldSeedStore(storage = globalThis.localStorage) {
     any(account) {
       return Object.keys(read()).some((k) => k.startsWith(`${account.toLowerCase()}:`))
     },
+    /** Which passkeys hold one for this account. */
+    credentials(account) {
+      const prefix = `${account.toLowerCase()}:`
+      return Object.keys(read()).filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length))
+    },
     /**
      * Compares ciphertexts, not seed names: a damaged entry must not keep a good copy out. A copy
      * that is already here takes the newer name and proof, also when the newer answer is "unknown".
@@ -209,7 +234,65 @@ async function prfAssertion({ credentialId, deps = {} }) {
 
 async function kekForCredential({ credentialId, deps = {} }) {
   const { prfOutput } = await prfAssertion({ credentialId, deps })
+  // A first passkey names the key it makes, also when that key was restored here from its phrase. The
+  // screens can then say which key follows the passkey (B-040).
+  if (passkeyKind(credentialId, deps.storage) === PASSKEY_KINDS.FIRST && prfOutput.length === 32) {
+    const own = await seedFromPrfOutput(prfOutput, deps.subtle)
+    upsertCredential({ credentialId, keyId: seedId(own) }, deps.storage)
+    own.fill(0)
+  }
   return kekFromPrfOutput(prfOutput, deps.subtle)
+}
+
+/**
+ * The seed this passkey makes, and how to save it, with one ceremony. `requireOwn` throws unless the
+ * assertion is good enough to make a key from. Only passkeyKey.js calls this, and it decides what to
+ * save after comparing the seed with what the account shows. The caller wipes the seed it does not return.
+ */
+export async function derivePasskeySeed({ account, credentialId, requireOwn, deps = {} }) {
+  const assertion = await prfAssertion({ credentialId, deps })
+  let seed
+  let kek
+  try {
+    await requireOwn(assertion)
+    seed = await seedFromPrfOutput(assertion.prfOutput, deps.subtle)
+    kek = await kekFromPrfOutput(assertion.prfOutput, deps.subtle)
+  } finally {
+    assertion.prfOutput.fill?.(0)
+  }
+  const store = deps.store ?? blobStore()
+  const held = deps.held ?? heldSeedStore()
+  const args = { kek, account, credentialId, deps }
+  /** The copy already in the saved list, if an earlier comparison put it there. */
+  const saved = async () => {
+    const found = await openHeld({ ...args, entries: held.list(account, credentialId), held })
+    const same = found.find((f) => sameSeed(f.seed, seed))
+    for (const f of found) f.seed.fill(0)
+    return same?.entry
+  }
+  return {
+    seed,
+    /** Make it the one in use. Returns the seed in use, which another tab may have saved meanwhile. */
+    async use() {
+      // A damaged list gets here only for an account made in this tab moments ago. For any other it
+      // could hide another key, and the comparison in passkeyKey.js has refused.
+      const again = await saved().catch(() => undefined)
+      const blob = again ? { v: again.v, iv: again.iv, ct: again.ct, seedId: seedId(seed) } : await wrapSeed(kek, seed, deps.subtle)
+      const raced = store.get(account, credentialId)
+      if (raced) {
+        seed.fill(0)
+        return openActive({ ...args, blob: raced, store })
+      }
+      store.set(account, credentialId, blob)
+      await proveSaved({ ...args, store })
+      return seed
+    },
+    /** Keep it in the saved list, not in use, so the member can compare it and switch to it. */
+    async setAside() {
+      if (await saved()) return
+      held.append(account, credentialId, { ...(await wrapSeed(kek, seed, deps.subtle)), addedAt: nowIso(), source: 'passkey' })
+    },
+  }
 }
 
 /**
@@ -225,14 +308,30 @@ export async function initMasterSeed({ account, credentialId, deps = {} }) {
   if (store.get(account, credentialId)) {
     throw new Error('initMasterSeed: this passkey already has key material — use unwrapMasterSeed')
   }
+  const assertion = await prfAssertion({ credentialId, deps })
+  refuseRandomSeed({ credentialId, assertion, deps })
   const seed = crypto.getRandomValues(new Uint8Array(32))
-  const kek = await kekForCredential({ credentialId, deps })
+  const kek = await kekFromPrfOutput(assertion.prfOutput, deps.subtle)
   const blob = await wrapSeed(kek, seed, deps.subtle)
   const raced = store.get(account, credentialId)
   if (raced) return openActive({ kek, blob: raced, store, account, credentialId, deps })
   store.set(account, credentialId, blob)
   await proveSaved({ kek, store, account, credentialId, deps })
   return seed
+}
+
+/**
+ * A marked passkey never gets a random seed: that would be a second key for its account (B-040). The
+ * caller asks this browser's own record first. It can lack the mark, and the assertion then has it.
+ */
+function refuseRandomSeed({ credentialId, assertion: { userHandle, prfOutput }, deps }) {
+  if (userHandleKind(userHandle) === null) return
+  prfOutput.fill?.(0)
+  upsertCredential({ credentialId, userId: userHandle }, deps.storage)
+  throw new EncryptionUnavailable(
+    'this passkey already says where this account’s encryption key comes from, so no new key was created. Try again',
+    'marked-passkey'
+  )
 }
 
 /**
@@ -607,11 +706,14 @@ export function capability({ account, credentialId, prfCapable, deps = {} }) {
       reason: 'This device cannot derive deterministic key material (WebAuthn PRF unsupported).',
     }
   }
+  // Whatever other passkeys have saved here, this one can make its own copy.
+  const makesKey = passkeyKind(credentialId, deps.storage) === PASSKEY_KINDS.FIRST
   // Called while rendering, so an unreadable store is an answer here rather than a throw.
   try {
     const store = deps.store ?? blobStore()
     if (store.listCredentials(account).length === 0) return { state: 'uninitialized' }
     if (store.get(account, credentialId)) return { state: 'available' }
+    if (makesKey) return { state: 'uninitialized' }
   } catch (err) {
     return { state: 'unavailable', reason: err.message }
   }

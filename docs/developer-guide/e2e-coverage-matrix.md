@@ -28,10 +28,10 @@ See [the tiering policy](./e2e-testing-policy.md) for what belongs in which tier
 |---|---|
 | Spec directories | 130 |
 | With a member-facing flow | 104 |
-| Member-facing flows | 264 |
-| 🟢 covered | 208 |
+| Member-facing flows | 266 |
+| 🟢 covered | 209 |
 | 🟡 partial | 5 |
-| 🔴 absent | 42 |
+| 🔴 absent | 43 |
 | ⚪ out of scope | 9 |
 | **Covered but not proven** (status `covered`, depth below `flow`) | **13** |
 
@@ -40,7 +40,7 @@ establish the outcome. They are listed in full at the end of this document.
 
 ## Custody — member funds are escrowed, moved, bridged, swept or sent
 
-103 flows — 🟢 76 · 🟡 5 · 🔴 14 · ⚪ 8 · covered-but-not-proven 0
+105 flows — 🟢 77 · 🟡 5 · 🔴 15 · ⚪ 8 · covered-but-not-proven 0
 
 ### `001-cypress-e2e-flows` — Core wager lifecycle (create → accept → resolve → claim/refund)
 
@@ -207,7 +207,9 @@ establish the outcome. They are listed in full at the end of this document.
 | `bitcoin.receive-address-rotates` | Get a fresh receive address that is never reissued | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-01, BTC-02) |  |
 | `bitcoin.missing-seed` | Be told when this browser does not hold the wallet's key, instead of being shown a different, empty wallet | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-04) |  |
 | `bitcoin.restore-from-phrase` | Write the wallet's key down as words, restore it where it is missing, and get the same Bitcoin wallet back | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-05) |  |
-| `bitcoin.switch-key` | Switch between two encryption keys saved for one passkey, see each one's Bitcoin wallet, and lose neither | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-06) |  |
+| `bitcoin.switch-key` | Be told that a key switch cannot be registered here, switch this browser only between two keys saved for one passkey, see each one's Bitcoin wallet, and lose neither | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-06) |  |
+| `bitcoin.passkey-makes-key` | With a new account's passkey on another device, be asked before its key is used, get the same Bitcoin wallet back, be stopped when a different key is registered, and be warned for as long as the key in use is not the registered one | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-07, BTC-08) |  |
+| `bitcoin.register-key-on-switch` | Switch to another encryption key and register it for the account: read what is sent and who pays, confirm one transaction, and have this browser switch only once the network has it | 🔴 absent | none | — (proposed: account-native) | #1400 |  |
 
 ### `062-legacy-account-recovery` — Legacy account recovery
 

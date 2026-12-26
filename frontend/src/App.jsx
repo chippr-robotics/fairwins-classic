@@ -36,6 +36,7 @@ import RelayDecisionHost from './components/intents/RelayDecisionHost'
 import UnsettledRequestNotice from './components/intents/UnsettledRequestNotice'
 import AppNavDrawer from './components/nav/AppNavDrawer'
 import AttentionFocus from './components/nav/AttentionFocus'
+import PasskeyKeyNotice from './components/account/PasskeyKeyNotice'
 import AssistantLauncher from './components/assistant/AssistantLauncher'
 
 //admin
@@ -88,6 +89,7 @@ function AppLayout() {
               carries the matching `data-attention` marker, so the member can see the thing they
               searched for on a screen they may never have opened before. */}
           <AttentionFocus />
+          <PasskeyKeyNotice />
           {/* Spec 086: no operating-as banner for ANY acting account kind — the header wallet
               avatar renders the acting identity, and every kind is treated equally. Switching
               back lives in the account switcher, where switching always lived. */}

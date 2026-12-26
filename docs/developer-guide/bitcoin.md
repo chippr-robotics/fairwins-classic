@@ -42,8 +42,9 @@ Normative contracts live in `specs/061-bitcoin-transactions/contracts/`:
   the persisted ledger is a cache — gap-limit-20 discovery rebuilds addresses
   and the never-decreasing cursor in any browser that holds the account's
   master seed. The seed does not travel by itself: its wrapped copy is in one
-  browser until the member restores it from the 28-word phrase (see
-  `passkey-accounts.md`).
+  browser until the member restores it from the 28-word phrase. The exception is
+  an account whose first passkey makes the seed (B-040), which opens the same
+  wallet wherever that passkey syncs (see `passkey-accounts.md`).
 - **One ledger per seed (B-041).** `account:network` is the ledger of the wallet
   last opened here, stamped with its `seedId`; another seed's is parked at
   `account:network:<seedId>`. `ledgerStore().forSeed` swaps them on unlock. An

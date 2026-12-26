@@ -22,9 +22,10 @@ import { WalletContext } from '../../contexts/WalletContext'
 import EncryptionPhrasePanel from '../../components/account/EncryptionPhrasePanel'
 import ConnectModal from '../../components/wallet/ConnectModal'
 import { __resetRuntimeForTests } from '../../lib/native/runtime'
-import { rememberCredential } from '../../lib/passkey/credentials'
-import { readSeedPhrase, resolveMasterSeed, restoreSeedPhrase } from '../../lib/passkey/encryption'
-import { capability, initMasterSeed } from '../../lib/passkey/prfKeys'
+import { bytesToBase64url, rememberCredential } from '../../lib/passkey/credentials'
+import { makeUserHandle, PASSKEY_KINDS } from '../../lib/passkey/userHandle'
+import { createMasterSeed, readSeedPhrase, resolveMasterSeed, restoreSeedPhrase } from '../../lib/passkey/encryption'
+import { capability, derivePasskeySeed, initMasterSeed, planSwitch } from '../../lib/passkey/prfKeys'
 import { encryptLegacySecretWithPasskey } from '../../lib/recovery/legacyKeys'
 
 const ACCOUNT = '0x00000000000000000000000000000000000000AA'
@@ -137,4 +138,51 @@ it('refuses with the app’s reason before any prompt or question, whatever call
   expect(getAssertion).not.toHaveBeenCalled()
   expect(findSeedEvidence).not.toHaveBeenCalled()
   expect(capability({ account: ACCOUNT, credentialId: 'c' })).toEqual({ state: 'unavailable', reason: expect.stringMatching(GAP) })
+})
+
+describe('a passkey that makes its account’s key, in the iOS app (B-040)', () => {
+  const KEY = { v: 1, iv: 'AAAAAAAAAAAAAAAA', ct: 'AAAA', seedId: 'a1b2c3d4' }
+  beforeEach(() => {
+    rememberCredential({
+      credentialId: 'c', address: ACCOUNT, publicKey: { x: '0x1', y: '0x2' }, userId: bytesToBase64url(makeUserHandle(PASSKEY_KINDS.FIRST)),
+    })
+    // No key can get into this app today. A screen must not count on that.
+    localStorage.setItem('fairwins.passkey.wrappedSeeds.v1', JSON.stringify({ [`${ACCOUNT.toLowerCase()}:c`]: KEY }))
+    localStorage.setItem('fairwins.passkey.keyRegistration.v1', '{') // the card says so without a network read
+  })
+  afterEach(() => vi.unstubAllEnvs())
+
+  it.each([['ios', true], ['web', false]])('%s: the card offers no switch and no registration it cannot do', async (platform, gap) => {
+    runOn(platform)
+    render(<EncryptionPhrasePanel />)
+    expect(screen.queryAllByText(GAP)).toHaveLength(gap ? 1 : 0)
+    if (gap) {
+      await new Promise((done) => setTimeout(done, 50))
+      expect(screen.queryByRole('group', { name: 'Registered key' })).toBeNull()
+      expect(screen.queryByRole('button', { name: /switch|register|check again|phrase$/i })).toBeNull()
+    } else expect(await screen.findByRole('group', { name: 'Registered key' })).toBeInTheDocument()
+  })
+
+  it('sign-up says what the app cannot do and what the passkey still opens elsewhere, and marks it', () => {
+    vi.stubEnv('VITE_PASSKEY_MAKES_KEY_ENABLED', 'true')
+    runOn('ios')
+    render(<ConnectModal />)
+    expect(screen.getByText(GAP)).toBeInTheDocument()
+    expect(screen.getByTestId('passkey-key-disclosure')).toHaveTextContent(/on any device where it syncs and that supports this/)
+    fireEvent.click(screen.getByRole('button', { name: 'Create a new account' }))
+    expect(h.wallet.connectWallet.mock.calls[0][1]).toEqual({ mode: 'sign-up', passkeyMakesKey: true })
+  })
+
+  it('no way to the key starts a passkey prompt', async () => {
+    runOn('ios')
+    const getAssertion = vi.fn()
+    const deps = { getAssertion, held: { list: () => [KEY] } }
+    const at = { account: ACCOUNT, credentialId: 'c', deps }
+    const refusal = { name: 'EncryptionUnavailable', message: expect.stringMatching(GAP) }
+    await expect(derivePasskeySeed({ ...at, requireOwn: vi.fn() })).rejects.toMatchObject(refusal)
+    await expect(resolveMasterSeed(at)).rejects.toMatchObject(refusal)
+    await expect(createMasterSeed(at)).rejects.toMatchObject(refusal)
+    await expect(planSwitch({ ...at, ref: KEY.seedId })).rejects.toMatchObject(refusal)
+    expect(getAssertion).not.toHaveBeenCalled()
+  })
 })

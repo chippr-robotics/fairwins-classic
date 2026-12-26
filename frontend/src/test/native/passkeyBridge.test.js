@@ -34,9 +34,11 @@ import {
   createCredential,
   detectCapability,
   getAssertion,
+  userHandleKind,
 } from '../../lib/passkey/credentials'
 import { recoverCandidateKeys } from '../../lib/passkey/crossDevice'
 import { buildAccount } from '../../lib/passkey/smartAccount'
+import { PASSKEY_KINDS, readUserHandle } from '../../lib/passkey/userHandle'
 
 const DOMAIN = loadTenantDomain('fairwins')
 const REPO = resolve(__dirname, '../../../..')
@@ -101,6 +103,24 @@ describe.each(PLATFORMS)('passkeys in the %s shell, through the real plugin', (p
     expect(clientData).toContain('"type":"webauthn.get"')
     expect(clientData).toContain(`"challenge":"${b64u(challenge)}"`)
     expect(JSON.parse(clientData).origin).toBe(platform === 'ios' ? `https://${DOMAIN}` : 'android:apk-key-hash:dGVzdA')
+  })
+
+  // The mark that says a passkey makes its account's key (B-040) lives in the user handle.
+  it.each(Object.entries(PASSKEY_KINDS))('makes a passkey with the %s mark, whole, for the platform to keep', async (_name, kind) => {
+    const { calls } = start(platform)
+    const { userId } = await createCredential({ kind })
+    const sent = new Uint8Array(Buffer.from(requestOf(calls[0]).user.id, 'base64url'))
+    expect(sent).toHaveLength(24)
+    expect(readUserHandle(sent)).toBe(kind)
+    expect(userHandleKind(userId)).toBe(kind)
+  })
+
+  it('reads the mark back at sign-in, also where no record of the passkey exists', async () => {
+    start(platform)
+    const { userId } = await createCredential({ kind: PASSKEY_KINDS.FIRST })
+    const { userHandle } = await getAssertion({ challenge, discoverable: true })
+    expect(userHandle).toBe(userId)
+    expect(userHandleKind(userHandle)).toBe(PASSKEY_KINDS.FIRST)
   })
 
   it('signs in with no passkey named', async () => {
