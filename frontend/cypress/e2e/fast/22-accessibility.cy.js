@@ -213,17 +213,17 @@ describe('Accessibility', () => {
     // Try to submit with empty fields — this should trigger validation errors.
     // Stake is an AmountKeypad (role="group", one button per digit, no <input>), so `.clear()`
     // has nothing to act on — clearing it means pressing backspace. Description IS a text input.
-    cy.get('.fm-form').within(() => {
+    cy.get('[role="dialog"] .fm-form').within(() => {
       cy.get('#fm-description').clear()
     })
     cy.enterAmountViaKeypad('fm-stake', '')
-    cy.get('.fm-form').within(() => {
+    cy.get('[role="dialog"] .fm-form').within(() => {
       cy.get('button[type="submit"], .fm-submit-btn').click({ force: true })
     })
 
     // Validation errors should appear with the .fm-error class.
-    cy.get('.fm-error', { timeout: 5000 }).should('have.length.greaterThan', 0)
-    cy.get('.fm-error').first().invoke('text').should('not.be.empty')
+    cy.get('[role="dialog"] .fm-error', { timeout: 5000 }).should('have.length.greaterThan', 0)
+    cy.get('[role="dialog"] .fm-error').first().invoke('text').should('not.be.empty')
 
     // Verify the error class is applied to the invalid input.
     cy.get('input.error, textarea.error, select.error', { timeout: 3000 })

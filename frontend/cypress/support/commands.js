@@ -533,7 +533,7 @@ const RESOLUTION_TYPE_LABELS = {
  */
 Cypress.Commands.add('selectResolutionType', (type) => {
   const label = RESOLUTION_TYPE_LABELS[type] || type
-  cy.contains('[role="radiogroup"] [role="radio"]', label, { timeout: 10000 })
+  cy.contains('[role="dialog"] [role="radiogroup"] [role="radio"]', label, { timeout: 10000 })
     .click({ force: true })
     .should('have.attr', 'aria-checked', 'true')
 })
@@ -571,14 +571,14 @@ Cypress.Commands.add('navigateAndVerify', (path, urlPattern) => {
  * @param {'oneVsOne'|'oracle'|'offer'} type
  */
 Cypress.Commands.add('openCreateWagerModal', (type = 'oneVsOne') => {
-  const buttonMap = {
-    oneVsOne: /friends decide|1v1|create wager/i,
-    oracle: /oracle settles/i,
-    offer: /make an offer/i,
+  const titles = {
+    oneVsOne: 'Friends Decide (1v1)',
+    oracle: 'Oracle Settles (1v1)',
+    offer: 'Make an Offer',
   }
 
-  const pattern = buttonMap[type] || buttonMap.oneVsOne
-  cy.contains('button, [role="button"]', pattern, { timeout: 10000 })
+  // The card, not any button: the open-challenge form on the same page has its own "Create wager".
+  cy.contains('.quick-action-card', titles[type] || titles.oneVsOne, { timeout: 10000 })
     .should('be.visible')
     .click({ force: true })
 
@@ -1197,7 +1197,7 @@ Cypress.Commands.add('createWagerViaUI', (cfg = {}) => {
     const end = new Date(Date.now() + 5 * 24 * 3600 * 1000)
     const p2 = (n) => String(n).padStart(2, '0')
     const dtl = `${end.getFullYear()}-${p2(end.getMonth() + 1)}-${p2(end.getDate())}T${p2(end.getHours())}:${p2(end.getMinutes())}`
-    cy.get('.fm-stat-tiles', { timeout: 10000 }).contains('button', /ends/i).click()
+    cy.get('[role="dialog"] .fm-stat-tiles', { timeout: 10000 }).contains('button', /ends/i).click()
     cy.get('.stm-input', { timeout: 10000 }).clear().type(dtl)
     cy.get('.stm-dialog').contains('button', /^set$/i).click()
     /*
@@ -1432,7 +1432,7 @@ Cypress.Commands.add('createPrivateWagerViaUI', (cfg = {}) => {
     const end = new Date(Date.now() + 5 * 24 * 3600 * 1000)
     const p2 = (n) => String(n).padStart(2, '0')
     const dtl = `${end.getFullYear()}-${p2(end.getMonth() + 1)}-${p2(end.getDate())}T${p2(end.getHours())}:${p2(end.getMinutes())}`
-    cy.get('.fm-stat-tiles', { timeout: 10000 }).contains('button', /ends/i).click()
+    cy.get('[role="dialog"] .fm-stat-tiles', { timeout: 10000 }).contains('button', /ends/i).click()
     cy.get('.stm-input', { timeout: 10000 }).clear().type(dtl)
     cy.get('.stm-dialog').contains('button', /^set$/i).click()
     // Leave the encryption toggle ON (do NOT uncheck).

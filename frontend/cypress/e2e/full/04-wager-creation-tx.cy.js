@@ -108,7 +108,7 @@ function openAndFillWagerForm(config = {}) {
  * Submit the wager creation form and wait for TX completion.
  */
 function submitWagerForm() {
-  cy.get('.fm-btn-primary', { timeout: 10000 }).should('not.be.disabled').click()
+  cy.get('[role="dialog"] .fm-btn-primary', { timeout: 10000 }).should('not.be.disabled').click()
 
   /*
    * Report a blocked submit instead of timing out blind. validateForm can refuse silently — the
@@ -369,11 +369,11 @@ describe('Wager Creation with Real Transactions', () => {
     const futureDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000)
     const pad = (n) => String(n).padStart(2, '0')
     const localStamp = `${futureDate.getFullYear()}-${pad(futureDate.getMonth() + 1)}-${pad(futureDate.getDate())}T${pad(futureDate.getHours())}:${pad(futureDate.getMinutes())}`
-    cy.get('.fm-stat-tiles', { timeout: 10000 }).contains('button', /ends/i).click()
+    cy.get('[role="dialog"] .fm-stat-tiles', { timeout: 10000 }).contains('button', /ends/i).click()
     cy.get('.stm-input', { timeout: 10000 }).clear().type(localStamp)
     cy.get('.stm-dialog').contains('button', /^set$/i).click()
     // The tile reflects the chosen day — proof the modal actually applied it.
-    cy.get('.fm-stat-tiles').contains('button', /ends/i)
+    cy.get('[role="dialog"] .fm-stat-tiles').contains('button', /ends/i)
       .should('contain.text', String(futureDate.getDate()))
 
     submitWagerForm()
