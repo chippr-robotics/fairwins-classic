@@ -15,9 +15,11 @@ import { listSavedKeys, seedFromPrfOutput } from '../prfKeys'
 import { publicKeyOf } from '../seedChecks'
 import { seedToPhrase } from '../recoveryPhrase'
 import { seedId } from '../seedId'
-import { beginTx, failTx, getSnapshot } from '../txProgressBus'
+import { sendPasskeyBatch } from '../sendBatch'
+import { CeremonyCancelled } from '../credentials'
 import { PASSKEY_KINDS } from '../userHandle'
 import { membershipChainId } from '../../../config/networks'
+import { bundlerRail, httpAnswer, rpcAnswer } from '../../../test/fixtures/bundler'
 import { device, fakePasskey, memStorage } from '../../../test/fixtures/fakePasskey'
 import { pendingSendStore } from '../../bitcoin/pendingSends'
 
@@ -105,6 +107,10 @@ describe('sending one registration', () => {
       return then()
     })
   const fails = (message, extra) => () => { throw Object.assign(new Error(message), extra) }
+  /** The bundler's own word, as the app reads it. */
+  const refuses = () => { throw rpcAnswer(-32500, "UserOperation reverted during simulation with reason: AA21 didn't pay prefund") }
+  /** What `sendBatch` throws when any attempt may have landed. */
+  const unresolved = (cause) => () => { throw Object.assign(new Error('This may have gone through.', { cause }), { code: 'OUTCOME_UNRESOLVED' }) }
 
   beforeEach(() => {
     registry = () => OLD_KEY
@@ -157,7 +163,7 @@ describe('sending one registration', () => {
   it.each([
     ['the prompt was closed', () => wallet(fails('x', { cause: { name: 'CeremonyCancelled' } }), 0), 'not-sent'],
     ['there is no way to send', () => wallet(fails('No submission path'), 0), 'not-sent'],
-    ['the network refused it', () => wallet(fails("AA21 didn't pay prefund")), 'refused'],
+    ['the network refused it', () => wallet(refuses), 'refused'],
     ['it failed on chain', () => wallet(() => ({ state: 'failed' })), 'reverted'],
   ])('%s: known not to be registered, and can be tried again at once', async (_why, make, expected) => {
     sendCalls = make()
@@ -169,29 +175,13 @@ describe('sending one registration', () => {
 
   it.each([
     ['it was not confirmed in time', () => wallet(() => ({ state: 'stalled' }))],
-    ['the answer was lost', () => wallet(fails('fetch failed'))],
-    ['a repeat was told the nonce is used', () => wallet(fails('FailedOp(0, "AA25")'))],
-    ['the answer was lost, and the error text spells a code', () => wallet(fails('HTTP request failed. AA21', { cause: Object.assign(new Error('x'), { name: 'HttpRequestError' }) }))],
-    ['an error nobody knows quotes hex that spells one', () => wallet(fails('Unknown answer to {"signature":"0xaa21"} from 12aa31'))],
-    ['the sender itself says it does not know', () => wallet(fails('AA21', { code: 'OUTCOME_UNRESOLVED' }))],
-    [
-      'the answer to a sponsored one was lost, and its replacement was refused before it was signed',
-      () =>
-        vi.fn(async (_calls, { beforeSend, onState }) => {
-          onState({ state: 'draft' })
-          beforeSend()
-          onState({ state: 'draft', sponsored: false })
-          throw new Error("AA21 didn't pay prefund")
-        }),
-    ],
-    ['a second operation was refused, and the first one said nothing', () => wallet(fails("AA21 didn't pay prefund"), 2)],
+    ['the sender does not know', () => wallet(unresolved(httpAnswer(503, 'down')))],
+    ['the sender does not know, though the last attempt was refused', () => wallet(unresolved(rpcAnswer(-32500, 'AA21')), 2)],
+    ['the sender does not know, and the prompt for the last attempt was closed', () => wallet(unresolved(new CeremonyCancelled()))],
+    ['an error that says neither', () => wallet(fails('Unknown answer to {"signature":"0xaa21"}, AA21'))],
   ])('%s: unknown, survives a reload, and is never sent a second time by itself', async (_why, make) => {
     sendCalls = make()
-    beginTx()
-    failTx('fetch failed')
     expect(await code(go())).toBe('unsettled')
-    // Nothing on screen may say "Nothing was sent. You can try again."
-    if (sendCalls.mock.settledResults[0].type === 'rejected') expect(getSnapshot()).toBe(null)
     store = registrationStore(storage) // a reload
     sendCalls = wallet(() => ({ state: 'included' }))
     for (const again of [false, true]) {
@@ -209,6 +199,44 @@ describe('sending one registration', () => {
     expect(sendCalls).not.toHaveBeenCalled()
     expect(await code(go({ again: true }))).toBe('done')
     expect(store.sent(ACCOUNT)).toEqual([])
+  })
+
+  describe('through the real sender', () => {
+    const through = (answers, account) => {
+      const { sent, buildAccount } = bundlerRail({ 'a.test': answers })
+      sendCalls = vi.fn((calls, { beforeSend, onState }) =>
+        sendPasskeyBatch({
+          chainId: 137, address: ACCOUNT, calls, beforeSend, onState,
+          deps: {
+            knownCredentials: () => [{ address: ACCOUNT, credentialId: 'c', publicKey: { x: '0x1', y: '0x2' } }],
+            probeRelayer: async () => ({ healthy: false }),
+            probeBundler: async () => ({ healthy: true }),
+            resolveOwnerIndex: async () => 0,
+            buildAccount: buildAccount(account),
+          },
+        })
+      )
+      return sent
+    }
+    const NO_DEPOSIT = { rpc: [-32500, 'AA31 paymaster deposit too low'] }
+    const NO_COIN = { rpc: [-32500, "AA21 didn't pay prefund"] }
+    const closedAtSecond = { sign: (pays) => { if (!pays) throw new CeremonyCancelled() } }
+    afterEach(() => vi.unstubAllGlobals())
+
+    it.each([
+      ['both refused', [NO_DEPOSIT, NO_COIN], {}, 'refused', 0],
+      ['refused, then the second prompt closed', [NO_DEPOSIT], closedAtSecond, 'refused', 0],
+      ['no answer, then refused', ['silent', NO_COIN], {}, 'unsettled', 1],
+      ['no answer, then the second prompt closed', ['silent'], closedAtSecond, 'unsettled', 1],
+      ['a page that spells a refusal', [{ page: [502, '8c AA21 b0'] }], { sponsored: false }, 'unsettled', 1],
+      ['the nonce is used already', [{ rpc: [-32500, 'AA25 invalid account nonce'] }], { sponsored: false }, 'unsettled', 1],
+      ['refused, then taken', [NO_DEPOSIT, { hash: '0x1' }], {}, 'done', 0],
+    ])('%s', async (_name, answers, account, expected, kept) => {
+      const sent = through([...answers], account)
+      expect(await code(go())).toBe(expected)
+      expect(store.sent(ACCOUNT)).toHaveLength(kept)
+      expect(new Set(sent.map((s) => s.nonce)).size).toBe(1) // two attempts, and only one can count
+    })
   })
 
   it('an unknown one also holds back a different key on that network, and no other network', async () => {
@@ -285,7 +313,7 @@ describe('sending one registration', () => {
   it.each([
     ['closed prompt', () => wallet(fails('x', { name: 'CeremonyCancelled' }), 0)],
     ['nothing to send with', () => wallet(fails('No submission path'), 0)],
-    ['refused', () => wallet(fails("AA21 didn't pay prefund"))],
+    ['refused', () => wallet(refuses)],
     ['reverted', () => wallet(() => ({ state: 'failed' }))],
   ])('%s: speaks about this one only, and says that the earlier one is still out', async (_why, make) => {
     sendCalls = make()
@@ -303,7 +331,7 @@ describe('sending one registration', () => {
     [{ sponsored: true, symbol: 'POL' }, 5n, null],
   ])('says that the account cannot pay when that is known (%o, %s)', async (terms, balance, says) => {
     for (const signs of [0, 1]) {
-      sendCalls = wallet(fails("AA21 didn't pay prefund"), signs)
+      sendCalls = wallet(refuses, signs)
       const { message } = await go({ target: { ...target, ...terms }, deps: { readBalance: async () => balance } }).catch((e) => e)
       if (says) expect(message).toMatch(says)
       else expect(message).not.toMatch(/has no POL/)
@@ -320,11 +348,10 @@ describe('sending one registration', () => {
       })
     const ages = async () => (await status()).sent.map((s) => s.age)
     /** Sent, and never confirmed. `sponsored`: what the sender said about it when it left. */
-    const stall = async (sponsored, before = () => {}) => {
+    const stall = async (sponsored) => {
       sendCalls = vi.fn(async (_c, { beforeSend, onState }) => {
         onState({ state: 'draft' })
         beforeSend()
-        before(onState)
         onState({ state: 'submitted', sponsored })
         return { state: 'stalled', sponsored }
       })
@@ -347,11 +374,8 @@ describe('sending one registration', () => {
       expect(store.sent(ACCOUNT)).toEqual([])
     })
 
-    it.each([
-      ['self-paid', false, undefined],
-      ['self-paid after a sponsored one that got no answer', true, (onState) => onState({ state: 'draft', sponsored: false })],
-    ])('%s: never called expired; the member may stop looking at it, and still hears of it before the next', async (_why, sponsored, before) => {
-      await stall(sponsored, before)
+    it('self-paid: never called expired; the member may stop looking at it, and still hears of it before the next', async () => {
+      await stall(false)
       clock += SEND_AGAIN_AFTER_MS * 100
       expect(await ages()).toEqual(['late'])
       stopShowingSent({ account: ACCOUNT, sent: (await status()).sent, deps: { registrations: store } })

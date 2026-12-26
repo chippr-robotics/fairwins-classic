@@ -28,10 +28,10 @@ See [the tiering policy](./e2e-testing-policy.md) for what belongs in which tier
 |---|---|
 | Spec directories | 129 |
 | With a member-facing flow | 103 |
-| Member-facing flows | 260 |
-| 🟢 covered | 208 |
+| Member-facing flows | 262 |
+| 🟢 covered | 209 |
 | 🟡 partial | 5 |
-| 🔴 absent | 38 |
+| 🔴 absent | 39 |
 | ⚪ out of scope | 9 |
 | **Covered but not proven** (status `covered`, depth below `flow`) | **13** |
 
@@ -40,7 +40,7 @@ establish the outcome. They are listed in full at the end of this document.
 
 ## Custody — member funds are escrowed, moved, bridged, swept or sent
 
-102 flows — 🟢 76 · 🟡 5 · 🔴 13 · ⚪ 8 · covered-but-not-proven 0
+104 flows — 🟢 77 · 🟡 5 · 🔴 14 · ⚪ 8 · covered-but-not-proven 0
 
 ### `001-cypress-e2e-flows` — Core wager lifecycle (create → accept → resolve → claim/refund)
 
@@ -117,6 +117,8 @@ establish the outcome. They are listed in full at the end of this document.
 | Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
 |---|---|---|---|---|---|---|
 | `intents.sign-and-relay` | Authorize an action by signature and have a relayer submit it | 🟢 covered | settled | `on-chain` | `07-manual-resolution.cy.js` (RES-17, RES-18, RES-19) |  |
+| `intents.unanswered-request` | A relayed request that gets no answer is shown as unknown, is not sent again, and is settled | 🟢 covered | flow | `no-chain` | `55-relay-unanswered.cy.js` (RU-01) |  |
+| `intents.unanswered-send-or-cancel` | After an unanswered request the member sends the same signed request or cancels it from their wallet, against real contracts (the full tier sets no relayer URL, so it posts no intents today; unit: src/lib/relay/__tests__/relayNoAnswer.test.js) | 🔴 absent | none | — (proposed: on-chain) | #1228 |  |
 
 ### `036-relayer-infrastructure` — Relayer gateway
 

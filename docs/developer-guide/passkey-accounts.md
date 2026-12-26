@@ -155,7 +155,9 @@ accepts the contract-account authorization.
   - **A tap never sends over an unanswered registration.** It is written to
     `fairwins.passkey.keyRegistration.v1` in `beforeSend`. While it is there, "Check again"
     reads the registry and sends nothing. This holds across taps, tabs and reloads. Within
-    one tap `sendBatch` can still send a sponsored operation and then a self-paid one. A
+    one tap `sendBatch` can still send a sponsored operation and then a self-paid one, with
+    the same nonce, so only one can count. Whether any of them may still land is its word
+    (`OUTCOME_UNRESOLVED`, `sendError.js`); an error it does not explain counts as unknown. A
     member who has read that an earlier one is still out may send another after 10 minutes.
   - **How an unanswered one ends.** The registry shows its key; or it expired: a sponsored
     operation is refused on chain after 3 minutes (`PM_APPROVAL_TTL_SEC`; keep it well below

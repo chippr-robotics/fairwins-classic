@@ -23,7 +23,7 @@ import { keyName } from './keyName'
 import { CHECK_DEADLINE_MS, checkRegisteredKeys, publicKeyOf } from './seedChecks'
 import { readRegisteredKey } from './seedEvidence'
 import { seedId } from './seedId'
-import { dismissTx } from './txProgressBus'
+import { readSendError, refusedOutright, SEND_ERROR } from './sendError'
 
 const STORE_KEY = 'fairwins.passkey.keyRegistration.v1'
 /**
@@ -207,41 +207,44 @@ async function send({ account, target, seedId: id, publicKey, sendCalls, again =
   }
 
   const entry = { chainId, seedId: id, publicKey, at: now() }
-  let signed = 0
-  let startedOver = false
+  let signed = false
   let result
   try {
     result = await sendCalls(buildRegisterKeyCalls(hexToBytes(publicKey), chainId, getCurrentDocument('terms')?.hash ?? null), {
       chainId,
       onState: ({ state, sponsored }) => {
-        // The sender gave up on an operation that was signed, and prepares another one.
-        if (state === 'draft' && signed > 0) startedOver = true
-        // Then it is the only operation there is, and it expires.
-        if (state === 'submitted' && sponsored === true && !startedOver) store.noteSent(account, entry, { sponsored })
+        // The first operation was taken, so there is no self-paid one beside it, and this one expires.
+        if (state === 'submitted' && sponsored === true) store.noteSent(account, entry, { sponsored })
       },
-      // After the member confirmed, before anything leaves. What it throws stops the send.
+      // After the member confirmed, before anything leaves. What it throws stops the send. It runs again
+      // for the self-paid attempt after a sponsored one, which has the same nonce: only one can count.
       beforeSend: () => {
-        if (signed === 0) {
-          const newer = mine().filter((s) => !waiting.some(sameSent(s)))
-          if (newer.length > 0) throw unsettled(network, newer, { id })
-          store.addSent(account, entry)
-        }
-        signed += 1
+        if (signed) return
+        const newer = mine().filter((s) => !waiting.some(sameSent(s)))
+        if (newer.length > 0) throw unsettled(network, newer, { id })
+        store.addSent(account, entry)
+        signed = true
       },
     })
   } catch (err) {
-    if (signed === 0) {
+    if (!signed) {
       const stop = causeOf(err, (e) => e instanceof KeyRegistrationError) // ours, wrapped by the signer's library
       if (stop) throw stop
       if (causeOf(err, (e) => e.name === 'CeremonyCancelled')) throw failed('The passkey prompt was closed. This registration was not sent.', 'not-sent')
       throw failed(`This registration could not be sent to ${network}. Try again in a moment.${await feeNote(account, target, deps)}`, 'not-sent')
     }
-    // This error is about the last operation. We know nothing about one before it.
-    if (startedOver || signed > 1 || !refusedOutright(err)) {
-      dismissTx() // the progress overlay reads every error as "Nothing was sent. You can try again."
-      throw unsettled(network, [entry], { id })
-    }
+    // The sender marks an error when any attempt may still land, whatever the last one was told. A prompt
+    // closed on the second attempt comes without that mark when the first one was refused.
+    const open = Boolean(causeOf(err, (e) => e.code === OUTCOME_UNRESOLVED))
+    const closed = readSendError(err) === SEND_ERROR.CEREMONY
+    if (open || !(closed || refusedOutright(err))) throw unsettled(network, [entry], { id })
     forget(sameSent(entry))
+    if (closed) {
+      throw failed(
+        'The first try was not accepted, and the passkey prompt for the second one was closed. This registration did not go through.',
+        'refused'
+      )
+    }
     const why = (await feeNote(account, target, deps)) || ' Your account may not have enough to pay the network fee.'
     throw failed(`${network} did not accept this registration.${why}`, 'refused')
   }
@@ -275,23 +278,6 @@ function unsettled(network, sent, { id, canSendAgain = false }) {
 function causeOf(err, found) {
   for (let e = err, depth = 0; e && depth < 6; e = e.cause, depth += 1) if (found(e)) return e
   return null
-}
-
-/**
- * The network's word that the operation was not taken. Everything else is unknown.
- *  - A transport error is never such a word, whatever its text says.
- *  - Two EntryPoint codes are left out: "nonce used" and "account already created". The sender can put
- *    one operation to several bundlers, and the later ones say this when the first one took it.
- *  - viem puts the request in its message, and the hex of a signature can spell a code ("…aa21…").
- *    So a code counts only as a word of its own.
- */
-function refusedOutright(err) {
-  const chain = []
-  for (let e = err; e && chain.length < 8; e = e.cause) chain.push(e)
-  if (chain.some((e) => e.code === OUTCOME_UNRESOLVED || /^(HttpRequest|Timeout|WebSocketRequest|SocketClosed)Error$/.test(e.name))) return false
-  const text = chain.map((e) => [e.details, e.shortMessage, e.message].join(' ')).join(' ')
-  if (/\bAA(25|10)\b|invalid account nonce|already known/i.test(text)) return false
-  return /\bAA[123]\d\b|execution reverted|reverted during simulation/i.test(text)
 }
 
 async function readNow(account, chainId, deps) {
