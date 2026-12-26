@@ -152,12 +152,21 @@ accepts the contract-account authorization.
     membership home first. A mainnet build has one registry, on Polygon. On a testnet
     build Mordor has no bundler, so its key stays and the review names it. Networks
     that disagree are read as a different key; none is ever picked.
-  - **Never sent twice.** The registration is written to
-    `fairwins.passkey.keyRegistration.v1` in `beforeSend`, and dropped only on a known
-    outcome or when the registry shows the key. While it is there, "Check again" reads
-    the registry and sends nothing. After 10 minutes the member may choose to send
-    another, told that both fees may be paid. More than one confirmation, `AA25`, and
-    `OUTCOME_UNRESOLVED` all count as unknown.
+  - **A tap never sends over an unanswered registration.** It is written to
+    `fairwins.passkey.keyRegistration.v1` in `beforeSend`. While it is there, "Check again"
+    reads the registry and sends nothing. This holds across taps, tabs and reloads. Within
+    one tap `sendBatch` can still send a sponsored operation and then a self-paid one. A
+    member who has read that an earlier one is still out may send another after 10 minutes.
+  - **How an unanswered one ends.** The registry shows its key; or it expired: a sponsored
+    operation is refused on chain after 3 minutes (`PM_APPROVAL_TTL_SEC`; keep it well below
+    `SEND_AGAIN_AFTER_MS`), and the registry was read after that. It counts as sponsored only
+    when the sender said so for the one operation it sent. **A self-paid operation never
+    expires**, so the app never says that one is over. After 10 minutes the member can stop the card from
+    showing it, and hears of it again before the next registration on that network.
+  - **Registrations are not ordered.** Each passkey operation has its own nonce key, so one
+    that was sent earlier can land after a newer one and undo it. That is why one for another
+    key stays in the record after a newer registration went through, and why the member is
+    told this where another one is offered. The app cannot prevent it, only show it.
   - The registry is read again right before the send. Unread, or not what the review
     showed, sends nothing: a later registration from another device is not overwritten
     unseen. The contract has no conditional write, so two sends within seconds of each
@@ -166,7 +175,12 @@ accepts the contract-account authorization.
     registered (no bundler, no fee, registry unread), or when a registration did not
     finish. The text says that other devices may then open the earlier key without a
     warning. `KeyRegistrationStatus` on the Encryption key phrase card says so for as
-    long as it is true, also after a reload, and can register the key later.
+    long as it is true, also after a reload, and can register the key later. A damaged
+    record stops registering from this browser. It does not stop the switch.
+  - The transaction is `registerKeyWithEligibility`: it also records the date and the hash of
+    the Terms in force, publicly. The review says so.
+  - **Apps from before this change** look at the registry only where they hold no key. One
+    that holds the earlier key opens it without a warning, and the texts say so.
   - **A device that already uses the earlier key** is not stopped: that key can hold the
     member's bitcoin, and switches made before this did not register. `noteKeyOpened`
     compares after each opening, and `PasskeyKeyNotice` says that another key is

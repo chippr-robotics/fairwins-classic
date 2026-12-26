@@ -50,8 +50,8 @@ warning until a second controller exists.
     whether this is your first time. Do not create a key if your first passkey made
     one: sign in with that passkey, or restore the key from its phrase.
   - If you switch to another key and register it, your other devices notice, and ask or
-    warn you. To use the new key there, restore it from its phrase. If you switch
-    without registering it, they do not know (see below).
+    warn you, if their FairWins is up to date. To use the new key there, restore it from
+    its phrase. If you switch without registering it, they do not know (see below).
 - A passkey you add from a device that holds the key can use the key in that
   same browser.
 
@@ -108,16 +108,21 @@ This browser switches after the network has confirmed the registration.
 
 - **If it does not go through**, this browser keeps the key it has. Try again, or choose
   **Switch this browser only**.
-- **If the app does not know yet whether it went through**, do not send it again. Choose
-  **Check again**. You can close the page: the Encryption key phrase card keeps showing
-  it until it is confirmed.
+- **If the app does not know yet whether it went through**, do not send another one. Choose
+  **Check again**. You can close the page: the Encryption key phrase card keeps showing it.
+  After 10 minutes you can send another one, or choose **Stop showing the registration we
+  sent**. If FairWins paid the fee, the app can tell you that the old one has expired. If
+  your account paid, it has no expiry: it can still go through later, even after a newer
+  one. The key it was for is then the registered one again, and the app tells you.
 - **If the key cannot be registered** (for example, your account cannot pay the fee),
   the app says so before you switch, and offers **Switch this browser only**. Your other
   devices may then still open the earlier key and its Bitcoin wallet, without a warning.
   You can register the key later from the same card.
 
 **Registering is public.** Anyone can see the public part of your key and that your
-account registered it. It does not show your Bitcoin addresses or your data.
+account registered it. It does not show your Bitcoin addresses or your data. The
+transaction also records the date and the version of our Terms that apply, as your
+acknowledgment of them.
 
 After a switch:
 
@@ -134,9 +139,12 @@ After a switch:
   open where that key is saved.
 - **Your other devices** do not switch by themselves. One that already uses the earlier
   key goes on using it and warns you. One where you sign in for the first time stops and
-  asks. To use the new key there, restore it from its phrase.
+  asks. To use the new key there, restore it from its phrase. **Update FairWins on your
+  other devices first**: an older version that already uses the earlier key goes on using
+  it without a warning.
 - **Switching back** registers the earlier key again. If you switch on two devices, the
-  key registered last is the one that counts, and the other device tells you.
+  key registered last is the one that counts, and the other device tells you, if its
+  FairWins is up to date.
 - **Other open FairWins tabs** in this browser close their Bitcoin wallet and ask
   for your passkey again.
 

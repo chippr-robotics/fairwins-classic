@@ -28,10 +28,10 @@ See [the tiering policy](./e2e-testing-policy.md) for what belongs in which tier
 |---|---|
 | Spec directories | 129 |
 | With a member-facing flow | 103 |
-| Member-facing flows | 259 |
+| Member-facing flows | 260 |
 | 🟢 covered | 208 |
 | 🟡 partial | 5 |
-| 🔴 absent | 37 |
+| 🔴 absent | 38 |
 | ⚪ out of scope | 9 |
 | **Covered but not proven** (status `covered`, depth below `flow`) | **13** |
 
@@ -40,7 +40,7 @@ establish the outcome. They are listed in full at the end of this document.
 
 ## Custody — member funds are escrowed, moved, bridged, swept or sent
 
-101 flows — 🟢 76 · 🟡 5 · 🔴 12 · ⚪ 8 · covered-but-not-proven 0
+102 flows — 🟢 76 · 🟡 5 · 🔴 13 · ⚪ 8 · covered-but-not-proven 0
 
 ### `001-cypress-e2e-flows` — Core wager lifecycle (create → accept → resolve → claim/refund)
 
@@ -207,6 +207,7 @@ establish the outcome. They are listed in full at the end of this document.
 | `bitcoin.restore-from-phrase` | Write the wallet's key down as words, restore it where it is missing, and get the same Bitcoin wallet back | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-05) |  |
 | `bitcoin.switch-key` | Be told that a key switch cannot be registered here, switch this browser only between two keys saved for one passkey, see each one's Bitcoin wallet, and lose neither | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-06) |  |
 | `bitcoin.passkey-makes-key` | With a new account's passkey on another device, be asked before its key is used, get the same Bitcoin wallet back, be stopped when a different key is registered, and be warned for as long as the key in use is not the registered one | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-07, BTC-08) |  |
+| `bitcoin.register-key-on-switch` | Switch to another encryption key and register it for the account: read what is sent and who pays, confirm one transaction, and have this browser switch only once the network has it | 🔴 absent | none | — (proposed: account-native) | #1400 |  |
 
 ### `062-legacy-account-recovery` — Legacy account recovery
 

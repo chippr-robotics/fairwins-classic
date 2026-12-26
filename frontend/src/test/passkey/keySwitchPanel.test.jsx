@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   getTxStatus: vi.fn(),
   networks: [], // by name, where passkeys can send
   sponsored: true,
+  balance: 5n,
 }))
 vi.mock('../../hooks/useWalletManagement', () => ({ useWallet: () => h.wallet }))
 vi.mock('../../lib/passkey/credentials', async (original) => ({ ...(await original()), getAssertion: h.getAssertion }))
@@ -25,7 +26,7 @@ vi.mock('../../config/passkeySupport', () => ({
   getPasskeySupport: (id) => ({ supported: h.networks.some((n) => getNetwork(id).name.includes(n)), sponsored: h.sponsored }),
   isPasskeySupported: () => false,
 }))
-vi.mock('../../lib/chains/publicClient', async (original) => ({ ...(await original()), getPublicClient: () => ({ getBalance: async () => 5n }) }))
+vi.mock('../../lib/chains/publicClient', async (original) => ({ ...(await original()), getPublicClient: () => ({ getBalance: async () => h.balance }) }))
 vi.mock('../../lib/bitcoin/gatewayClient', () => ({ createBitcoinGatewayClient: () => ({ getTxStatus: h.getTxStatus }) }))
 vi.mock('../../utils/keyRegistryService', async (original) => ({
   ...(await original()),
@@ -56,6 +57,7 @@ beforeEach(async () => {
   sessionStorage.clear()
   h.networks = []
   h.sponsored = true
+  h.balance = 5n
   for (const fn of Object.values(h)) fn.mockReset?.()
   h.getAssertion.mockImplementation(async () => ({ prfOutput: new Uint8Array(32).fill(5) }))
   h.readContract.mockResolvedValue(bytesToHex(deriveKeyPairFromSeed(OLD).publicKey)) // OLD is registered
@@ -243,13 +245,15 @@ describe('a switch that is registered (B-040)', () => {
     expect(dialog).toHaveTextContent(/one transaction on .*amoy.* registers key .+ in place of the key registered there now/i)
     expect(dialog).toHaveTextContent(/registering is public\. anyone can see/i)
     expect(dialog).toHaveTextContent(/fairwins pays the network fee\. if that is not possible, your account pays it in/i)
-    expect(dialog).toHaveTextContent(/they do not switch by themselves/i)
+    expect(dialog).toHaveTextContent(/do not switch by themselves\. those with this version of fairwins or a later one notice/i)
+    expect(dialog).toHaveTextContent(/one with an older version can go on opening the earlier key.*without a warning/i)
+    expect(dialog).toHaveTextContent(/records, for anyone to see, the date and the version of our terms/i)
     expect((await axe(baseElement)).violations).toEqual([])
     expect(h.sendCalls).not.toHaveBeenCalled()
 
     fireEvent.click(go())
     const done = await screen.findByText(/this browser now uses/i)
-    expect(done).toHaveTextContent(/it is the registered key, so your other devices can see it/i)
+    expect(done).toHaveTextContent(/it is the registered key\. your other devices can see that, if they have this version/i)
     expect(h.sendCalls).toHaveBeenCalledTimes(1)
     expect(await inUse()).toEqual(Array.from(NEW))
     fireEvent.click(button('Done'))
@@ -264,13 +268,43 @@ describe('a switch that is registered (B-040)', () => {
     expect(screen.getByRole('dialog')).not.toHaveTextContent(/fairwins pays/i)
   })
 
+  it('sponsored, with nothing to fall back on: says so before', async () => {
+    h.balance = 0n
+    render(<EncryptionPhrasePanel />)
+    await openReview()
+    expect(screen.getByRole('dialog')).toHaveTextContent(/fairwins pays the network fee\. your account has no .+ if fairwins cannot pay, the registration does not go through/i)
+  })
+
+  it('another key registered in the meantime: neither half is offered from what they read', async () => {
+    render(<EncryptionPhrasePanel />)
+    await openReview()
+    registered = `0x${'55'.repeat(32)}`
+    fireEvent.click(go())
+    expect(await screen.findByRole('alert')).toHaveTextContent(/another key was registered .* close this and start again/i)
+    expect(screen.queryByRole('button', { name: /this browser only/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^register on/i })).toBeNull()
+  })
+
+  it('a damaged record of registrations: the switch of this browser alone still works', async () => {
+    localStorage.setItem('fairwins.passkey.keyRegistration.v1', '{broken')
+    render(<EncryptionPhrasePanel />)
+    expect(await screen.findByRole('group', { name: 'Registered key' })).toHaveTextContent(/record of key registrations is damaged/i)
+    await openReview()
+    fireEvent.click(go())
+    expect(await screen.findByRole('alert')).toHaveTextContent(/damaged/i)
+    expect(h.sendCalls).not.toHaveBeenCalled()
+    fireEvent.click(button('Switch this browser only'))
+    expect(await screen.findByText(/this browser now uses/i)).toBeInTheDocument()
+    expect(await inUse()).toEqual(Array.from(NEW))
+  })
+
   it('a closed prompt changes nothing here, and the member can switch this browser alone', async () => {
     h.sendCalls.mockRejectedValue(Object.assign(new Error('x'), { name: 'CeremonyCancelled' }))
     render(<EncryptionPhrasePanel />)
     await openReview()
     fireEvent.click(go())
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent(/nothing was sent.*this browser has not switched.*may then still open the earlier key/i)
+    expect(alert).toHaveTextContent(/this registration was not sent.*this browser has not switched.*may then still open the earlier key/i)
     expect(alert).toHaveFocus()
     expect(await inUse()).toEqual(Array.from(OLD))
     expect(go()).toBeEnabled()
@@ -286,7 +320,7 @@ describe('a switch that is registered (B-040)', () => {
     render(<EncryptionPhrasePanel />)
     await openReview()
     fireEvent.click(go())
-    expect(await screen.findByRole('alert')).toHaveTextContent(/do not know yet whether it went through.*do not send it again/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/do not know yet whether it went through.*do not send another one now/i)
     const check = () => within(screen.getByRole('dialog')).getByRole('button', { name: 'Check again' })
     fireEvent.click(check())
     await waitFor(() => expect(check()).toBeEnabled())
@@ -369,6 +403,117 @@ describe('a switch that is registered (B-040)', () => {
       expect(await inUse()).toEqual(Array.from(OLD))
       fireEvent.click(button('Done'))
       await waitFor(() => expect(screen.queryByRole('group', { name: 'Registered key' })).toBeNull())
+    })
+
+    const TEN_MINUTES = 10 * 60 * 1000
+    const sent = (seed, facts) =>
+      registrationStore().addSent(ACCOUNT, { chainId: 80002, seedId: seedId(seed), publicKey: key(seed), at: Date.now(), ...facts })
+    const openSheet = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: `Register ${name(OLD)}` }))
+      return screen.findByRole('dialog', { name: 'Register this key' })
+    }
+    const inSheet = (label) => within(screen.getByRole('dialog')).getByRole('button', { name: label })
+    /** What a switch to NEW in another tab does to this one. */
+    const switchInAnotherTab = () => {
+      const BLOBS = 'fairwins.passkey.wrappedSeeds.v1'
+      const [{ v, iv, ct }] = heldSeedStore().list(ACCOUNT, 'c')
+      window.dispatchEvent(new StorageEvent('storage', { key: BLOBS }))
+      const [old] = Object.values(JSON.parse(localStorage.getItem(BLOBS)))
+      heldSeedStore().append(ACCOUNT, 'c', old)
+      localStorage.setItem(BLOBS, JSON.stringify({ [`${ACCOUNT.toLowerCase()}:c`]: { v, iv, ct, seedId: seedId(NEW) } }))
+      window.dispatchEvent(new StorageEvent('storage', { key: BLOBS }))
+    }
+
+    it('the sheet goes on about the key it registered, also after a switch in another tab', async () => {
+      registered = FOREIGN
+      render(<EncryptionPhrasePanel />)
+      await openSheet()
+      h.sendCalls.mockImplementation(async (_c, { beforeSend }) => {
+        beforeSend()
+        switchInAnotherTab()
+        await waitFor(() => expect(screen.getByRole('list', { name: /keys saved in this browser/i })).toHaveTextContent(`${name(NEW)}In use`))
+        registered = key(OLD)
+        return { state: 'included' }
+      })
+      fireEvent.click(inSheet(/^register on/i))
+      const said = await screen.findByText(/is now registered on/i)
+      expect(said).toHaveTextContent(name(OLD))
+      expect(said).not.toHaveTextContent(name(NEW))
+    })
+
+    it('after a switch in another tab before the tap, the sheet offers nothing any more', async () => {
+      registered = FOREIGN
+      render(<EncryptionPhrasePanel />)
+      await openSheet()
+      switchInAnotherTab()
+      expect(await screen.findByText(new RegExp(`does not use ${name(OLD)} any more`, 'i'))).toBeInTheDocument()
+      expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /^register/i })).toBeNull()
+    })
+
+    it('what was found about the key used before is not said about the one in use now', async () => {
+      registered = key(NEW)
+      render(<EncryptionPhrasePanel />)
+      expect(await card()).toHaveTextContent(/is registered for your account/i)
+      h.readContract.mockImplementation(() => new Promise(() => {}))
+      switchInAnotherTab()
+      await waitFor(() => expect(screen.queryByRole('group', { name: 'Registered key' })).toBeNull())
+    })
+
+    it('only a network that takes no passkey transaction differs: says so instead of an empty sheet', async () => {
+      h.readContract.mockImplementation(async (chainId) => (chainId === 80002 ? key(OLD) : FOREIGN))
+      const { baseElement } = render(<EncryptionPhrasePanel />)
+      const dialog = await openSheet()
+      expect(dialog).toHaveTextContent(new RegExp(`${name(OLD)} is already registered on .*amoy.*nothing to send`, 'i'))
+      expect(dialog).toHaveTextContent(/the key registered on .*mordor.* stays registered/i)
+      expect(within(dialog).queryByRole('button', { name: /^register on/i })).toBeNull()
+      expect((await axe(baseElement)).violations).toEqual([])
+    })
+
+    it('an unanswered one is asked about, and sent again only by a button that says so', async () => {
+      sent(OLD, { at: Date.now() - TEN_MINUTES })
+      registered = FOREIGN
+      render(<EncryptionPhrasePanel />)
+      await openSheet()
+      fireEvent.click(inSheet(/^register on/i))
+      expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(/if you send it again and both go through/i)
+      expect(h.sendCalls).not.toHaveBeenCalled()
+      h.sendCalls.mockImplementation(async (_c, { beforeSend }) => {
+        beforeSend()
+        registered = key(OLD)
+        return { state: 'included' }
+      })
+      fireEvent.click(inSheet('Send it again'))
+      expect(await screen.findByText(/is now registered on/i)).toBeInTheDocument()
+      expect(h.sendCalls).toHaveBeenCalledTimes(1)
+    })
+
+    it('one for another key can come later and undo this one: the button does not call it the same', async () => {
+      sent(NEW, { at: Date.now() - TEN_MINUTES })
+      registered = FOREIGN
+      render(<EncryptionPhrasePanel />)
+      expect(await card()).toHaveTextContent(new RegExp(`it may never go through, but it still can\\. if it does, ${name(NEW)} becomes the registered key`, 'i'))
+      await openSheet()
+      fireEvent.click(inSheet(/^register on/i))
+      expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
+        new RegExp(`can also go through after a newer one\\. then ${name(NEW)} is the registered key again`, 'i')
+      )
+      expect(inSheet('Register anyway')).toBeEnabled()
+    })
+
+    it('one that never arrives can be put away; a young one cannot', async () => {
+      sent(OLD)
+      const view = render(<EncryptionPhrasePanel />)
+      registered = FOREIGN
+      expect(await card()).toHaveTextContent(/do not know yet whether it went through/i)
+      expect(screen.queryByRole('button', { name: /stop showing/i })).toBeNull()
+      view.unmount()
+      registrationStore().dropSent(ACCOUNT, () => true)
+      sent(OLD, { at: Date.now() - TEN_MINUTES, sponsored: true })
+      render(<EncryptionPhrasePanel />)
+      expect(await card()).toHaveTextContent(/has expired and cannot go through any more/i)
+      fireEvent.click(button(/stop showing the registration/i))
+      await waitFor(() => expect(screen.queryByText(/has expired/i)).toBeNull())
+      expect(await card()).toHaveTextContent(/another encryption key is registered/i)
     })
 
     it('an unread registry is said, not guessed', async () => {

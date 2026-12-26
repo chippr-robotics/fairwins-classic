@@ -1774,6 +1774,18 @@
           ]
         },
         {
+          "id": "bitcoin.register-key-on-switch",
+          "name": "Switch to another encryption key and register it for the account: read what is sent and who pays, confirm one transaction, and have this browser switch only once the network has it",
+          "status": "absent",
+          "tier": "none",
+          "proposedTier": "account-native",
+          "depth": "none",
+          "risk": "custody",
+          "tests": [],
+          "issue": "#1400",
+          "note": "B-040. The member can pay the network fee, and a wrong answer leaves other devices on another Bitcoin wallet, so this needs the full stack (bundler and KeyRegistry). Until then only unit and component tests cover it, with the sender stood in for: src/lib/passkey/__tests__/keyRegistration.test.js, src/test/passkey/keySwitchPanel.test.jsx. BTC-06 and BTC-08 run where nothing can be registered"
+        },
+        {
           "id": "bitcoin.fee-quote-expiry",
           "name": "Be refused a stale fee quote rather than signing at the wrong fee",
           "status": "covered",

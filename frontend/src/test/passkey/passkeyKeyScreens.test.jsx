@@ -21,7 +21,7 @@ import EncryptionPhrasePanel from '../../components/account/EncryptionPhrasePane
 import PasskeyKeyNotice from '../../components/account/PasskeyKeyNotice'
 import PasskeyKeyQuestion from '../../components/account/PasskeyKeyQuestion'
 import { writeSession } from '../../connectors/passkey'
-import { rememberCredential } from '../../lib/passkey/credentials'
+import { rememberCredential, upsertCredential } from '../../lib/passkey/credentials'
 import { resolveMasterSeed } from '../../lib/passkey/encryption'
 import { markNewAccount } from '../../lib/passkey/newAccount'
 import { restoreMasterSeed, seedFromPrfOutput, unwrapMasterSeed } from '../../lib/passkey/prfKeys'
@@ -77,6 +77,18 @@ describe('Encryption key phrase', () => {
     expect(screen.queryByText(MAKES)).toBeNull()
     // Whoever has the passkey still has the key it makes.
     expect(screen.getByText(/your passkey also makes a key by itself/i)).toHaveTextContent(/removing the passkey from your account does not undo that/i)
+  })
+
+  it('does not say so of a key it cannot name, when it does not know its own yet either', async () => {
+    await restoreMasterSeed({ ...at, seed: OTHER })
+    const BLOBS = 'fairwins.passkey.wrappedSeeds.v1'
+    const all = JSON.parse(localStorage.getItem(BLOBS))
+    for (const copy of Object.values(all)) delete copy.seedId // as an earlier version saved it
+    localStorage.setItem(BLOBS, JSON.stringify(all))
+    upsertCredential({ credentialId: at.credentialId, keyId: null })
+    render(<EncryptionPhrasePanel />)
+    expect(screen.getByText(STAYS)).toBeInTheDocument()
+    expect(screen.queryByText(MAKES)).toBeNull()
   })
 
   it('says it also before the first use, when there is no key here to name', () => {

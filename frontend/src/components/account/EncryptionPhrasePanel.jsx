@@ -11,7 +11,7 @@ import { onSavedKeysChange } from '../../lib/passkey/seedChange'
 import { sessionCredential } from '../../lib/passkey/sessionCredential'
 import AccordionSection from './AccordionSection'
 import ActionSheet from './ActionSheet'
-import KeyRegistrationStatus, { LeftBehind, RegistrationTerms } from './KeyRegistrationStatus'
+import KeyRegistrationStatus, { LeftBehind, RegistrationTerms, SEEN_BY } from './KeyRegistrationStatus'
 import { registerLabel } from './registerLabel'
 import './EncryptionPhrasePanel.css'
 
@@ -253,7 +253,7 @@ function SwitchReview({ prepared, registered }) {
 function switchedLine({ prepared, registered, unsettled }) {
   const { registration } = prepared
   if (registration.state === 'registered' || registration.targets.some((t) => registered.includes(t.chainId))) {
-    return ' It is the registered key, so your other devices can see it. To use it there, restore it from its phrase.'
+    return ` It is the registered key. ${SEEN_BY} To use it there, restore it from its phrase.`
   }
   if (unsettled) {
     return (

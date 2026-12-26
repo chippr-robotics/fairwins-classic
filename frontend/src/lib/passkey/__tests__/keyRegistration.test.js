@@ -7,6 +7,7 @@ import { Buffer } from 'node:buffer'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   noteKeyOpened, onOtherKeyRegistered, planRegistration, registeredKeyStatus, registerKey, registrationStore, SEND_AGAIN_AFTER_MS,
+  stopShowingSent,
 } from '../keyRegistration'
 import { applyKeySwitch, prepareKeySwitch, registerThenSwitch } from '../keySwitch'
 import { resolveMasterSeed, restoreSeedPhrase } from '../encryption'
@@ -29,7 +30,7 @@ const check = (chainId, state, published) => ({ kind: 'registered-key', chainId,
 
 const yes = () => ({ rail: 'passkey', available: true, reason: null })
 const onlyOn = (...ids) => ({ resolveWriteRail: ({ chainId }) => ({ available: ids.includes(chainId) }) })
-const free = { getPasskeySupport: () => ({ sponsored: true }), resolveWriteRail: yes }
+const free = { getPasskeySupport: () => ({ sponsored: true }), resolveWriteRail: yes, readBalance: async () => 5n }
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -78,6 +79,13 @@ describe('which networks a switch must write to', () => {
     const p = await plan([check(137, 'none')], { getPasskeySupport: () => ({ sponsored: false }), readBalance: async () => { throw new Error('rpc') } })
     expect(p.targets).toMatchObject([{ chainId: 137, sponsored: false }])
   })
+
+  it('a sponsored one says when the account could not pay by itself, and only if that is known', async () => {
+    const empty = async (readBalance) => (await plan([check(137, 'none')], { readBalance })).targets[0].empty
+    expect(await empty(async () => 0n)).toBe(true)
+    expect(await empty(async () => 5n)).toBe(false)
+    expect(await empty(async () => { throw new Error('rpc') })).toBe(false)
+  })
 })
 
 describe('sending one registration', () => {
@@ -86,7 +94,7 @@ describe('sending one registration', () => {
   const go = (extra = {}) =>
     registerKey({
       account: ACCOUNT, target, seedId: seedId(NEW), publicKey: NEW_KEY, sendCalls, ...extra,
-      deps: { registrations: store, now: () => clock, readRegisteredKey: async () => registry(), ...extra.deps },
+      deps: { registrations: store, now: () => clock, readRegisteredKey: async () => registry(), readBalance: async () => 5n, ...extra.deps },
     })
   const code = (promise) => promise.then(() => 'done', (e) => e.code)
   /** A wallet that gets as far as the member's confirmation `signs` times. */
@@ -190,14 +198,14 @@ describe('sending one registration', () => {
       clock += 1000
       const err = await go({ again }).catch((e) => e)
       expect(err).toMatchObject({ code: 'unsettled', canSendAgain: false })
-      expect(err.message).toMatch(/do not know yet.*do not send it again/i)
+      expect(err.message).toMatch(/do not know yet.*do not send another one now/i)
     }
     expect(sendCalls).not.toHaveBeenCalled()
     // Much later it is still only their choice.
     clock += SEND_AGAIN_AFTER_MS
     const later = await go().catch((e) => e)
     expect(later).toMatchObject({ code: 'unsettled', canSendAgain: true })
-    expect(later.message).toMatch(/paid twice/)
+    expect(later.message).toMatch(/fee is paid for each/)
     expect(sendCalls).not.toHaveBeenCalled()
     expect(await code(go({ again: true }))).toBe('done')
     expect(store.sent(ACCOUNT)).toEqual([])
@@ -206,7 +214,7 @@ describe('sending one registration', () => {
   it('an unknown one also holds back a different key on that network, and no other network', async () => {
     store.addSent(ACCOUNT, { chainId: 80002, seedId: 'b'.repeat(16), publicKey: OLD_KEY, at: clock })
     expect(await code(go())).toBe('done')
-    store.addSent(ACCOUNT, { chainId: 137, seedId: 'b'.repeat(16), publicKey: OLD_KEY, at: clock })
+    store.addSent(ACCOUNT, { chainId: 137, seedId: 'b'.repeat(16), publicKey: `0x${'bb'.repeat(32)}`, at: clock })
     await expect(go()).rejects.toThrow(/registration of Key bbbb bbbb on Polygon/)
   })
 
@@ -225,14 +233,142 @@ describe('sending one registration', () => {
   })
 
   it('a record that cannot be read or written stops the send', async () => {
-    storage.setItem('fairwins.passkey.keyRegistration.v1', '{broken')
-    expect(await code(go())).toBe('not-sent')
+    for (const damaged of ['{broken', '[]', ...[{ sent: 5 }, { sent: [null] }, { keys: [] }].map((mine) => JSON.stringify({ [ACCOUNT.toLowerCase()]: mine }))]) {
+      storage.setItem('fairwins.passkey.keyRegistration.v1', damaged)
+      await expect(go()).rejects.toMatchObject({ code: 'not-sent', message: expect.stringMatching(/record of key registrations is damaged/) })
+    }
+    expect(sendCalls).not.toHaveBeenCalled()
     storage.removeItem('fairwins.passkey.keyRegistration.v1')
     const reached = vi.fn(() => ({ state: 'included' }))
     sendCalls = wallet(reached)
     storage.setItem = () => { throw new Error('full') }
     expect(await code(go())).toBe('not-sent')
     expect(reached).not.toHaveBeenCalled()
+  })
+
+  it('a record that breaks during the send does not deny what the network confirmed', async () => {
+    sendCalls = wallet(() => {
+      storage.setItem('fairwins.passkey.keyRegistration.v1', '{broken')
+      return { state: 'included' }
+    })
+    expect(await code(go())).toBe('done')
+    registry = () => NEW_KEY
+    expect(await code(go())).toBe('done')
+  })
+
+  const sentBefore = (facts) => store.addSent(ACCOUNT, { chainId: 137, seedId: 'b'.repeat(16), publicKey: `0x${'bb'.repeat(32)}`, at: clock, ...facts })
+
+  it('every unanswered one must be old before another may be sent', async () => {
+    sentBefore({ at: clock - SEND_AGAIN_AFTER_MS })
+    sentBefore({ at: clock })
+    expect(await go({ again: true }).catch((e) => e)).toMatchObject({ code: 'unsettled', canSendAgain: false })
+    clock += SEND_AGAIN_AFTER_MS
+    expect(await code(go({ again: true }))).toBe('done')
+  })
+
+  it('an unanswered one for another key: says that it can undo the new one, and is not forgotten after it', async () => {
+    sentBefore()
+    clock += SEND_AGAIN_AFTER_MS
+    const err = await go().catch((e) => e)
+    expect(err).toMatchObject({ code: 'unsettled', canSendAgain: true, otherKey: true })
+    expect(err.message).toMatch(/can also go through after a newer one\. Then Key bbbb bbbb is the registered key again/)
+    expect(err.message).not.toMatch(/fee is paid/)
+    expect(await code(go({ again: true }))).toBe('done')
+    expect(store.sent(ACCOUNT)).toMatchObject([{ seedId: 'b'.repeat(16) }])
+  })
+
+  it('one that arrived holds nothing back, whichever key it was for', async () => {
+    sentBefore({ publicKey: OLD_KEY })
+    expect(await code(go())).toBe('done')
+  })
+
+  it.each([
+    ['closed prompt', () => wallet(fails('x', { name: 'CeremonyCancelled' }), 0)],
+    ['nothing to send with', () => wallet(fails('No submission path'), 0)],
+    ['refused', () => wallet(fails("AA21 didn't pay prefund"))],
+    ['reverted', () => wallet(() => ({ state: 'failed' }))],
+  ])('%s: speaks about this one only, and says that the earlier one is still out', async (_why, make) => {
+    sendCalls = make()
+    const alone = await go().catch((e) => e)
+    expect(alone.message).toMatch(/this registration/i)
+    expect(alone.message).not.toMatch(/nothing was|earlier/i)
+    sentBefore()
+    clock += SEND_AGAIN_AFTER_MS
+    expect((await go({ again: true }).catch((e) => e)).message).toMatch(/this registration.*The earlier one can still go through\.$/i)
+  })
+
+  it.each([
+    [{ sponsored: true, symbol: 'POL' }, 0n, /no POL on Polygon, so this works only when FairWins pays/],
+    [{ sponsored: false, symbol: 'POL' }, 0n, /no POL on Polygon to pay the network fee/],
+    [{ sponsored: true, symbol: 'POL' }, 5n, null],
+  ])('says that the account cannot pay when that is known (%o, %s)', async (terms, balance, says) => {
+    for (const signs of [0, 1]) {
+      sendCalls = wallet(fails("AA21 didn't pay prefund"), signs)
+      const { message } = await go({ target: { ...target, ...terms }, deps: { readBalance: async () => balance } }).catch((e) => e)
+      if (says) expect(message).toMatch(says)
+      else expect(message).not.toMatch(/has no POL/)
+    }
+  })
+
+  describe('one that never arrives', () => {
+    const states = { 137: 'differs' }
+    const status = () =>
+      registeredKeyStatus({
+        account: ACCOUNT,
+        seedId: seedId(NEW),
+        deps: { registrations: store, now: () => clock, checkRegisteredKeys: async () => [check(137, states[137], states[137] === 'differs' ? OLD_KEY : undefined)] },
+      })
+    const ages = async () => (await status()).sent.map((s) => s.age)
+    /** Sent, and never confirmed. `sponsored`: what the sender said about it when it left. */
+    const stall = async (sponsored, before = () => {}) => {
+      sendCalls = vi.fn(async (_c, { beforeSend, onState }) => {
+        onState({ state: 'draft' })
+        beforeSend()
+        before(onState)
+        onState({ state: 'submitted', sponsored })
+        return { state: 'stalled', sponsored }
+      })
+      expect(await code(go())).toBe('unsettled')
+    }
+    beforeEach(() => {
+      states[137] = 'differs'
+      store.rememberKey(ACCOUNT, seedId(NEW), NEW_KEY)
+    })
+
+    it('sponsored: it expires, and then nothing holds the next one back', async () => {
+      await stall(true)
+      expect(await ages()).toEqual(['waiting'])
+      clock += SEND_AGAIN_AFTER_MS
+      expect(await ages()).toEqual(['expired'])
+      states[137] = 'unreadable' // it may have arrived in time
+      expect(await ages()).toEqual(['late'])
+      sendCalls = wallet(() => ({ state: 'included' }))
+      expect(await code(go())).toBe('done')
+      expect(store.sent(ACCOUNT)).toEqual([])
+    })
+
+    it.each([
+      ['self-paid', false, undefined],
+      ['self-paid after a sponsored one that got no answer', true, (onState) => onState({ state: 'draft', sponsored: false })],
+    ])('%s: never called expired; the member may stop looking at it, and still hears of it before the next', async (_why, sponsored, before) => {
+      await stall(sponsored, before)
+      clock += SEND_AGAIN_AFTER_MS * 100
+      expect(await ages()).toEqual(['late'])
+      stopShowingSent({ account: ACCOUNT, sent: (await status()).sent, deps: { registrations: store } })
+      expect(await ages()).toEqual([])
+      expect(store.sent(ACCOUNT)).toHaveLength(1)
+      expect(await go().catch((e) => e)).toMatchObject({ code: 'unsettled', canSendAgain: true })
+    })
+
+    it('one that is still young cannot be waved away, and an expired one is forgotten', async () => {
+      await stall(true)
+      const stop = async () => stopShowingSent({ account: ACCOUNT, sent: (await status()).sent, deps: { registrations: store } })
+      await stop()
+      expect(await ages()).toEqual(['waiting'])
+      clock += SEND_AGAIN_AFTER_MS
+      await stop()
+      expect(store.sent(ACCOUNT)).toEqual([])
+    })
   })
 })
 
@@ -343,6 +479,24 @@ describe('a switch and the other devices', () => {
     stop()
     expect(heard).toHaveBeenCalledTimes(1)
     expect(chain.key).toBe(NEW_KEY) // it noticed, and did not register its own again
+  })
+
+  it('a damaged record of registrations stops the registration, not the switch, and not the warning', async () => {
+    const a = newDevice({ fresh: true })
+    await resolveMasterSeed(a.args)
+    await save(a, NEW)
+    a.storage.setItem('fairwins.passkey.keyRegistration.v1', '{broken')
+    const prepared = await prepare(a, NEW)
+    expect(prepared.registration.state).toBe('needed')
+    await expect(registerThenSwitch({ prepared, sendCalls: wallet, deps: a.deps })).rejects.toMatchObject({ code: 'not-sent' })
+    expect(wallet).not.toHaveBeenCalled()
+    await applyKeySwitch({ plan: prepared.plan, deps: a.deps })
+    expect(inUse(a)).toBe(seedId(NEW))
+    const heard = vi.fn()
+    const stop = onOtherKeyRegistered(heard)
+    await resolveMasterSeed(a.args)
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledWith({ seedId: seedId(NEW), networks: ['Polygon'] }))
+    stop()
   })
 
   it('switching back registers again, and then a new device opens the first key', async () => {

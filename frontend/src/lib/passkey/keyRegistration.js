@@ -26,8 +26,20 @@ import { seedId } from './seedId'
 import { dismissTx } from './txProgressBus'
 
 const STORE_KEY = 'fairwins.passkey.keyRegistration.v1'
-/** When a member may choose to send an unanswered registration again. Never done for them. */
+/**
+ * When a member may choose to send an unanswered registration again. Never done for them. It is also
+ * when a sponsored one is over: the gateway signs a sponsorship for 3 minutes (`PM_APPROVAL_TTL_SEC`),
+ * and the paymaster refuses it later. A self-paid one never expires.
+ */
 export const SEND_AGAIN_AFTER_MS = 10 * 60 * 1000
+
+/** Which of these a sent registration is, once its network was read and does not show it. */
+function ageOf({ at, sponsored }, now) {
+  if (sponsored === true && now - at >= SEND_AGAIN_AFTER_MS) return 'expired'
+  // Either way round: a clock that was set back must not hold the member for good.
+  return Math.abs(now - at) >= SEND_AGAIN_AFTER_MS ? 'late' : 'waiting'
+}
+const sameSent = (a) => (b) => a.at === b.at && a.chainId === b.chainId && a.publicKey === b.publicKey
 
 /** Its message is for the member. `code`: not-sent | refused | reverted | unsettled | unread | changed */
 export class KeyRegistrationError extends Error {
@@ -39,8 +51,15 @@ export class KeyRegistrationError extends Error {
   }
 }
 
+const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
+
 /** Unreadable is an error, not "nothing was sent". */
 export function registrationStore(storage = globalThis.localStorage) {
+  const unreadable = () =>
+    new KeyRegistrationError(
+      'This browser’s record of key registrations is damaged, so it cannot register a key. You can do it from another browser.',
+      'not-sent'
+    )
   const read = () => {
     let all
     try {
@@ -48,15 +67,14 @@ export function registrationStore(storage = globalThis.localStorage) {
     } catch {
       all = null
     }
-    if (!all || typeof all !== 'object' || Array.isArray(all)) {
-      throw new KeyRegistrationError(
-        'This browser’s record of registrations could not be read, so nothing was sent. You can register from another browser.',
-        'not-sent'
-      )
-    }
+    if (!isObject(all)) throw unreadable()
     return all
   }
-  const of = (all, account) => ({ keys: {}, sent: [], ...all[account.toLowerCase()] })
+  const of = (all, account) => {
+    const mine = { keys: {}, sent: [], ...all[account.toLowerCase()] }
+    if (!isObject(mine.keys) || !Array.isArray(mine.sent) || !mine.sent.every(isObject)) throw unreadable()
+    return mine
+  }
   const update = (account, change) => {
     const all = read()
     storage.setItem(STORE_KEY, JSON.stringify({ ...all, [account.toLowerCase()]: change(of(all, account)) }))
@@ -65,6 +83,9 @@ export function registrationStore(storage = globalThis.localStorage) {
     sent: (account, chainId) => of(read(), account).sent.filter((s) => chainId === undefined || s.chainId === chainId),
     addSent: (account, entry) => update(account, (mine) => ({ ...mine, sent: [...mine.sent, entry] })),
     dropSent: (account, matches) => update(account, (mine) => ({ ...mine, sent: mine.sent.filter((s) => !matches(s)) })),
+    /** Adds what was learned about one. */
+    noteSent: (account, entry, facts) =>
+      update(account, (mine) => ({ ...mine, sent: mine.sent.map((s) => (sameSent(entry)(s) ? { ...s, ...facts } : s)) })),
     /** Which registered key belongs to which saved one, learned whenever a key is opened here. */
     keys: (account) => of(read(), account).keys,
     rememberKey(account, id, publicKey) {
@@ -84,14 +105,24 @@ async function writeTerms(account, { chainId, network }, deps) {
   if (!rail.available) return { can: false, reason: `Passkeys cannot send transactions on ${network} from this app.` }
   const symbol = getNetwork(chainId).nativeCurrency.symbol
   const { sponsored } = (deps.getPasskeySupport ?? getPasskeySupport)(chainId)
-  if (sponsored) return { can: true, sponsored, symbol }
-  // An unread balance is not an empty one: the network answers for itself when it is sent.
-  const balance = await withDeadline((deps.readBalance ?? readBalance)(chainId, account), deps).catch(() => null)
-  if (balance === 0n) return { can: false, reason: `Your account has no ${symbol} on ${network} to pay the network fee.` }
+  const empty = await hasNoCoin(account, chainId, deps)
+  if (sponsored) return { can: true, sponsored: true, symbol, empty }
+  if (empty) return { can: false, reason: `Your account has no ${symbol} on ${network} to pay the network fee.` }
   return { can: true, sponsored: false, symbol }
 }
 
 const readBalance = (chainId, account) => getPublicClient(chainId).getBalance({ address: account })
+
+/** Known to be empty. An unread balance is not: the network answers for itself when it is sent. */
+const hasNoCoin = (account, chainId, deps) =>
+  withDeadline((async () => (deps.readBalance ?? readBalance)(chainId, account))(), deps).then((b) => b === 0n, () => false)
+
+/** Why a registration that did not leave, or was refused, may not work next time either. */
+async function feeNote(account, { chainId, network, sponsored }, deps) {
+  if (!(await hasNoCoin(account, chainId, deps))) return ''
+  const none = ` Your account has no ${getNetwork(chainId).nativeCurrency.symbol} on ${network}`
+  return sponsored ? `${none}, so this works only when FairWins pays the network fee.` : `${none} to pay the network fee.`
+}
 
 /**
  * What it takes for other devices to see this key, from the checks of `checkSeed`.
@@ -133,7 +164,7 @@ const inFlight = new Map()
  * @throws {KeyRegistrationError} `unsettled` is the only code after which something may still happen
  */
 export function registerKey(p) {
-  const slot = `${p.account.toLowerCase()}:${p.target.chainId}`
+  const slot = `${p.account.toLowerCase()}:${p.target.chainId}:${p.publicKey}`
   // Two taps in one render are one registration.
   if (!inFlight.has(slot)) inFlight.set(slot, send(p).finally(() => inFlight.delete(slot)))
   return inFlight.get(slot)
@@ -144,93 +175,113 @@ async function send({ account, target, seedId: id, publicKey, sendCalls, again =
   const store = deps.registrations ?? registrationStore()
   const now = deps.now ?? Date.now
   const mine = () => store.sent(account, chainId)
+  /** The network has spoken. A record that cannot be changed must not deny what it said. */
+  const forget = (settled) => {
+    try {
+      store.dropSent(account, (s) => s.chainId === chainId && settled(s))
+    } catch {
+      /* Damaged or full. It stays, and is checked again. */
+    }
+  }
 
   const published = await readNow(account, chainId, deps).catch(() => {
-    throw new KeyRegistrationError(`We could not check which key is registered on ${network}, so nothing was sent now. Try again in a moment.`, 'unread')
+    throw new KeyRegistrationError(`We could not check which key is registered on ${network}, so this registration was not sent. Try again in a moment.`, 'unread')
   })
+  // Arrived, or can no longer arrive.
+  forget((s) => s.publicKey === published || ageOf(s, now()) === 'expired')
   if (published === publicKey) {
-    store.dropSent(account, (s) => s.chainId === chainId)
     clearKeyCache(account)
     return
   }
   const waiting = mine()
-  const old = waiting.every((s) => now() - s.at >= SEND_AGAIN_AFTER_MS)
-  if (waiting.length > 0 && !(again && old)) throw unsettled(network, waiting.at(-1).seedId, old)
+  const old = waiting.every((s) => ageOf(s, now()) !== 'waiting')
+  if (waiting.length > 0 && !(again && old)) throw unsettled(network, waiting, { id, canSendAgain: old })
+  // Every sentence below is about THIS registration. An earlier one can still go through.
+  const failed = (message, code) =>
+    new KeyRegistrationError(waiting.length > 0 ? `${message} The earlier one can still go through.` : message, code)
   if (published !== target.published) {
-    throw new KeyRegistrationError(
-      `Another key was registered on ${network} in the meantime, maybe from another device. Nothing was sent. Close this and start again.`,
+    throw failed(
+      `Another key was registered on ${network} in the meantime, maybe from another device. This registration was not sent. Close this and start again.`,
       'changed'
     )
   }
 
   const entry = { chainId, seedId: id, publicKey, at: now() }
-  const isEntry = (s) => s.at === entry.at && s.chainId === chainId && s.publicKey === publicKey
   let signed = 0
   let startedOver = false
   let result
   try {
     result = await sendCalls(buildRegisterKeyCalls(hexToBytes(publicKey), chainId, getCurrentDocument('terms')?.hash ?? null), {
       chainId,
-      // The sender gave up on an operation that was signed, and prepares another one.
-      onState: ({ state }) => {
+      onState: ({ state, sponsored }) => {
+        // The sender gave up on an operation that was signed, and prepares another one.
         if (state === 'draft' && signed > 0) startedOver = true
+        // Then it is the only operation there is, and it expires.
+        if (state === 'submitted' && sponsored === true && !startedOver) store.noteSent(account, entry, { sponsored })
       },
       // After the member confirmed, before anything leaves. What it throws stops the send.
       beforeSend: () => {
         if (signed === 0) {
-          if (mine().length > waiting.length) throw unsettled(network, mine().at(-1).seedId, false)
+          const newer = mine().filter((s) => !waiting.some(sameSent(s)))
+          if (newer.length > 0) throw unsettled(network, newer, { id })
           store.addSent(account, entry)
         }
         signed += 1
       },
     })
   } catch (err) {
-    if (signed === 0) throw notSent(err, network)
+    if (signed === 0) {
+      const stop = causeOf(err, (e) => e instanceof KeyRegistrationError) // ours, wrapped by the signer's library
+      if (stop) throw stop
+      if (causeOf(err, (e) => e.name === 'CeremonyCancelled')) throw failed('The passkey prompt was closed. This registration was not sent.', 'not-sent')
+      throw failed(`This registration could not be sent to ${network}. Try again in a moment.${await feeNote(account, target, deps)}`, 'not-sent')
+    }
     // This error is about the last operation. We know nothing about one before it.
     if (startedOver || signed > 1 || !refusedOutright(err)) {
       dismissTx() // the progress overlay reads every error as "Nothing was sent. You can try again."
-      throw unsettled(network, id, false)
+      throw unsettled(network, [entry], { id })
     }
-    store.dropSent(account, isEntry)
-    throw new KeyRegistrationError(
-      `${network} did not accept the registration, so nothing was registered. Your account may not have enough to pay the network fee.`,
-      'refused'
-    )
+    forget(sameSent(entry))
+    const why = (await feeNote(account, target, deps)) || ' Your account may not have enough to pay the network fee.'
+    throw failed(`${network} did not accept this registration.${why}`, 'refused')
   }
   if (result?.state === 'included') {
-    store.dropSent(account, (s) => s.chainId === chainId)
+    // Not one for another key: it has its own nonce, so it can still land and replace this one.
+    forget((s) => s.publicKey === publicKey)
     clearKeyCache(account)
     return
   }
-  if (result?.state !== 'failed') throw unsettled(network, id, false)
-  store.dropSent(account, isEntry)
-  throw new KeyRegistrationError(`The registration failed on ${network}. The key registered there did not change.`, 'reverted')
+  if (result?.state !== 'failed') throw unsettled(network, [entry], { id })
+  forget(sameSent(entry))
+  throw failed(`This registration failed on ${network} and changed nothing there.`, 'reverted')
 }
 
-function unsettled(network, id, canSendAgain) {
+const namesOf = (sent) => [...new Set(sent.map((s) => keyName(s.seedId)))].join(' and ')
+
+/** `id`: the key the member wants to register now. The ones already sent can be for another. */
+function unsettled(network, sent, { id, canSendAgain = false }) {
+  const others = sent.filter((s) => s.seedId !== id)
+  const twice = 'If you send it again and both go through, a network fee is paid for each.'
+  // Passkey operations are not ordered among each other (sendBatch.js: a nonce key for each one).
+  const undone = `It can also go through after a newer one. Then ${namesOf(others)} is the registered key again, and this browser tells you.`
   return new KeyRegistrationError(
-    `We sent a registration of ${keyName(id)} on ${network} and do not know yet whether it went through. ` +
-      (canSendAgain
-        ? 'It has been a while. If you send it again and both go through, the network fee is paid twice.'
-        : 'Do not send it again. Check again in a moment.'),
+    `We sent a registration of ${namesOf(sent)} on ${network} and do not know yet whether it went through. ` +
+      (canSendAgain ? `It has been a while. ${others.length > 0 ? undone : twice}` : 'Do not send another one now. Check again in a moment.'),
     'unsettled',
-    { canSendAgain }
+    { canSendAgain, otherKey: others.length > 0 }
   )
 }
 
-function notSent(err, network) {
-  for (let e = err, depth = 0; e && depth < 6; e = e.cause, depth += 1) {
-    if (e instanceof KeyRegistrationError) return e // our own stop, wrapped by the signer's library
-    if (e.name === 'CeremonyCancelled') return new KeyRegistrationError('The passkey prompt was closed. Nothing was sent.', 'not-sent')
-  }
-  return new KeyRegistrationError(`The registration could not be sent to ${network}. Nothing was registered. Try again in a moment.`, 'not-sent')
+function causeOf(err, found) {
+  for (let e = err, depth = 0; e && depth < 6; e = e.cause, depth += 1) if (found(e)) return e
+  return null
 }
 
 /**
  * The network's word that the operation was not taken. Everything else is unknown.
  *  - A transport error is never such a word, whatever its text says.
- *  - Two EntryPoint codes are left out: "nonce used" and "account already created" are also what a
- *    repeat of an operation that DID arrive is told.
+ *  - Two EntryPoint codes are left out: "nonce used" and "account already created". The sender can put
+ *    one operation to several bundlers, and the later ones say this when the first one took it.
  *  - viem puts the request in its message, and the hex of a signature can spell a code ("…aa21…").
  *    So a code counts only as a word of its own.
  */
@@ -261,19 +312,36 @@ function withDeadline(work, { deadlineMs = CHECK_DEADLINE_MS } = {}) {
  * Is the key in use here the registered one? Needs no passkey, but only knows keys that were opened in
  * this browser before. Also forgets a sent registration once the registry shows it.
  * @returns {Promise<{checks: object[], publicKey: string, sent: object[]}|null>} each check that differs
- *   has `seedId`, the saved key it is, or null. `null`: this key was never opened here
+ *   has `seedId`, the saved key it is, or null. Each of `sent` has `age`: `waiting`, `late` (may still
+ *   arrive, the member may stop looking at it) or `expired`. `null`: this key was never opened here
  */
 export async function registeredKeyStatus({ account, seedId: id, deps = {} }) {
   const store = deps.registrations ?? registrationStore()
   const publicKey = store.keys(account)[id]
   if (!publicKey) return null
   const checks = await (deps.checkRegisteredKeys ?? checkRegisteredKeys)({ account, publicKey })
-  const arrived = (s) => checks.some((c) => c.chainId === s.chainId && c.published === s.publicKey)
+  const on = (s) => checks.find((c) => c.chainId === s.chainId)
+  const arrived = (s) => on(s)?.published === s.publicKey
   if (store.sent(account).some(arrived)) store.dropSent(account, arrived)
+  const now = (deps.now ?? Date.now)()
+  // Unread, it may have arrived in time, so it has not expired as far as we know.
+  const age = (s) => (['match', 'differs', 'none'].includes(on(s)?.state) ? ageOf(s, now) : ageOf({ at: s.at }, now))
   return {
     publicKey,
-    sent: store.sent(account),
+    sent: store.sent(account).filter((s) => !s.hidden).map((s) => ({ ...s, age: age(s) })),
     checks: checks.map((c) => (c.state === 'differs' ? { ...c, seedId: nameOfPublished(account, c.published, store) } : c)),
+  }
+}
+
+/**
+ * The member does not want to see these any more. One that can still arrive is kept: before another
+ * one is sent on its network, the member hears about it again.
+ */
+export function stopShowingSent({ account, sent, deps = {} }) {
+  const store = deps.registrations ?? registrationStore()
+  for (const s of sent) {
+    if (s.age === 'expired') store.dropSent(account, sameSent(s))
+    if (s.age === 'late') store.noteSent(account, s, { hidden: true })
   }
 }
 
@@ -286,6 +354,15 @@ export function onOtherKeyRegistered(listener) {
   return () => listeners.delete(listener)
 }
 
+/** So that a registered key can be named later. Naming is a comfort: a damaged record stops nothing. */
+export function rememberOpenedKeys({ account, seeds, store = registrationStore() }) {
+  try {
+    for (const seed of seeds) store.rememberKey(account, seedId(seed), publicKeyOf(seed))
+  } catch {
+    /* Damaged or full. The card in Recovery says that it could not check. */
+  }
+}
+
 /**
  * A saved key was opened here. If another one is registered the account may have moved on, on another
  * device, and the member hears it (once per page). It does not stop them: this key can hold their
@@ -293,11 +370,11 @@ export function onOtherKeyRegistered(listener) {
  */
 export async function noteKeyOpened({ account, seed, others = [], deps = {} }) {
   try {
-    const store = deps.registrations ?? registrationStore(deps.storage)
     const id = seedId(seed)
-    for (const s of [seed, ...others]) store.rememberKey(account, seedId(s), publicKeyOf(s))
-    const status = await registeredKeyStatus({ account, seedId: id, deps: { ...deps, registrations: store } })
-    const networks = status.checks.filter((c) => c.state === 'differs').map((c) => c.network)
+    const publicKey = publicKeyOf(seed)
+    rememberOpenedKeys({ account, seeds: [seed, ...others], store: deps.registrations ?? registrationStore(deps.storage) })
+    const checks = await (deps.checkRegisteredKeys ?? checkRegisteredKeys)({ account, publicKey })
+    const networks = checks.filter((c) => c.state === 'differs').map((c) => c.network)
     const about = `${account.toLowerCase()}:${id}:${networks}`
     if (networks.length === 0 || told.has(about) || listeners.size === 0) return
     told.add(about)

@@ -12,8 +12,7 @@
 import { applySwitch, KeySwitchRefused, planSwitch } from './prfKeys'
 import { announceSeedChange } from './seedChange'
 import { checkSeed, publicKeyOf } from './seedChecks'
-import { planRegistration, registerKey, registrationStore } from './keyRegistration'
-import { seedId } from './seedId'
+import { planRegistration, registerKey, registrationStore, rememberOpenedKeys } from './keyRegistration'
 import { checkPendingSends, pendingSendStore } from '../bitcoin/pendingSends'
 import { createBitcoinGatewayClient } from '../bitcoin/gatewayClient'
 
@@ -57,8 +56,7 @@ export async function prepareKeySwitch({ account, credentialId, ref, acceptedSen
       check({ account, seed: chosen }),
       current && check({ account, seed: current }),
     ])
-    const registrations = deps.registrations ?? registrationStore(deps.storage)
-    for (const seed of [chosen, current].filter(Boolean)) registrations.rememberKey(account, seedId(seed), publicKeyOf(seed))
+    rememberOpenedKeys({ account, seeds: [chosen, current].filter(Boolean), store: deps.registrations ?? registrationStore(deps.storage) })
     return {
       plan,
       publicKey: publicKeyOf(chosen),

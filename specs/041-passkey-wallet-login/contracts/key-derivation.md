@@ -109,7 +109,8 @@ wrapping format changes.
 - A switch registers the chosen key and then switches this browser, in that order. Written: every
   registry of the cohort that holds another key and takes a passkey transaction; if there is none and no
   registry holds the chosen key, one empty one. Readers treat registries that disagree as a different key.
-- A registration with no known outcome is recorded before it leaves and is never sent again unasked.
+- A registration is recorded before it leaves, and while it has no known outcome no other is sent unasked.
+  Registrations are not ordered: an earlier one can land after a later one and replace its key.
 - Without a registration a switch is allowed only as "this browser only", after the member was told that
   other devices may open the earlier key without a warning.
 - An active copy that opens while another key is registered stays in use, and the member is told.
