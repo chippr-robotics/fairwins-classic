@@ -4,9 +4,9 @@
 
 **Created**: 2026-12-25
 
-**Status**: Implemented on Mordor's terms (contracts, deploy script, UI). Not deployed: the
-account factory is recorded on no network yet, so the shipped app reads the market and says trading
-is not available.
+**Status**: Implemented on Mordor's terms (contracts, deploy script, UI) and deployed on Mordor
+(63) on 2026-12-27: the account factory is recorded there, so the app offers trading on Mordor.
+Not deployed on Ethereum Classic.
 
 **Input**: "We need to add a ux for hash_perp into the fairwins platform. the contracts should have
 a fee wrapper in front of the bare contracts. this section must match the look and feel of the

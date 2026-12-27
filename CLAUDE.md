@@ -342,7 +342,7 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   deployed; Ethereum Classic 61 is a PREDICTION from a draft parameter set (`0xebcD…2c68`), its
   `hashPerp` key stays EMPTY until code exists there, and a changed parameter is a changed address.
   (5) **Availability is two facts**: market recorded ⇒ the Trade ▸ Hashprice tab and a read-only
-  market; factory recorded ⇒ trading. The factory is recorded on NO network yet. **The tab follows
+  market; factory recorded ⇒ trading. The factory is recorded on Mordor 63 only. **The tab follows
   the WALLET's network first, then the build's cohort** (`hashPerpChainIdFor`, one hook
   `useHashPerpChainId` for the tab, the view and the drawer's search): a mainnet build shows it to
   a wallet on Mordor and to nobody else, named and marked as a test network. That is one network's

@@ -87,9 +87,9 @@ const MORDOR_CONTRACTS = {
    * reads the market and says trading is not available here yet — never a control that throws.
    */
   hashPerp: '0x78F8f9de398516f1381DDefBFC367297Cc6FC737',
-  hashPerpAccountFactory: '',
-  hashPerpAccountFactoryImpl: '',
-  hashPerpAccountImpl: '',
+  hashPerpAccountFactory: '0x52FC8A9Aa2AE68445Ac7E3B69457e68606A442E8',
+  hashPerpAccountFactoryImpl: '0x253bB02B6DBc2Ada6D76b19Ed2140a02f22c61fD',
+  hashPerpAccountImpl: '0xec056b950EB8F705cB7CCfE639c5A148D33B6f6D',
 }
 
 // Local Hardhat sandbox (chainId 1337) — populated by deploy.js + sync.

@@ -46,7 +46,10 @@
     "p256Verifier": null,
     "miniAppRegistry": "0xFEd626025225A3B1aB3BA72D429B8c9C74cb5058",
     "miniAppRegistryImpl": "0xc8Dd8601b35aDa3AF367C9E41f24Fd0503Ced674",
-    "hashPerp": "0x78F8f9de398516f1381DDefBFC367297Cc6FC737"
+    "hashPerp": "0x78F8f9de398516f1381DDefBFC367297Cc6FC737",
+    "hashPerpAccountFactory": "0x52FC8A9Aa2AE68445Ac7E3B69457e68606A442E8",
+    "hashPerpAccountFactoryImpl": "0x253bB02B6DBc2Ada6D76b19Ed2140a02f22c61fD",
+    "hashPerpAccountImpl": "0xec056b950EB8F705cB7CCfE639c5A148D33B6f6D"
   },
   "mocks": {
     "mockSanctionsOracle": "0xa5F0bB3a63C55721078be5ee80653E9cB0927D9E"
@@ -84,7 +87,11 @@
     "policyGuardSetup": [],
     "safeProposalHub": [],
     "feeRouterImpl": [],
-    "miniAppRegistryImpl": []
+    "miniAppRegistryImpl": [],
+    "hashPerpAccountFactoryImpl": [],
+    "hashPerpAccountImpl": [
+      "0x78F8f9de398516f1381DDefBFC367297Cc6FC737"
+    ]
   },
   "saltPrefix": "FairWins-P2P-v2.0-",
   "timestamp": "2026-06-21T03:31:32.666Z",
@@ -102,7 +109,8 @@
     "feeRouter": 16646334,
     "miniAppRegistry": 16685064,
     "accountFactory": 16650970,
-    "hashPerp": 17654482
+    "hashPerp": 17654482,
+    "hashPerpAccountFactory": 17680911
   },
   "tokenMintDeployedAt": "2026-06-23T20:29:36.569Z",
   "tokenV2UpgradedAt": "2026-06-23T23:13:49.946Z",
@@ -125,5 +133,6 @@
     "seeAlso": "docs/runbooks/key-compromise-recovery.md"
   },
   "hashPerpRecordedAt": "2026-12-25T00:00:00.000Z",
-  "hashPerpNote": "contracts.hashPerp is the BARE market (chippr-robotics/hash_perp v0.4.0), deployed from that repository through CREATE2, not by this repo's deploy scripts. It is immutable and has no owner, so it carries no role and no constructorArgs here; its CREATE2 inputs are in deployments/hashperp-create2.json. The spec-124 account factory (hashPerpAccountFactory) is appended by scripts/deploy/deploy-hashperp-accounts.js."
+  "hashPerpNote": "contracts.hashPerp is the BARE market (chippr-robotics/hash_perp v0.4.0), deployed from that repository through CREATE2, not by this repo's deploy scripts. It is immutable and has no owner, so it carries no role and no constructorArgs here; its CREATE2 inputs are in deployments/hashperp-create2.json. The spec-124 account factory (hashPerpAccountFactory) is appended by scripts/deploy/deploy-hashperp-accounts.js.",
+  "hashPerpAccountsDeployedAt": "2026-12-27T23:36:35.952Z"
 }
