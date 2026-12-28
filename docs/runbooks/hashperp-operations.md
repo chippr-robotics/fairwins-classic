@@ -37,6 +37,10 @@ is the full statement.
 
 ## Deploy the account layer on Mordor
 
+**Done on 2026-12-27** (factory block 17680911; addresses in `deployments/mordor-chain63-v2.json`).
+The script stops if it is run again. `hashperp.open` is not registered on the FeeRouter yet; that
+needs its admin, and members pay no fee until then.
+
 Prerequisites: `contracts.feeRouter` and `contracts.sanctionsGuard` recorded for the network (they
 are), HashPerp at the recorded address.
 

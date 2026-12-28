@@ -28,7 +28,7 @@
 - [x] T022 `verify.js` catalogue, `sync-frontend-contracts.js` keys, ops role lists, `register-fee-service.js`.
 - [x] T023 Record `hashPerp` on Mordor; declare empty keys for ETC.
 - [x] T024 `test/hashperp/Create2Record.test.js` (record ↔ deployments ↔ frontend, with must-fail cases).
-- [ ] T025 Run the deploy on Mordor and sync. Operator, floppy keystore. Backlog follow-up.
+- [x] T025 Run the deploy on Mordor and sync (2026-12-27, factory block 17680911, B-021).
 
 ## Phase 3: fee and books (`teller` scope)
 

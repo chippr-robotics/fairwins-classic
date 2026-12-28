@@ -8,9 +8,9 @@ coin. A long receives the index and a short pays it, so a miner can short to fix
 HashPerp is one immutable contract with no owner, no upgrade path, no oracle and no token. It is
 **unaudited research code**, and the view says so on every state.
 
-> **Status.** The market is recorded on **Mordor (63)** only. The account factory is recorded on
-> **no network**, so the shipped app shows the market read-only and says trading is not available.
-> Nothing here is deployed on Ethereum Classic (61).
+> **Status.** The market and the account factory are recorded on **Mordor (63)** only, so the app
+> offers trading there. The fee service `hashperp.open` is not registered on Mordor's FeeRouter,
+> which reads as a rate of 0. Nothing here is deployed on Ethereum Classic (61).
 
 ## Why the wrapper is an account, not a router
 
@@ -174,6 +174,15 @@ the init code (bytecode ++ ABI-encoded parameters).
 |---|---|---|
 | Mordor (63) | `0x78F8f9de398516f1381DDefBFC367297Cc6FC737` | Deployed, block 17654482 |
 | Ethereum Classic (61) | `0xebcDCca3B04e0F1c36639EE6878b2d9BDdDC2c68` | **Predicted. Nothing is deployed.** |
+
+The account layer, deployed by `scripts/deploy/deploy-hashperp-accounts.js`:
+
+| Network | Factory (proxy) | Factory implementation | Account template | Block |
+|---|---|---|---|---|
+| Mordor (63) | `0x52FC8A9Aa2AE68445Ac7E3B69457e68606A442E8` | `0x253bB02B6DBc2Ada6D76b19Ed2140a02f22c61fD` | `0xec056b950EB8F705cB7CCfE639c5A148D33B6f6D` | 17680911 |
+
+The factory's admin, upgrader and guardian on Mordor is the admin Safe
+(`0xcf76db7aa9Fb1BFe08E010468F3344bB45830447`). The deployer holds no role.
 
 The ETC parameter set in hash_perp is a draft. A changed parameter is a changed address: re-derive
 it, never edit it. **A derived address is not a deployment.** Code that reads or writes uses
