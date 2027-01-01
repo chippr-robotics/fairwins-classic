@@ -454,7 +454,7 @@ jobs:
       - name: Publish the release
         if: steps.gate.outputs.proceed == 'true'
         id: drafter
-        uses: release-drafter/release-drafter@v7
+        uses: release-drafter/release-drafter@v8
         with:
           version: ${{ steps.version.outputs.version }}
           tag: ${{ steps.version.outputs.version }}
