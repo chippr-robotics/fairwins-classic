@@ -51,7 +51,8 @@ jobs:
   native-gate:
     name: Native channels gate
     runs-on: ubuntu-latest
-    if: "!contains(github.event.head_commit.message, '[skip release]')"
+    # Runs only in the platform repository: a release tagged elsewhere would collide with its tag names.
+    if: "github.repository == 'chippr-robotics/fairwins-platform' && !contains(github.event.head_commit.message, '[skip release]')"
     outputs:
       proceed: ${{ steps.gate.outputs.proceed }}
       version: ${{ steps.gate.outputs.version }}
@@ -333,7 +334,8 @@ jobs:
     # Broadening it to `github.event.commits.*.message` would be worse than useless — a promotion
     # that back-merged a record would then skip the whole release. The marker is honoured where a
     # commit's worth is actually decided, per-commit, in scripts/release/classify.js.
-    if: "!contains(github.event.head_commit.message, '[skip release]')"
+    # Runs only in the platform repository: a release tagged elsewhere would collide with its tag names.
+    if: "github.repository == 'chippr-robotics/fairwins-platform' && !contains(github.event.head_commit.message, '[skip release]')"
     steps:
       - uses: actions/checkout@v7
         with:
