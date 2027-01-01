@@ -98,8 +98,8 @@ Rules:
   `lib/backup/syncedObjects.js`. The credential goes in a request header to that address only. A
   redirect on an upload is an error.
 - A gateway is probed with the identity CID `bafkqablimvwgy3y`, whose content (`hello`) is in the
-  CID. A 2xx with other content, or a 404 or 405, is refused. No answer, or another status, saves
-  with the failure shown.
+  CID. A 2xx with other content is refused. No answer, or another status (a 404 included: some
+  gateways serve only what they hold), saves with the failure shown.
 - A node is probed with `POST /api/v0/version`. A pinning service has no request that tests it
   without uploading, so the app says only that the address answers.
 - A change takes effect at once. The menu is built when the app loads, so turning IPFS reading off

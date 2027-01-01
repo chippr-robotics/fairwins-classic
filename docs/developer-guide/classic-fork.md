@@ -37,7 +37,8 @@ The pipeline is the platform's, unchanged. Two differences:
 
 What does not run here as a result:
 
-- No release is cut and no tag is created. The edition's own release process is not designed yet.
+- The platform's release train does not run: no `v*` release is cut and no `v*` tag is created
+  here. The edition has its own release, cut by hand (see Releases below).
 - The Android emulator and iOS simulator smoke tests live inside the release workflow, so they do
   not run. `native-build.yml` still compiles both shells on a pull request that touches them.
 
@@ -74,8 +75,12 @@ platform also has, a mechanism any tenant can use, a workflow or gate improvemen
 4. When it merges, it returns here through the next `staging` sync. If the same change is already
    on `main` here, make it byte-identical, so the sync merges cleanly.
 
-What stays here: `tenants/classic/`, `edition-build.yml`, this page, and anything that would
-change the default tenant's behaviour in the platform without the platform asking for it.
+What stays here: `tenants/classic/`, `README.md`, `edition-build.yml`, `edition-release.yml`,
+`scripts/edition/`, this page, and anything that would change the default tenant's behaviour in the
+platform without the platform asking for it.
+
+`README.md` describes this repository, not the platform. When a sync changes the platform's README,
+keep this one and carry over only a fact that is also true here.
 
 ## Dependabot
 

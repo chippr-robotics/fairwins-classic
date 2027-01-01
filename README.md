@@ -1,181 +1,186 @@
-# FairWins — Digital Asset Infrastructure
+# FairWins Classic
 
-> Self-custody digital asset infrastructure for modern financial products:
-> embedded wallets, policy-governed custody, payments and settlement, markets
-> connectivity, and built-in compliance — across major networks, available
-> **white-label** under your own brand. Live at [fairwins.app](https://fairwins.app).
+The Ethereum Classic edition of FairWins: a self-custody web app that an Ethereum Classic node
+serves beside its own JSON-RPC endpoint. A member opens the node's address in a browser and the app
+reads the chain from the node that served it. It needs no other server.
 
-FairWins is the platform layer a digital asset business would otherwise
-assemble from multiple vendors. One stack provides the wallet, custody,
-payment, trading, and compliance components — behind one interface, on
-deterministically deployed smart contracts — with a property no
-aggregation of vendors gives you: **the platform never takes custody.** Every
-value-bearing action is signed by the end user's own keys (passkey smart
-account, external wallet, or multisig vault).
+> **Status: unreleased.** No `classic-v*` release has been cut, and the tenant is `lifecycle: draft`,
+> which the release workflow refuses. Nothing here has been exercised against a real wallet, a
+> hardware device, a fukuii node or a live Mordor transaction. See
+> [Not yet verified](docs/developer-guide/etc-network-edition.md#not-yet-verified).
 
-📖 **Full documentation:** [docs/](docs/index.md) (MkDocs site — user guide,
-architecture, contract reference, runbooks)
+## What it is
 
-> **On the repository name.** This repository was `prediction-dao-research`
-> until 2026-09-21 — a historical name from the futarchy-research project this
-> code grew out of. It is now `chippr-robotics/fairwins-platform`, and GitHub
-> redirects the old path indefinitely, so existing clones, forks and links keep
-> working.
->
-> The old name is still the **name of live deployed resources** — the Graph
-> Studio subgraph slug, the Cloud Run services, the Artifact Registry image
-> path and the relayer service names — so it also still appears in the config
-> here that addresses them (`cloudbuild*.yaml`, `infra/terraform/`,
-> `services/oz-relayer/`, the `prediction-dao-research-subgraph` workspace
-> package). Each is a migration with its own cutover rather than a string
-> edit, and they are tracked in **#1628**.
+- **One static bundle per network.** A bundle is built for Ethereum Classic (chain 61) or for Mordor
+  (chain 63), and it lists, reads and signs for that network only. A link, a scanned request or a
+  saved record that names the other network is refused by name, never re-aimed.
+- **Served by the node.** On the node's JSON-RPC port, `GET` serves the app and `POST /` stays
+  JSON-RPC. Before anything else the app asks `eth_chainId`; a node on another chain gets that one
+  request and no more.
+- **No FairWins server.** There is no gateway, relayer, bundler, paymaster or indexer. Every number
+  on screen is a chain read through the node.
+- **The member is the only signer.** Every transaction is sent from the member's own wallet, a
+  hardware device or a recovered account, and pays the network fee in ETC.
+- **No third-party account compiled in.** Nothing uses an account FairWins holds with another
+  service. Where a feature needs one (an IPFS upload endpoint, WalletConnect), the host operator or
+  the member supplies it, or the feature is absent.
 
-## Platform capabilities
+## What a bundle offers
 
-| Capability | What it provides |
-|-----------|------------------|
-| **Embedded wallets** | Passkey (WebAuthn) ERC-4337 smart accounts — no seed phrases, optional sponsored gas — plus external wallets and hardware signers via WalletConnect |
-| **Custody & policy** | Safe multisig vaults with an on-chain policy engine: ordered rules, approver requirements, and thresholds enforced by contract, multi-chain |
-| **Payments & settlement** | Stablecoin transfer/request rails with QR flows, address book, and gasless (EIP-3009 + relayer) settlement |
-| **Portfolio & reporting** | Unified multi-chain portfolio (tokens, positions, NFTs) with a complete activity ledger and tax reporting |
-| **Markets connectivity** | Direct order flow into Polymarket prediction markets, plus escrowed peer-to-peer settlement with oracle resolution (Polymarket, Chainlink, UMA) |
-| **Trading & liquidity** | Per-network DEX execution (Uniswap, ETCswap), cross-chain bridging via Across (no-custody routers), supplied liquidity |
-| **Yield** | Third-party lending vaults, liquid staking, and reward claims — positions stay withdrawable |
-| **Bitcoin** | Native BTC wallet beside the EVM accounts: client-side key derivation, rotating addresses, hard fee ceilings |
-| **Collectibles** | NFT portfolio with live floors and OpenSea sell-side integration |
-| **Compliance** | Chainalysis sanctions screening enforced at the contract layer, jurisdiction gating at the edge, immutable audit records |
-| **Operations console** | Estate-wide reads across every network — balances, fees, roles, pauses — with honest `read / not-deployed / unreadable` state |
-| **Recovery** | End-to-end encrypted backup/sync, cross-device account recovery, legacy key import and asset sweeps |
+With nothing configured at build time:
 
-Every fee on the platform has one source of truth (an on-chain `FeeRouter`
-with per-service hard caps) and is disclosed to the user before signature.
+| Network | Surfaces |
+| :-- | :-- |
+| Ethereum Classic (61) | Payments, Protect (multisig vaults, message signing, hardware accounts), Recovery, Swap, Wrap |
+| Mordor (63) | The above without Swap, plus Wagers, Wager pools, Membership, Hashprice, Apps (Token Mint, ClearPath) |
 
-## White-label, multi-tenant
+A surface with no deployment on the bundle's network is absent from the menu, search, routes and
+deep links. It is not shown disabled.
 
-FairWins is delivered as **tenant instances**. A validated configuration
-manifest (`tenants/<id>/manifest.json`) defines an instance's identity (brand,
-theme, domains), settings (features, networks, membership tiers, fees), and
-contract set:
+Not offered, and why:
 
-- **Branding-only instances** front the shared contract estate under your
-  domain and brand — live in days.
-- **Dedicated instances** get an isolated on-chain estate: deterministic,
-  tenant-salted deployments of the same contracts, with your own
-  membership base, fee configuration, treasury, and admin keys. Isolation is
-  enforced by separate contract instances — never by an application filter.
+| | Reason |
+| :-- | :-- |
+| Swap on Mordor | Each ETCswap address there must first be confirmed by an on-chain read |
+| Bridges | None meets the admission rules today: [survey](docs/research/etc-bridges.md) |
+| Lending | An oracle-priced market cannot be admitted at current liquidity: [survey](docs/research/etc-lending.md) |
+| Passkey accounts, gasless actions | No bundler exists for 61 or 63, and the edition has no relayer |
+| Prediction markets, perps, NFTs, Bitcoin, the assistant | They run on other networks or behind the platform's gateway |
 
-One origin serves one tenant; an instance physically contains no other
-tenant's identity or addresses. See
-[White-Label Tenants](docs/developer-guide/white-label-tenants.md) and the
-[Tenant Operations runbook](docs/runbooks/tenant-operations.md).
+Wager terms are stored encrypted in the wager itself, limited to 280 bytes of text, so the other
+party can read them with nothing but an RPC endpoint.
 
-## Network coverage
+## What the app contacts
 
-| Network | Chain ID | Coverage |
-|---------|----------|----------|
-| Polygon | 137 | Full platform (primary network) |
-| Ethereum | 1 | Portfolio, custody, routers, bridge liquidity |
-| Optimism / Base / Arbitrum | 10 / 8453 / 42161 | Portfolio, custody, routers |
-| Ethereum Classic | 61 | Custody + DEX trading |
-| Bitcoin | — | Native wallet (portfolio / send / receive) |
-| Polygon Amoy / Mordor | 80002 / 63 | Test networks |
+| Destination | When | Off switch |
+| :-- | :-- | :-- |
+| The node that served it | Every chain read and every transaction | None |
+| A public IPFS gateway | Mordor only: loading a mini-app package, or terms another build stored on IPFS. Package bytes are checked against the chain. | The member names their own gateway or turns IPFS reading off |
+| An IPFS gateway or upload endpoint the member names | Only after the member sets one in Network settings | The member's setting |
+| An RPC endpoint the member saves | Only after the member sets one | The member's setting |
+| `connect.trezor.io` | Only after the member turns Trezor on | Off by default |
 
-## Security model
+Nothing else is contacted. WalletConnect appears only when a build configures its own project id.
+The bundle's content security policy is wider than this table; the
+[host contract](specs/128-etc-network-edition/contracts/host-contract.md) says why.
 
-1. **Self-custody, structurally** — no contract role or operator key can move
-   user funds; payouts are pull-based, and refund paths cover every timeout.
-   Policy guards for multisig vaults are deliberately non-upgradeable.
-2. **Deterministic deployments** — salted CREATE2 via the Safe Singleton
-   Factory; every address is recorded in-repo (`deployments/`, per-tenant
-   under `deployments/tenants/<id>/`) and version-pinned by consuming
-   services at startup.
-3. **Defense at every layer** — checks-effects-interactions, Slither/Medusa in
-   CI, storage-layout gates on upgrades, sanctions screening on value flows,
-   origin-locked serving, strict CSP.
-4. **Honest state** — fees disclosed before signature; absence rendered as
-   absence (never a zero); no mocked data in shipped paths. These rules are
-   binding: see `.specify/memory/constitution.md`.
+## How it reaches a member
 
-### Assurance status
+A release publishes one tarball per network and a `SHA256SUMS` file. A host pins a tarball by
+version and digest when the host itself is built, verifies it, and serves it from the JSON-RPC
+listener. There is no run-time download and no update channel: a new app version reaches a member
+through a new host release.
 
-**These contracts have not been audited by a third party.** No external firm
-has reviewed them, and no audit report exists. Anyone deciding whether to put
-funds at risk should weigh that directly.
+The expected host is [fukuii](https://github.com/chippr-robotics/fukuii), the Ethereum Classic
+client. Host support there is not built yet. Nothing in the contract is specific to one client: any
+server that meets it can serve the bundle.
 
-What does exist, and what it is worth:
+- [Host contract, version 1](specs/128-etc-network-edition/contracts/host-contract.md): what a
+  release publishes, the serving rules, the headers, the JSON-RPC methods the app needs, and what a
+  host verifies.
+- Releases are tagged `classic-vMAJOR.MINOR.PATCH` and cut by hand (Actions ▸ Edition Release). Each
+  bundle records the platform version it was built on. `v*` tags in this repository belong to the
+  platform.
 
-| Control | What it actually covers |
-|---|---|
-| Internal security review | Every contract change is reviewed against `.github/agents/` before merge — by the people who wrote it, which is not independence |
-| Slither + Medusa in CI | Automated static analysis and fuzzing. They catch known classes of defect; they do not reason about whether the design is right |
-| Storage-layout gate | `npm run check:storage-layout` blocks an upgrade that would corrupt state on a UUPS proxy |
-| Byte-level bytecode diff | Deployed bytecode cannot change without the change being deliberately re-recorded |
-| On-chain e2e money-path suite | Create, accept, resolve, claim, refund and cancel are exercised against a real chain, not mocks |
+## Build a bundle
 
-Third-party claims elsewhere in this repository — audited OpenZeppelin
-Governor, Safe v1.4.1, Lido, `@noble`/`@scure` — refer to **those projects'**
-audits, not to ours.
-
-If an audit is commissioned, this section gets the firm, date, scope and a
-link to the report. Until then it says what is true. `README.md`, `docs/`
-and the landing page are gated by
-`frontend/src/test/claims/noUnsupportedAuditClaims.test.js`, so the word
-cannot quietly come back.
-
-## Architecture
-
-- **Contracts** (`contracts/`) — UUPS proxies at stable addresses for the
-  value-bearing registries (settlement engine, membership, fee router, token
-  factory, staking/bridge/liquidity routers), immutable clones for bearer
-  assets and per-group instances, non-upgradeable policy guards, ERC-4337
-  account stack, oracle adapters (Polymarket, Chainlink DataFeed/Functions,
-  UMA OOv3).
-- **Frontend** (`frontend/`) — React + Vite SPA, one build per tenant
-  instance, served by nginx on Cloud Run behind Cloudflare. No backend: state
-  lives on-chain, on IPFS, or client-side encrypted.
-- **Services** (`services/`) — optional per-tenant relay-gateway (gasless
-  intents + ERC-7677 paymaster with quotas and killswitch) and ERC-4337
-  bundler; The Graph subgraph for indexing.
-- **Tooling** (`scripts/`) — deterministic deploy scripts, tenant manifest
-  validation, frontend contract-artifact sync, operational runbooks under
-  `docs/runbooks/`.
-
-Full picture: [Architecture guide](docs/developer-guide/architecture.md).
-
-## Quick start
+Node 22 or later.
 
 ```bash
-npm install              # ONE install covers every workspace (spec 075)
-npm run compile          # contracts
-npm test                 # contract suite
-npm run test:frontend    # frontend (Vitest)
-npm run tenants:validate # tenant manifest validation
-npm run frontend         # run the app locally
+npm ci
+npm run build:edition -- classic 61 --version 0.1.0 --rpc same-origin
+npm run build:edition -- classic 63 --version 0.1.0 --rpc same-origin
+npm run package:edition -- dist/edition/classic-61 dist/edition/classic-63
+npm run test:edition
 ```
 
-To stand up an instance, see the
-[Tenant quickstart](specs/072-white-label-tenants/quickstart.md); to add
-integrations or contracts, see the
-[developer guide](docs/developer-guide/setup.md).
+- `--rpc same-origin` is what a release uses. `--rpc <url>` or `--rpc default` builds a bundle that
+  reads from a named endpoint, for a static host that is not a node.
+- Every `VITE_*` value the build sees is compiled into the bundle, so `build:edition` passes on only
+  the settings it lists and blanks the rest. Never put a credential in one.
+- Two builds of one commit on one machine give byte-identical tarballs.
+
+To look at a bundle without a node, build it with `--rpc <url>` naming an RPC endpoint for that
+network and serve `dist/edition/classic-<id>` with any static file server. The `dev:classic:61` and
+`dev:classic:63` scripts in `frontend/` start a dev server that expects a node at its own origin;
+the Cypress specs use them with a stand-in (`npm run test:e2e:classic:61` or `:63`).
+
+## Relation to the platform
+
+This repository is a fork of
+[`chippr-robotics/fairwins-platform`](https://github.com/chippr-robotics/fairwins-platform), the
+multi-network FairWins product, and is kept as close to it as possible. The edition is the
+platform's code under a different tenant manifest (`tenants/classic/manifest.json`); no module asks
+which tenant the build is.
+
+| | Platform | This repository |
+| :-- | :-- | :-- |
+| Product | FairWins, many networks, hosted at fairwins.app | FairWins Classic, one network per bundle, served by a node |
+| Trunk | `staging`, promoted to `main` | `main`; `staging` only mirrors the platform's |
+| Releases | `v*`, from the release train | `classic-v*`, by manual dispatch |
+| Backend | Relay gateway, bundler, paymaster, subgraph | None |
+
+The whole platform tree is present here (contracts, services, infrastructure, every tenant),
+because a fork that deleted it could not take the platform's changes. The edition builds from the
+`classic` tenant and uses none of the services.
+
+- A change that is not specific to this edition goes to the platform first and returns through the
+  `staging` sync.
+- Spec numbers and work claims are made in the platform, which shares both namespaces with this
+  repository.
+- Issues are off here. Use the platform's tracker.
+
+Details: [Working in the fork](docs/developer-guide/classic-fork.md).
+
+## Where things are
+
+| Path | What |
+| :-- | :-- |
+| `tenants/classic/manifest.json` | The edition: identity, network bound, and every setting that makes it differ |
+| `specs/128-etc-network-edition/` | Requirements, plan, tasks, the host contract and the on-chain terms format |
+| `docs/developer-guide/etc-network-edition.md` | How the edition differs, what a build contacts, how a release is cut |
+| `scripts/edition/` | Build, package and verify a bundle; derive its content security policy |
+| `frontend/src/config/networkBound.js`, `bundle.js`, `surfaceAvailability.js`, `externalServices.js`, `sameOriginRpc.js` | The seams the manifest settings are read through |
+| `frontend/src/test/edition/`, `frontend/cypress/e2e/fast/6*-classic-edition-*.cy.js` | Edition tests |
+| `.github/workflows/edition-build.yml`, `edition-release.yml` | Build and verify on every pull request; cut a release |
+| `deployments/etc-chain61-v2.json`, `mordor-chain63-v2.json` | Recorded contract addresses on the two networks |
+| `docs/research/etc-bridges.md`, `etc-lending.md` | Surveys behind what is not offered |
 
 ## Development
 
-This repo uses [Spec Kit](https://github.com/github/spec-kit) for spec-driven
-development — see [CLAUDE.md](CLAUDE.md) and the binding standards in
-`.specify/memory/constitution.md`. Contract changes must follow
-checks-effects-interactions and pass Slither/Medusa in CI.
+```bash
+npm ci
+npm run check:deps          # says whether the install is sound
+npm run tenants:validate    # tenant manifests
+npm run test:edition        # bundle tooling
+cd frontend && npx vitest run src/test/edition    # scope frontend runs; the whole suite is for CI
+```
+
+Work is spec-driven ([Spec Kit](https://github.com/github/spec-kit)); the standards are in
+`.specify/memory/constitution.md` and the agent guide is [CLAUDE.md](CLAUDE.md). Two rules matter
+most here: the default tenant must behave exactly as before, and a difference belongs in the
+manifest, read through one of the seams above.
+
+## Assurance status
+
+**Nothing here has been audited by a third party.** No external firm has reviewed the contracts the
+edition calls, the app, or the bundle tooling, and no audit report exists. Anyone deciding whether
+to put funds at risk should weigh that directly.
+
+- The Hashprice market on Mordor fronts HashPerp, which is research code and likewise not audited.
+- What does exist is the platform's: internal review of every contract change, Slither and Medusa
+  in CI, a storage-layout gate on upgrades, a byte-level bytecode diff, and an on-chain money-path
+  test suite. None of that is independent.
+- The edition adds checks on the bundle: the content security policy is derived from the
+  platform's by removal, a build that would ship a stray setting is refused for a release, and a
+  host verifies the tarball's digest before serving it.
+- Mentions of audits elsewhere in this repository refer to other projects' audits of their own
+  code (OpenZeppelin, Safe and the like), not to this one.
 
 ## License
 
-Apache License 2.0
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Add tests for new functionality
-4. Submit a pull request
+Apache License 2.0.
 
 ## Security
 
-For security concerns, please email security@fairwins.app
+Report a security concern to security@fairwins.app.
