@@ -120,7 +120,7 @@ export default function TakeChallengePanel({ code, match, onClose, onBuyMembersh
           <div className="oc-notice oc-notice--warn" role="alert">
             Terms unavailable — {IPFS_GATEWAY
               ? <>the encrypted details couldn&apos;t be retrieved.</>
-              : <>this deployment has no IPFS gateway, so the encrypted details cannot be read here.</>} You can
+              : <>IPFS reading is turned off here, so the encrypted details cannot be read.</>} You can
             still accept; the on-chain wager is unaffected. Keep your code to read the terms later.
           </div>
         ) : (

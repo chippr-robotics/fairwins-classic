@@ -123,7 +123,7 @@ describe.each([137, 80002])('the default tenant on a chain %i build', (chainId) 
   })
 })
 
-// The classic builds, with no gateway and no other service (the RPC-only edition).
+// The classic builds, with no gateway and no service of the deployment's own.
 const CLASSIC_BUILDS = [
   {
     chainId: 61,
@@ -134,7 +134,7 @@ const CLASSIC_BUILDS = [
   },
   {
     chainId: 63,
-    menu: ['trade', 'custody', 'addressbook', 'security', 'reports'],
+    menu: ['trade', 'custody', 'addressbook', 'security', 'reports', 'apps'],
     offMenu: ['settings', 'network', 'membership', 'account'],
     present: ['home-wager', 'trade-wrap', 'trade-hashprice', 'custody-onchain'],
     absent: ['backup', 'home-request-pool', 'earn-lend', 'trade-swap', 'trade-bridge', 'trade-perps', 'assistant-prefs'],
@@ -146,6 +146,14 @@ const CLASSIC_BUILDS = [
     offMenu: ['settings', 'network', 'membership', 'account'],
     present: ['home-wager', 'trade-hashprice', 'backup'],
     absent: ['home-request-pool', 'trade-swap'],
+  },
+  {
+    chainId: 63,
+    services: { VITE_IPFS_GATEWAY: 'off' },
+    menu: ['trade', 'custody', 'addressbook', 'security', 'reports'],
+    offMenu: ['settings', 'network', 'membership', 'account'],
+    present: ['home-wager', 'trade-wrap'],
+    absent: ['backup'],
   },
 ]
 
@@ -239,7 +247,7 @@ describe('section tabs and views', () => {
     ['predict', 'not-in-edition'],
     ['collectibles', 'not-in-edition'],
     ['assistant', 'no-gateway'],
-    ['apps', 'no-service'],
+    ['apps', 'not-on-network'],
     ['membership', 'not-on-network'],
   ])('classic on 61 sends ?tab=%s home (%s)', async (tab, reason) => {
     await renderAt(`/wallet?tab=${tab}`, walletPage)

@@ -47,7 +47,8 @@ export function restoreBuild() {
   vi.resetModules()
 }
 
-// Spec 128 (FR-017): the variables that configure a service beyond the RPC endpoint.
+// Spec 128 (FR-017): the variables for services beyond the RPC endpoint. `classic` needs the last
+// two set before it has uploads or WalletConnect; IPFS reading has a public default.
 export const SERVICE_ENV = Object.freeze({
   VITE_IPFS_GATEWAY: 'https://ipfs.example',
   VITE_IPFS_UPLOAD_API: '/api/pinata',

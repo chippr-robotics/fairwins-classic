@@ -48,9 +48,9 @@ describe('classic on Mordor (63), no gateway', () => {
       earn: EDITION,
       staking: EDITION,
       protect: OK,
-      miniapps: SERVICE,
-      'token-mint': SERVICE,
-      clearpath: SERVICE,
+      miniapps: OK,
+      'token-mint': OK,
+      clearpath: OK,
       hashperp: OK,
       callsigns: EDITION,
       predict: EDITION,
@@ -83,9 +83,9 @@ describe('classic on Ethereum Classic (61), no gateway', () => {
       earn: EDITION,
       staking: EDITION,
       protect: OK,
-      miniapps: SERVICE,
-      'token-mint': SERVICE,
-      clearpath: SERVICE,
+      miniapps: NETWORK,
+      'token-mint': NETWORK,
+      clearpath: NETWORK,
       hashperp: NETWORK,
       callsigns: EDITION,
       predict: EDITION,
@@ -112,27 +112,35 @@ describe('classic on Ethereum Classic (61), no gateway', () => {
   })
 })
 
-describe('classic with its storage services configured', () => {
-  const STORAGE = ['wager-create', 'miniapps', 'token-mint', 'clearpath', 'backup']
+describe('classic with an upload endpoint configured', () => {
+  const STORAGE = ['wager-create', 'backup']
 
   it.each([
-    [63, { 'wager-create': OK, miniapps: OK, 'token-mint': OK, clearpath: OK, backup: OK }],
-    [61, { 'wager-create': NETWORK, miniapps: NETWORK, 'token-mint': NETWORK, clearpath: NETWORK, backup: NETWORK }],
+    [63, { 'wager-create': OK, backup: OK }],
+    [61, { 'wager-create': NETWORK, backup: NETWORK }],
   ])('on %i the network decides, as before', async (chainId, expected) => {
     const unset = (await tableFor(CLASSIC, chainId)).answers
     const set = (await tableFor(CLASSIC, chainId, { services: SERVICE_ENV })).answers
     expect(Object.fromEntries(STORAGE.map((id) => [id, set[id]]))).toEqual(expected)
     expect(Object.keys(set).filter((id) => set[id] !== unset[id]).sort()).toEqual([...STORAGE].sort())
   })
+})
 
-  it.each([
-    ['a gateway alone brings the catalog, not what publishes', { VITE_IPFS_GATEWAY: 'https://ipfs.example' }, ['clearpath', 'miniapps', 'token-mint']],
-    ['a package gateway alone brings the catalog', { VITE_MINIAPP_GATEWAY: 'https://apps.example' }, ['clearpath', 'miniapps', 'token-mint']],
-    ['an upload endpoint alone brings nothing', { VITE_IPFS_UPLOAD_API: '/api/pinata' }, []],
-  ])('%s', async (_label, services, brought) => {
-    const unset = (await tableFor(CLASSIC, 63)).answers
-    const set = (await tableFor(CLASSIC, 63, { services })).answers
-    expect(Object.keys(set).filter((id) => set[id] === OK && unset[id] !== OK).sort()).toEqual(brought)
+describe('IPFS reading turned off', () => {
+  const OFF = { ...SERVICE_ENV, VITE_IPFS_GATEWAY: 'off' }
+  const DEPENDENT = ['backup', 'clearpath', 'miniapps', 'token-mint', 'wager-create']
+
+  it('takes away everything read from IPFS, and nothing else', async () => {
+    const on = (await tableFor(CLASSIC, 63, { services: SERVICE_ENV })).answers
+    const { answers, mod } = await tableFor(CLASSIC, 63, { services: OFF })
+    expect(Object.keys(answers).filter((id) => answers[id] !== on[id]).sort()).toEqual(DEPENDENT)
+    for (const id of DEPENDENT) expect(mod.isSurfaceOffered(id), id).toBe(false)
+  })
+
+  it('takes the mini-apps from a tenant that discloses, too', async () => {
+    const { mod } = await tableFor(FAIRWINS, 137, { services: { VITE_IPFS_GATEWAY: 'off' } })
+    for (const id of ['miniapps', 'token-mint', 'clearpath']) expect(mod.whyNotOffered(id), id).toBe(SERVICE)
+    expect(mod.isSurfaceOffered('wagers')).toBe(true)
   })
 })
 
@@ -178,12 +186,14 @@ describe('what a build offers at all', () => {
 
   it('classic on Mordor offers what exists there, and not what exists only on mainnet', async () => {
     const { mod } = await tableFor(CLASSIC, 63)
-    expect(offered(mod)).toEqual(['hashperp', 'membership', 'pools', 'protect', 'recovery', 'wagers', 'wrap'])
+    expect(offered(mod)).toEqual(
+      ['clearpath', 'hashperp', 'membership', 'miniapps', 'pools', 'protect', 'recovery', 'token-mint', 'wagers', 'wrap'],
+    )
     // The exchange is recorded on Ethereum Classic. A Mordor build cannot reach it.
     expect(mod.whyNotOffered('swap')).toBe(NETWORK)
   })
 
-  it('classic with every service configured', async () => {
+  it('classic with an upload endpoint configured', async () => {
     const mordor = await tableFor(CLASSIC, 63, { services: SERVICE_ENV })
     expect(offered(mordor.mod)).toEqual(
       ['backup', 'clearpath', 'hashperp', 'membership', 'miniapps', 'pools', 'protect', 'recovery', 'token-mint', 'wager-create', 'wagers', 'wrap'],

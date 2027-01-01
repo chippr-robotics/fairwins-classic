@@ -20,7 +20,7 @@ import {
   buildIpfsPath,
   isValidCid
 } from '../constants/ipfs'
-import { ipfsUploadEndpoint, onlyConfiguredServices } from '../config/externalServices'
+import { ipfsUploadEndpoint, deploymentServiceAccountsOnly } from '../config/externalServices'
 
 /**
  * In-memory cache for IPFS data
@@ -288,7 +288,7 @@ export const checkGatewayHealth = async () => {
  */
 const getPinataAuthHeaders = () => {
   // A configured endpoint does its own authentication; no credential from the bundle goes to it.
-  if (onlyConfiguredServices()) {
+  if (deploymentServiceAccountsOnly()) {
     return {}
   }
 
@@ -319,7 +319,7 @@ const getPinataAuthHeaders = () => {
  * @returns {string} The upload endpoint URL
  */
 const getPinataUploadUrl = () => {
-  if (onlyConfiguredServices()) {
+  if (deploymentServiceAccountsOnly()) {
     return `${ipfsUploadEndpoint()}/pinJSONToIPFS`
   }
   if (PINATA_CONFIG.USE_PROXY) {

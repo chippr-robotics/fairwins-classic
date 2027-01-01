@@ -127,13 +127,13 @@ test("MUST-FAIL: an unknown policy for unavailable surfaces", () => {
   rejects(validateManifest("classic", m, features()), /unavailableSurfaces must be one of disclose, hide/);
 });
 
-test("classic uses only configured services; the default tenant keeps its defaults", () => {
-  assert.equal(manifest("classic").settings.externalServices, "configured");
-  assert.equal(manifest("fairwins").settings.externalServices, undefined);
+test("classic brings no service accounts of its own; the default tenant uses the built-in ones", () => {
+  assert.equal(manifest("classic").settings.serviceAccounts, "deployment");
+  assert.equal(manifest("fairwins").settings.serviceAccounts, undefined);
 });
 
-test("MUST-FAIL: an unknown policy for external services", () => {
+test("MUST-FAIL: an unknown policy for service accounts", () => {
   const m = manifest("classic");
-  m.settings.externalServices = "none";
-  rejects(validateManifest("classic", m, features()), /externalServices must be one of defaults, configured/);
+  m.settings.serviceAccounts = "none";
+  rejects(validateManifest("classic", m, features()), /serviceAccounts must be one of built-in, deployment/);
 });

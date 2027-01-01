@@ -21,8 +21,6 @@ const keep = () => true;
 const drop = () => false;
 const whenChallenge = (ctx) => ctx.challenge;
 const whenCollectibles = (ctx) => ctx.features.includes("collect");
-/** WalletConnect's hosts: only a build with a project id registers the connector. */
-const whenWalletConnect = (ctx) => ctx.walletConnect;
 /** An IPFS gateway other than the default one: kept only when this build is configured to use it. */
 const whenGateway = (ctx, source) => ctx.gatewayOrigins.includes(source);
 
@@ -51,10 +49,10 @@ const RULES = {
     "https://*.seadn.io": whenCollectibles,
     "https://openseauserdata.com": whenCollectibles,
     // Wallet icons in the WalletConnect modal.
-    "https://explorer-api.walletconnect.com": whenWalletConnect,
-    "https://explorer-api.walletconnect.org": whenWalletConnect,
-    // The default IPFS gateway. An edition has no default (config/externalServices.js).
-    "https://gateway.pinata.cloud": whenGateway,
+    "https://explorer-api.walletconnect.com": keep,
+    "https://explorer-api.walletconnect.org": keep,
+    // The default IPFS gateway (constants/ipfs.js).
+    "https://gateway.pinata.cloud": keep,
     "https://ipfs.fairwins.app": whenGateway,
     "https://ipfs.io": whenGateway,
     "https://cloudflare-ipfs.com": whenGateway,
@@ -64,7 +62,7 @@ const RULES = {
     "'self'": keep,
     "data:": keep,
     // The WalletConnect modal's own font.
-    "https://fonts.reown.com": whenWalletConnect,
+    "https://fonts.reown.com": keep,
     "https://fonts.gstatic.com": drop,
     "https://fonts.googleapis.com": drop,
   },
@@ -75,13 +73,13 @@ const RULES = {
     "http://localhost:*": keep,
     "http://127.0.0.1:*": keep,
     // `https:` does not admit wss:, so the WalletConnect relay stays named.
-    "wss://relay.walletconnect.com": whenWalletConnect,
-    "wss://relay.walletconnect.org": whenWalletConnect,
+    "wss://relay.walletconnect.com": keep,
+    "wss://relay.walletconnect.org": keep,
   },
   "frame-src": {
     "https://challenges.cloudflare.com": whenChallenge,
-    "https://verify.walletconnect.com": whenWalletConnect,
-    "https://verify.walletconnect.org": whenWalletConnect,
+    "https://verify.walletconnect.com": keep,
+    "https://verify.walletconnect.org": keep,
     // Trezor Connect (spec 085).
     "https://connect.trezor.io": keep,
   },
@@ -97,17 +95,15 @@ function originOf(url) {
 
 /**
  * @param {string} webPolicy the CSP string from frontend/nginx.conf
- * @param {{features?: string[], gatewayUrls?: string[], challenge?: boolean, walletConnect?: boolean}} [options]
+ * @param {{features?: string[], gatewayUrls?: string[], challenge?: boolean}} [options]
  *   features — the tenant's enabled features; gatewayUrls — configured IPFS gateways;
- *   challenge — whether this build configures a Turnstile sitekey AND a gateway;
- *   walletConnect — whether this build registers the WalletConnect connector.
+ *   challenge — whether this build configures a Turnstile sitekey AND a gateway.
  * @returns {string} the edition policy
  */
 function buildEditionPolicy(webPolicy, options = {}) {
   const ctx = {
     features: options.features || [],
     challenge: Boolean(options.challenge),
-    walletConnect: Boolean(options.walletConnect),
     gatewayOrigins: (options.gatewayUrls || []).map(originOf).filter(Boolean),
   };
   const out = [];

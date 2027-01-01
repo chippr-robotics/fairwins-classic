@@ -1,5 +1,6 @@
-// Spec 128 (FR-017) — an edition that configured no service asks no default host for one. Every
-// case asserts on the request itself: `fetch` is a spy, and connector creation is counted.
+// Spec 128 (FR-017) — which host is asked for IPFS content, where uploads go, and whether
+// WalletConnect exists. Every case asserts on the request itself: `fetch` is a spy, and connector
+// creation is counted.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildAs, readManifest, restoreBuild } from './editionHarness'
 
@@ -60,21 +61,81 @@ function build(manifest, chainId = 63, env = {}) {
 }
 const requested = () => fetchSpy.mock.calls.map(([url]) => String(url))
 
-describe('classic with no service configured', () => {
-  it('reads nothing from IPFS, and says why', async () => {
-    build(CLASSIC)
-    const ipfs = await import('../../utils/ipfsService')
-    const { resolveMiniAppGateways } = await import('../../lib/miniapps/loader')
-    await expect(ipfs.fetchByCid(CID)).rejects.toThrow(/no IPFS gateway/)
-    await expect(ipfs.fetchEncryptedEnvelope(CID)).rejects.toThrow(/no IPFS gateway/)
-    await expect(ipfs.resolveUri(`ipfs://${CID}`)).rejects.toThrow(/no IPFS gateway/)
+const ipfsModules = async () => ({
+  ipfs: await import('../../utils/ipfsService'),
+  loader: await import('../../lib/miniapps/loader'),
+})
+
+// IPFS reading is the deployment's choice and the same for every tenant.
+describe.each([
+  ['classic', CLASSIC, 63],
+  ['the default tenant', FAIRWINS, 137],
+])('IPFS reads, %s', (_label, manifest, chainId) => {
+  it('unset: the public gateway', async () => {
+    build(manifest, chainId)
+    const { ipfs, loader } = await ipfsModules()
+    await ipfs.fetchByCid(CID)
+    expect(requested()).toEqual([`https://gateway.pinata.cloud/ipfs/${CID}`])
+    expect(loader.resolveMiniAppGateways()).toEqual(['https://gateway.pinata.cloud'])
+  })
+
+  it.each([
+    ['VITE_IPFS_GATEWAY', 'http://127.0.0.1:8080'],
+    ['VITE_PINATA_GATEWAY', 'https://ipfs.example'],
+  ])('%s=%s: that gateway, and never the public one', async (name, url) => {
+    build(manifest, chainId, { [name]: url })
+    const { ipfs, loader } = await ipfsModules()
+    await ipfs.fetchByCid(CID)
+    expect(requested()).toEqual([`${url}/ipfs/${CID}`])
+    expect(loader.resolveMiniAppGateways()).toEqual([url])
+  })
+
+  it('a mini-app gateway of its own: packages are not asked of the public one', async () => {
+    build(manifest, chainId, { VITE_MINIAPP_GATEWAY: 'http://127.0.0.1:8080' })
+    const { loader } = await ipfsModules()
+    expect(loader.resolveMiniAppGateways()).toEqual(['http://127.0.0.1:8080'])
+  })
+
+  it('off: no read and no upload, whatever else is set, and it says why', async () => {
+    build(manifest, chainId, {
+      VITE_IPFS_GATEWAY: 'off',
+      VITE_MINIAPP_GATEWAY: 'http://127.0.0.1:8080',
+      VITE_PINATA_GATEWAY: 'https://ipfs.example',
+      VITE_IPFS_UPLOAD_API: '/api/pinata',
+      VITE_PINATA_JWT: 'dev',
+    })
+    const { ipfs, loader } = await ipfsModules()
+    await expect(ipfs.fetchByCid(CID)).rejects.toThrow(/turned off/)
+    await expect(ipfs.fetchEncryptedEnvelope(CID)).rejects.toThrow(/turned off/)
+    await expect(ipfs.resolveUri(`ipfs://${CID}`)).rejects.toThrow(/turned off/)
     await expect(ipfs.checkGatewayHealth()).resolves.toBe(false)
-    expect(resolveMiniAppGateways()).toEqual([])
+    await expect(ipfs.uploadJson({ a: 1 })).rejects.toThrow(/no IPFS upload service/)
+    expect(loader.resolveMiniAppGateways()).toEqual([])
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('classic, which brings no service accounts', () => {
+  it('uploads nothing, not even to its own origin, whatever credential was compiled in', async () => {
+    build(CLASSIC, 63, { VITE_PINATA_JWT: 'published-secret' })
+    const { uploadJson } = await import('../../utils/ipfsService')
+    await expect(uploadJson({ a: 1 })).rejects.toThrow(/no IPFS upload service/)
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('uploads nothing, not even to its own origin, whatever credential was compiled in', async () => {
-    build(CLASSIC, 63, { VITE_PINATA_JWT: 'published-secret' })
+  it.each(['/api/pinata', 'https://pin.example/pinning', 'http://127.0.0.1:9094'])(
+    'uploads to the configured %s, with no credential',
+    async (base) => {
+      build(CLASSIC, 63, { VITE_IPFS_UPLOAD_API: base, VITE_PINATA_JWT: 'published-secret' })
+      const { uploadJson } = await import('../../utils/ipfsService')
+      await uploadJson({ a: 1 })
+      expect(requested()).toEqual([`${base}/pinJSONToIPFS`])
+      expect(fetchSpy.mock.calls[0][1].headers).toEqual({ 'Content-Type': 'application/json' })
+    },
+  )
+
+  it.each(['//evil.example', 'http://pin.example', 'pinata'])('does not take %s for an upload endpoint', async (base) => {
+    build(CLASSIC, 63, { VITE_IPFS_UPLOAD_API: base })
     const { uploadJson } = await import('../../utils/ipfsService')
     await expect(uploadJson({ a: 1 })).rejects.toThrow(/no IPFS upload service/)
     expect(fetchSpy).not.toHaveBeenCalled()
@@ -86,32 +147,6 @@ describe('classic with no service configured', () => {
     expect(created.walletConnect).toEqual([])
     expect(config.connectors.map((c) => c.id)).toEqual(['injected', 'fairwinsPasskey'])
   })
-})
-
-describe('classic with each service configured', () => {
-  it('asks the configured gateway', async () => {
-    build(CLASSIC, 63, { VITE_IPFS_GATEWAY: 'https://ipfs.example/' })
-    const { fetchByCid } = await import('../../utils/ipfsService')
-    const { resolveMiniAppGateways } = await import('../../lib/miniapps/loader')
-    await fetchByCid(CID)
-    expect(requested()).toEqual([`https://ipfs.example/ipfs/${CID}`])
-    expect(resolveMiniAppGateways()).toEqual(['https://ipfs.example'])
-  })
-
-  it.each(['/api/pinata', 'https://pin.example/pinning'])('uploads to the configured %s, with no credential', async (base) => {
-    build(CLASSIC, 63, { VITE_IPFS_UPLOAD_API: base, VITE_PINATA_JWT: 'published-secret' })
-    const { uploadJson } = await import('../../utils/ipfsService')
-    await uploadJson({ a: 1 })
-    expect(requested()).toEqual([`${base}/pinJSONToIPFS`])
-    expect(fetchSpy.mock.calls[0][1].headers).toEqual({ 'Content-Type': 'application/json' })
-  })
-
-  it.each(['//evil.example', 'http://pin.example', 'pinata'])('does not take %s for an upload endpoint', async (base) => {
-    build(CLASSIC, 63, { VITE_IPFS_UPLOAD_API: base })
-    const { uploadJson } = await import('../../utils/ipfsService')
-    await expect(uploadJson({ a: 1 })).rejects.toThrow(/no IPFS upload service/)
-    expect(fetchSpy).not.toHaveBeenCalled()
-  })
 
   it('registers WalletConnect with the deployment project id', async () => {
     build(CLASSIC, 63, { VITE_WALLETCONNECT_PROJECT_ID: 'ours' })
@@ -122,13 +157,6 @@ describe('classic with each service configured', () => {
 })
 
 describe('the default tenant with nothing set, as before', () => {
-  it('reads from the public Pinata gateway', async () => {
-    build(FAIRWINS, 137)
-    const { fetchByCid } = await import('../../utils/ipfsService')
-    await fetchByCid(CID)
-    expect(requested()).toEqual([`https://gateway.pinata.cloud/ipfs/${CID}`])
-  })
-
   it('uploads where it uploaded before', async () => {
     build(FAIRWINS, 137, { VITE_PINATA_JWT: 'dev', VITE_IPFS_UPLOAD_API: 'https://ignored.example' })
     const { uploadJson } = await import('../../utils/ipfsService')

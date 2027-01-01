@@ -2087,7 +2087,7 @@ function MarketDetailView({
           {market.ipfsCid && !IPFS_GATEWAY ? (
             // Spec 128: nothing to retry, so no button.
             <p className="mm-decrypt-error-message" role="note">
-              Terms unavailable — this deployment has no IPFS gateway, so the encrypted terms cannot be read here.
+              Terms unavailable — IPFS reading is turned off in this deployment, so the encrypted terms cannot be read here.
             </p>
           ) : isDecrypting ? (
             <p style={{ opacity: 0.7 }}>Decrypting...</p>

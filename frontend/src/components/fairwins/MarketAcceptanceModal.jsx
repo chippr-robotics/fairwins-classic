@@ -798,7 +798,7 @@ function MarketAcceptanceModal({
                     ) : marketData?.ipfsCid && !IPFS_GATEWAY ? (
                       // Spec 128: stated in place, with no button that could only fail.
                       <p className="ma-encrypted-hint" role="note">
-                        This deployment has no IPFS gateway, so the wager&apos;s terms cannot be read here.
+                        IPFS reading is turned off in this deployment, so the wager&apos;s terms cannot be read here.
                       </p>
                     ) : isDecrypting || encryptionInitializing || envelopeLoading ? (
                       <div className="ma-decrypting">

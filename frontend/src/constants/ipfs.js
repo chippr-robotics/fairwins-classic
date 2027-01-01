@@ -23,8 +23,8 @@ export const PINATA_CONFIG = {
   // In production, nginx handles the JWT authentication
   USE_PROXY: import.meta.env.PROD && !import.meta.env.VITE_PINATA_JWT,
 
-  // Gateway URL (custom if provided, otherwise the public one). `null` in a build that uses only
-  // configured services and configured none (spec 128, config/externalServices.js).
+  // Gateway URL (the deployment's if named, otherwise the public one). `null` where the deployment
+  // turned IPFS reading off (spec 128, config/externalServices.js).
   GATEWAY: ipfsReadGateway(),
 
   // Pinata JWT for authentication (required for uploads in dev, optional in prod)
@@ -115,8 +115,8 @@ export const buildIpfsPath = {
   fromCid: (cid) => `/ipfs/${cid}`,
 }
 
-/** `error.code` when there is no gateway to read from. */
-export const IPFS_GATEWAY_UNCONFIGURED = 'ipfs_gateway_unconfigured'
+/** `error.code` when the deployment turned IPFS reading off. */
+export const IPFS_READS_OFF = 'ipfs_reads_off'
 
 /**
  * Get full IPFS URL
@@ -124,10 +124,10 @@ export const IPFS_GATEWAY_UNCONFIGURED = 'ipfs_gateway_unconfigured'
  * @returns {string} Full IPFS gateway URL
  */
 export const getIpfsUrl = (path) => {
-  // No gateway: refuse, rather than build a URL that would ask this app's own origin for "null".
+  // Reading is off: refuse, rather than build a URL that would ask this app's own origin for "null".
   if (!IPFS_GATEWAY) {
-    const error = new Error('This deployment has no IPFS gateway, so the content cannot be read here.')
-    error.code = IPFS_GATEWAY_UNCONFIGURED
+    const error = new Error('IPFS reading is turned off in this deployment.')
+    error.code = IPFS_READS_OFF
     throw error
   }
 

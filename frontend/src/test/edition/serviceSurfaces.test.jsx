@@ -1,5 +1,5 @@
-// Spec 128 (FR-017) — what needs IPFS storage is not on screen in an edition that configured none,
-// and is where it was once it is configured. Asserted on the controls and on the request.
+// Spec 128 (FR-017) — what needs an IPFS upload is not on screen in an edition with no endpoint,
+// and is where it was once one is configured. Asserted on the controls and on the request.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -78,8 +78,8 @@ describe('wager creation', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('needs the upload endpoint, not the gateway alone', async () => {
-    build(CLASSIC, { VITE_IPFS_GATEWAY: 'https://ipfs.example' })
+  it('is not offered where IPFS reading is off, endpoint or not', async () => {
+    build(CLASSIC, { ...SERVICE_ENV, VITE_IPFS_GATEWAY: 'off' })
     await renderWagerActions()
     for (const title of CREATE_ROWS) expect(row(title), title).toBeNull()
   })
@@ -130,7 +130,8 @@ describe('data backup', () => {
 // A wager already on chain keeps its stake and its actions; only its terms live on IPFS.
 describe('terms that cannot be fetched are said so in place', () => {
   const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-  const NO_GATEWAY = /no IPFS gateway/
+  const READS_OFF = /IPFS reading is turned off/
+  const OFF = { VITE_IPFS_GATEWAY: 'off' }
 
   async function renderAcceptance(services) {
     build(CLASSIC, services)
@@ -156,8 +157,8 @@ describe('terms that cannot be fetched are said so in place', () => {
   }
 
   it('on the acceptance screen, with no request and no button that could only fail', async () => {
-    await renderAcceptance({})
-    expect(screen.getByText(NO_GATEWAY)).toBeInTheDocument()
+    await renderAcceptance(OFF)
+    expect(screen.getByText(READS_OFF)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Decrypt Wager Details/ })).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
@@ -165,13 +166,13 @@ describe('terms that cannot be fetched are said so in place', () => {
   it('and asks the configured gateway when there is one', async () => {
     fetchSpy.mockResolvedValue({ ok: true, status: 200, json: async () => ({}) })
     await renderAcceptance(SERVICE_ENV)
-    expect(screen.queryByText(NO_GATEWAY)).toBeNull()
+    expect(screen.queryByText(READS_OFF)).toBeNull()
     await waitFor(() => expect(fetchSpy).toHaveBeenCalled())
     expect(String(fetchSpy.mock.calls[0][0])).toBe(`https://ipfs.example/ipfs/${CID}`)
   })
 
   it('on an open challenge, which can still be accepted', async () => {
-    build(CLASSIC)
+    build(CLASSIC, OFF)
     const { default: TakeChallengePanel } = await import('../../components/fairwins/TakeChallengePanel')
     const { WalletContext } = await import('../../contexts/WalletContext')
     render(
@@ -183,7 +184,7 @@ describe('terms that cannot be fetched are said so in place', () => {
         />
       </WalletContext.Provider>,
     )
-    expect(screen.getByRole('alert')).toHaveTextContent(NO_GATEWAY)
+    expect(screen.getByRole('alert')).toHaveTextContent(READS_OFF)
     expect(screen.getByRole('button', { name: /accept wager/i })).toBeInTheDocument()
   })
 })

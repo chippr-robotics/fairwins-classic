@@ -6,8 +6,8 @@
  *
  *   1. the tenant enables its feature (the manifest),
  *   2. what it needs is RECORDED on the network (a deployed contract, a network capability),
- *   3. where it needs FairWins' gateway, or a service such as an IPFS gateway, this deployment
- *      has one (externalServices.js: a tenant with defaults always does).
+ *   3. where it needs FairWins' gateway, or IPFS reading or uploading, this deployment has it
+ *      (config/externalServices.js).
  *
  * A need is met by the deployment record and by nothing else. A capability flag that disagrees
  * with the record is a bug in the flag, not a second opinion.
@@ -28,7 +28,7 @@ import { isPasskeySupported } from './passkeySupport'
 import { hashPerpAvailableFor } from './hashPerp'
 import { perpsCohortSupported } from './perps'
 import { isBackupAvailable } from '../lib/backup/backupRegistry'
-import { hasMiniAppGateway, ipfsReadGateway, ipfsUploadEndpoint } from './externalServices'
+import { ipfsReadGateway, ipfsReadsOff, ipfsUploadEndpoint } from './externalServices'
 
 /** Why a surface is absent. `null` from `whyAbsent` means it is available. */
 export const ABSENT = Object.freeze({
@@ -89,7 +89,7 @@ export const SURFACE_NEEDS = Object.freeze({
   staking: { feature: 'staking', needs: [capability('staking')] },
   protect: { feature: 'protect', needs: [contract('safeProposalHub')] },
   // The catalog has one home per cohort too (spec 073), and decides which packages run.
-  miniapps: { feature: 'miniapps', needs: [service(hasMiniAppGateway), contractOn('miniAppRegistry', miniAppChainId)] },
+  miniapps: { feature: 'miniapps', needs: [ipfsRead, contractOn('miniAppRegistry', miniAppChainId)] },
   'token-mint': { feature: 'token-mint', needs: [surface('miniapps'), contract('tokenFactory')] },
   clearpath: { feature: 'clearpath', needs: [surface('miniapps'), capability('clearpath')] },
   // Reached through Trade, so it needs `swap` enabled as well (tenants/features.json). The
@@ -112,6 +112,9 @@ export const SURFACE_NEEDS = Object.freeze({
   // A passkey can always SIGN IN. Creating an account needs a bundler on the network.
   'passkey-signup': { feature: null, needs: [when(isPasskeySupported)] },
 })
+
+/** Mini-app packages are IPFS content, and these are mini-apps. */
+const SWITCHED_OFF_WITH_IPFS = Object.freeze(['miniapps', 'token-mint', 'clearpath'])
 
 /**
  * Why `surfaceId` is absent on `chainId`, or `null` when it is available.
@@ -153,6 +156,8 @@ export function unavailableSurfacePolicy() {
  * the wallet happens to be on:
  *
  * - a feature the tenant has not enabled is never offered;
+ * - what is read from IPFS is not offered where the deployment turned IPFS reading off, whatever
+ *   the tenant's policy: it is a switch, not something another network could supply;
  * - under `hide`, a surface available on NO network of the build's cohort is not offered, and the
  *   reason is the first one the table gives;
  * - under `disclose`, every enabled surface is offered, and says for itself where it is missing.
@@ -164,6 +169,7 @@ export function whyNotOffered(surfaceId) {
   const row = SURFACE_NEEDS[surfaceId]
   if (!row) throw new Error(`[surface-availability] no row for "${surfaceId}"`)
   if (row.feature && !isFeatureEnabled(row.feature)) return ABSENT.NOT_IN_EDITION
+  if (ipfsReadsOff() && SWITCHED_OFF_WITH_IPFS.includes(surfaceId)) return ABSENT.NO_SERVICE
   if (unavailableSurfacePolicy() === 'disclose') return null
   const reasons = cohortChainIds().map((chainId) => whyAbsent(surfaceId, chainId))
   return reasons.includes(null) ? null : reasons[0] ?? ABSENT.NOT_ON_NETWORK

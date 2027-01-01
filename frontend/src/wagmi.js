@@ -138,8 +138,8 @@ const networkId = import.meta.env.VITE_NETWORK_ID
 // Amoy default here would otherwise leak into the Polygon transport).
 const rpcUrl = import.meta.env.VITE_RPC_URL || undefined
 
-// The WalletConnect project id: the deployment's, else the product's fallback. `null` in a build
-// that uses only configured services and configured none (spec 128): the connector is then not
+// The WalletConnect project id: the deployment's, else the product's fallback. `null` for a tenant
+// with no built-in service accounts whose deployment set none (spec 128): the connector is then not
 // registered, so nothing contacts WalletConnect's hosts.
 const projectId = walletConnectProjectId()
 

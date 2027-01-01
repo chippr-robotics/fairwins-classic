@@ -31,7 +31,7 @@ An id with no row throws. "Unknown" must not read as "available".
 | Feature id | Needs | Mordor 63 today | Ethereum Classic 61 today |
 |---|---|---|---|
 | `wagers` | contract `wagerRegistry` | available | absent |
-| `wager-create` (under `wagers`) | IPFS gateway, IPFS upload, contract `wagerRegistry` | with storage | absent |
+| `wager-create` (under `wagers`) | IPFS reading on, IPFS upload, contract `wagerRegistry` | with an upload endpoint | absent |
 | `pools` | contract `wagerPoolFactory` | available | absent |
 | `funding-pools` (under `pools`) | contract `fundingPoolFactory` | absent | absent |
 | `membership` | homeContract `membershipManager` | available | absent |
@@ -41,9 +41,9 @@ An id with no row throws. "Unknown" must not read as "available".
 | `earn` | capability `earn` | absent | absent |
 | `staking` | capability `staking` | absent | absent |
 | `protect` | contract `safeProposalHub` | available | available |
-| `miniapps` | mini-app or IPFS gateway, homeContract `miniAppRegistry` | with a gateway | absent |
-| `token-mint` | `miniapps` and contract `tokenFactory` | with a gateway | absent |
-| `clearpath` | `miniapps` and capability `clearpath` | with a gateway | absent |
+| `miniapps` | IPFS reading on, homeContract `miniAppRegistry` | available | absent |
+| `token-mint` | `miniapps` and contract `tokenFactory` | available | absent |
+| `clearpath` | `miniapps` and capability `clearpath` | available | absent |
 | `hashperp` | `swap` enabled, contracts `hashPerp` and `hashPerpAccountFactory` | available | absent |
 | `callsigns` | contract `callsignRegistry` | absent | absent |
 | `predict` | capability `predict` and gateway | absent | absent |
@@ -52,7 +52,7 @@ An id with no row throws. "Unknown" must not read as "available".
 | `bitcoin` | nonEvm `bitcoin`, passkey session, gateway | absent | absent |
 | `cross-chain-recovery` | nonEvm `solana` | absent | absent |
 | `recovery` | none | available | available |
-| `backup` (under `recovery`) | IPFS gateway, IPFS upload, homeContract `backupPointerRegistry` | with storage | absent |
+| `backup` (under `recovery`) | IPFS reading on, IPFS upload, homeContract `backupPointerRegistry` | with an upload endpoint | absent |
 | `assistant` | gateway, or `assistant-byok` enabled | per deployment | per deployment |
 | `news` | gateway | per deployment | per deployment |
 | `assistant-byok` | `assistant` enabled | not in the edition | not in the edition |
@@ -60,9 +60,10 @@ An id with no row throws. "Unknown" must not read as "available".
 
 "Available" in the two right-hand columns assumes the `classic` manifest enables the feature.
 
-"With a gateway" and "with storage" (an IPFS gateway AND an upload endpoint) apply to a tenant with
-`settings.externalServices: "configured"`, such as `classic`: the deployment sets the variables
-(`config/externalServices.js`). A tenant with the default (`"defaults"`) always has both.
+IPFS reading is on unless a deployment sets `VITE_IPFS_GATEWAY=off`, which removes `miniapps`,
+`token-mint`, `clearpath`, `wager-create` and `backup` for every tenant. "With an upload endpoint"
+applies to a tenant with `settings.serviceAccounts: "deployment"`, such as `classic`: the deployment
+sets `VITE_IPFS_UPLOAD_API`. A tenant with the built-in accounts always has one.
 
 ## Rules
 

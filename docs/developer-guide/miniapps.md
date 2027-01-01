@@ -895,7 +895,7 @@ closure is *its own*. Shared UI is the disqualifier, not size.
 
 | Variable | Side | Purpose |
 |---|---|---|
-| `VITE_MINIAPP_GATEWAY` | frontend | comma-separated gateway bases, ordered ahead of `IPFS_GATEWAY` from `constants/ipfs.js`. Read at call time, not module load. `https:` only, plus `http:` on `localhost`/`127.0.0.1` |
+| `VITE_MINIAPP_GATEWAY` | frontend | comma-separated gateway bases, ordered ahead of `IPFS_GATEWAY` from `constants/ipfs.js` (which is left out when this is set and no shared gateway is named; `VITE_IPFS_GATEWAY=off` leaves none). Read at call time, not module load. `https:` only, plus `http:` on `localhost`/`127.0.0.1` |
 | `MINIAPP_MIN_TIER` | deploy | vendor membership floor, default `2` (Silver) |
 | `PINATA_JWT`, or `PINATA_API_KEY` + `PINATA_SECRET_KEY` | publish | pinning credentials; env only, never printed, stripped from the build subprocess |
 | `MINIAPP_CID`, `MINIAPP_MANIFEST_HASH`, `MINIAPP_NAME`, `MINIAPP_DESCRIPTION`, `MINIAPP_CATEGORY`, `MINIAPP_APPROVE` | script | `submit-and-approve.js` |
