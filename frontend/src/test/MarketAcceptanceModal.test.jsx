@@ -235,7 +235,8 @@ describe('MarketAcceptanceModal', () => {
       })
       const marketData = createMockMarketData({
         isEncrypted: true,
-        rawDescription: '{"version":1,"algorithm":"test","content":"encrypted"}'
+        // An algorithm the app opens: an unknown one is said to be unreadable instead (sealedTermsReaders).
+        rawDescription: '{"version":"1.0","algorithm":"x25519-chacha20poly1305","keys":[],"content":{"nonce":"00","ciphertext":"00"}}'
       })
       render(<MarketAcceptanceModal {...defaultProps} marketData={marketData} />)
 

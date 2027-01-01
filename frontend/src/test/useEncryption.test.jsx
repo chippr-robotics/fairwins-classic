@@ -167,6 +167,13 @@ describe('useEncryption — decrypt flow (My Wagers decrypt bug)', () => {
     expect(decrypted).toMatchObject(metadata)
   })
 
+  it('decryptMetadata refuses an envelope in an unknown algorithm without prompting', async () => {
+    const envelope = encryptMarketMetadata(metadata, [{ address: ACCOUNT, signature: FIXED_SIGNATURE }], 2)
+    const { result } = renderHook(() => useEncryption())
+    await expect(result.current.decryptMetadata({ ...envelope, algorithm: 'mlkem1024-aes' })).rejects.toThrow(/could not be read/)
+    expect(signMessage).not.toHaveBeenCalled()
+  })
+
   it('decryptMetadata does not prompt at all when a session signature is cached', async () => {
     cacheSignature(ACCOUNT, FIXED_SIGNATURE)
     const envelope = encryptMarketMetadata(

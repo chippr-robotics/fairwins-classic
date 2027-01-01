@@ -1,52 +1,14 @@
 /**
- * Where a wager's terms are, and where new ones are put.
- *
- * Every screen that turns an on-chain `metadataUri` into terms asks `readTermsReference`, so a new
- * place to keep them is added once. Reading does not depend on the tenant or on what this
- * deployment can write: a wager is read by whoever opens it.
+ * Where a new wager's terms are put. Reading them is `termsReference.js`, and does not depend on this.
  */
 import { wagerTermsStorage } from '../config/externalServices'
-import { isCodeEnvelope, isEncryptedEnvelope } from './crypto/envelopeEncryption'
 import {
-  decodeInlineReference, encodeInlineEnvelope, InlineTermsError, isInlineReference,
-  MAX_INLINE_DESCRIPTION_BYTES, utf8ByteLength,
+  codeReferenceLength, encodeInlineEnvelope, InlineTermsError,
+  MAX_INLINE_DESCRIPTION_BYTES, MAX_INLINE_REFERENCE_LENGTH, utf8ByteLength,
 } from './crypto/inlineEnvelope'
-import { buildEncryptedIpfsReference, parseEncryptedIpfsReference, uploadEncryptedEnvelope } from './ipfsService'
+import { buildEncryptedIpfsReference, uploadEncryptedEnvelope } from './ipfsService'
 
-export const TERMS_UNREADABLE_TEXT = 'These terms could not be read. What the wager stores is not in a form this app understands.'
-
-/**
- * What an on-chain reference (or the description an older wager put there) is. Never throws and
- * makes no request.
- *
- *   { kind: 'envelope', envelope, inline }  the sealed terms themselves
- *   { kind: 'ipfs', cid }                   sealed terms to fetch
- *   { kind: 'unreadable', inline: true }    says it carries sealed terms, and they cannot be decoded
- *   { kind: 'plain' }                       text, or nothing
- *
- * `inline` marks the packed on-chain form, as against an older wager's JSON.
- */
-export function readTermsReference(reference) {
-  if (typeof reference !== 'string' || !reference) return { kind: 'plain' }
-  if (isInlineReference(reference)) {
-    try {
-      return { kind: 'envelope', envelope: decodeInlineReference(reference), inline: true }
-    } catch {
-      return { kind: 'unreadable', inline: true }
-    }
-  }
-  const { isIpfs, cid } = parseEncryptedIpfsReference(reference)
-  if (isIpfs && cid) return { kind: 'ipfs', cid }
-  try {
-    const parsed = JSON.parse(reference)
-    if (isEncryptedEnvelope(parsed) || isCodeEnvelope(parsed)) return { kind: 'envelope', envelope: parsed, inline: false }
-  } catch {
-    // Not JSON: a plain description.
-  }
-  return { kind: 'plain' }
-}
-
-/** Why `description` cannot be stored on the network, or `null`. */
+/** Why `description`, which a member typed, cannot be stored on the network, or `null`. */
 export function inlineTermsProblem(description) {
   const size = utf8ByteLength(description)
   if (size <= MAX_INLINE_DESCRIPTION_BYTES) return null
@@ -54,8 +16,17 @@ export function inlineTermsProblem(description) {
     `Terms are stored on the network here, where they are limited to ${MAX_INLINE_DESCRIPTION_BYTES} bytes.`
 }
 
-export function assertInlineTerms(description) {
-  const problem = inlineTermsProblem(description)
+/**
+ * Why an oracle-settled challenge's terms cannot be stored on the network, or `null`. The app wrote
+ * all of `body` from the market, so the only limit is what one reference holds, and the only way
+ * out is another market.
+ */
+export function inlineMarketProblem(body) {
+  if (codeReferenceLength(utf8ByteLength(JSON.stringify(body))) <= MAX_INLINE_REFERENCE_LENGTH) return null
+  return 'This market’s details are too long to store on the network in this copy of the app. Choose another market.'
+}
+
+export function assertInlineTerms(problem) {
   if (problem) throw new InlineTermsError(problem)
 }
 

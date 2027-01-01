@@ -8,7 +8,7 @@ import MarketAcceptanceModal from '../components/fairwins/MarketAcceptanceModal'
 import { WAGER_REGISTRY_ABI } from '../abis/WagerRegistry'
 import { getContractAddressForChain, DEPLOYED_CONTRACTS } from '../config/contracts'
 import { WAGER_DEFAULTS, deriveWagerType } from '../constants/wagerDefaults'
-import { readTermsReference } from '../utils/wagerTerms'
+import { readTermsReference } from '../utils/termsReference'
 import './MarketAcceptancePage.css'
 
 const Status = { None: 0, Open: 1, Active: 2, Resolved: 3, Cancelled: 4, Refunded: 5 }
@@ -122,7 +122,8 @@ function MarketAcceptancePage() {
         const rawDescription = w.metadataUri || ''
         const terms = readTermsReference(rawDescription)
         // A link's `cid` never stands in for terms the wager itself carries.
-        const ipfsCid = terms.inline ? null : terms.cid || urlCid || null
+        const carried = terms.kind === 'envelope' || terms.kind === 'unreadable'
+        const ipfsCid = carried ? null : terms.cid || urlCid || null
         const encrypted = terms.kind !== 'plain' || Boolean(urlCid)
         const displayDescription = encrypted
           ? 'Encrypted Wager'

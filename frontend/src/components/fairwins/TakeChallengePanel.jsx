@@ -13,7 +13,7 @@ import './FriendMarketsModal.css'
 import './OpenChallengeModal.css'
 import './TakeChallengePanel.css'
 import { IPFS_GATEWAY } from '../../constants/ipfs'
-import { TERMS_UNREADABLE_TEXT } from '../../utils/wagerTerms'
+import { TERMS_UNREADABLE_TEXT } from '../../utils/termsBody'
 import { linkOutAllowed } from '../../config/externalServices'
 
 /**

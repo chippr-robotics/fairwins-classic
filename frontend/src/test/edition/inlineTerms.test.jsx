@@ -155,13 +155,35 @@ describe('classic with nothing but an RPC endpoint', () => {
     expect(reference).toMatch(INLINE)
     expect(args[args.length - 2]).toBe(keccakOfText(reference))
 
-    const { readTermsReference } = await import('../../utils/wagerTerms')
+    const { readTermsReference } = await import('../../utils/termsReference')
     const { decryptEnvelopeCode } = await import('../../utils/crypto/envelopeEncryption')
     const { deriveFromCode } = await import('../../utils/claimCode/deriveFromCode')
     const read = readTermsReference(reference)
     expect(decryptEnvelopeCode(read.envelope, deriveFromCode(out.code).symKey)).toEqual({ description: 'Café or tea? 🎲' })
     expect(steps.join(' ')).not.toMatch(/upload|IPFS/i)
     expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  const oracleMeta = (question) => ({
+    source: 'polymarket', conditionId: `0x${'c0'.repeat(32)}`, question, outcomes: ['Yes', 'No'], creatorSide: 0, endDate: '2027-02-01T00:00:00Z', slug: null,
+  })
+
+  it('creates a market challenge whose composed text is over the typed limit', async () => {
+    build(CLASSIC, 63)
+    const meta = oracleMeta('é'.repeat(141))
+    const { error } = await createOpen({ description: `${meta.question} — creator takes Yes`, oracleMeta: meta })
+    expect(error).toBeUndefined()
+    const args = await decoded(h.sent.find((tx) => tx.to === REGISTRY), 'createOpenWager')
+    expect(args[args.length - 1]).toMatch(INLINE)
+  })
+
+  it('refuses a market that does not fit before any wallet request, and does not say to shorten it', async () => {
+    build(CLASSIC, 63)
+    const { error, steps } = await createOpen({ description: 'x', oracleMeta: oracleMeta('x'.repeat(1000)) })
+    expect(error.message).toMatch(/^This market’s details are too long to store on the network in this copy of the app/)
+    expect(error.message).not.toMatch(/Shorten/)
+    expect(steps).toEqual([])
+    expect(h.sent).toEqual([])
   })
 
   it('creates a 1v1 the same way, and the opponent can read it', async () => {
@@ -173,7 +195,7 @@ describe('classic with nothing but an RPC endpoint', () => {
     const reference = args[11]
     expect(reference).toMatch(INLINE)
     expect(args[10]).toBe(keccakOfText(reference))
-    const { readTermsReference } = await import('../../utils/wagerTerms')
+    const { readTermsReference } = await import('../../utils/termsReference')
     const { decryptEnvelope } = await import('../../utils/crypto/envelopeEncryption')
     expect(decryptEnvelope(readTermsReference(reference).envelope, OPPONENT, keys[1].privateKey)).toEqual({ description: 'Rain in Leeds on Friday' })
     expect(steps.join(' ')).not.toMatch(/upload|IPFS/i)

@@ -6,7 +6,7 @@
  */
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { readTermsReference } from '../utils/wagerTerms'
+import { readTermsReference } from '../utils/termsReference'
 import {
   fetchFromIpfs,
   fetchTokenMetadata,

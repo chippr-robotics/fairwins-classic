@@ -8,7 +8,7 @@ import { getAddress } from '../lib/evm/address'
 import { useWeb3 } from './useWeb3'
 import { WAGER_REGISTRY_ABI } from '../abis/WagerRegistry'
 import { getContractAddressForChain, getContractAddress } from '../config/contracts'
-import { assertInlineTerms, storeWagerTerms } from '../utils/wagerTerms'
+import { assertInlineTerms, inlineMarketProblem, inlineTermsProblem, storeWagerTerms } from '../utils/wagerTerms'
 import { wagerTermsStorage } from '../config/externalServices'
 import { generateCode, normalizeCode } from '../utils/claimCode/wordlist.js'
 import { deriveFromCode } from '../utils/claimCode/deriveFromCode.js'
@@ -63,7 +63,14 @@ export function useOpenChallengeCreate() {
       if (!actor || !readProvider) throw new Error('Connect your wallet to create an open challenge.')
       const description = form.description || 'Open challenge'
       const inline = wagerTermsStorage() === 'inline'
-      if (inline) assertInlineTerms(description)
+      // Oracle-settled challenges (spec 041) seal the market metadata alongside the
+      // description so a code-holder can read the bet (question, outcome labels, side)
+      // even when live market data is unreachable. The on-chain fields
+      // (resolutionType / polymarketConditionId / creatorIsYes) stay authoritative —
+      // the claimant view cross-checks this block against them. Never on-chain plaintext:
+      // a public market reference would break code-gated indistinguishability (spec 024).
+      const body = { description, ...(form.oracleMeta ? { oracle: form.oracleMeta } : {}) }
+      if (inline) assertInlineTerms(form.oracleMeta ? inlineMarketProblem(body) : inlineTermsProblem(description))
 
       const net = chainId != null ? { chainId } : await readProvider.getNetwork()
       const execChainId = Number(net.chainId)
@@ -93,19 +100,9 @@ export function useOpenChallengeCreate() {
       onProgress({ step: 'upload', message: inline ? 'Encrypting terms…' : 'Encrypting and uploading terms…' })
       const termsDoc = getCurrentDocument('terms')
       const termsVersion = termsDoc ? { id: termsDoc.id, hash: termsDoc.hash } : null
-      // Oracle-settled challenges (spec 041) seal the market metadata alongside the
-      // description so a code-holder can read the bet (question, outcome labels, side)
-      // even when live market data is unreachable. The on-chain fields
-      // (resolutionType / polymarketConditionId / creatorIsYes) stay authoritative —
-      // the claimant view cross-checks this block against them. Never on-chain plaintext:
-      // a public market reference would break code-gated indistinguishability (spec 024).
       const envelope = encryptEnvelopeCode(
-        {
-          description,
-          // The block already dates a wager, and every byte stored on the network is paid for.
-          ...(inline ? {} : { createdAt: new Date().toISOString() }),
-          ...(form.oracleMeta ? { oracle: form.oracleMeta } : {}),
-        },
+        // The block already dates a wager, and every byte stored on the network is paid for.
+        inline ? body : { ...body, createdAt: new Date().toISOString() },
         symKey,
         termsVersion
       )

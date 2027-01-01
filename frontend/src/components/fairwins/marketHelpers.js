@@ -3,6 +3,7 @@
 // everywhere.
 
 import { isOpenChallengeMarket } from './wagerCardHelpers'
+import { recordTitle } from '../../lib/wagers/displayTitle'
 
 export const formatUSD = (amount, symbol) => {
   const num = parseFloat(amount) || 0
@@ -18,7 +19,7 @@ export const formatUSD = (amount, symbol) => {
 
 export const getMarketDescription = (market) => {
   if (market.metadata && market.canView !== false) {
-    const title = market.metadata.name || market.metadata.description || market.metadata.question
+    const title = recordTitle(market.metadata)
     if (
       title &&
       title !== 'Private Market' &&
