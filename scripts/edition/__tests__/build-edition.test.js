@@ -1,6 +1,17 @@
 const test = require("node:test");
 const assert = require("node:assert");
-const { parseArgs, loadEdition, buildModeFor, removePreconnects } = require("../build-edition.js");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { createRequire } = require("node:module");
+const { pathToFileURL } = require("node:url");
+const {
+  parseArgs,
+  rpcOverrides,
+  loadEdition,
+  buildModeFor,
+  removePreconnects,
+} = require("../build-edition.js");
 
 test("arguments: tenant and network, base defaults to /", () => {
   assert.deepStrictEqual(parseArgs(["classic", "61"]), {
@@ -48,4 +59,49 @@ test("third-party preconnects are removed and nothing else", () => {
   const html =
     '<head>\n    <!-- Preconnect to common external origins -->\n    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>\n    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>\n    <title>t</title>\n</head>';
   assert.strictEqual(removePreconnects(html), "<head>\n    <title>t</title>\n</head>");
+});
+
+test("a same-origin build blanks every variable that would put another host beside the node", () => {
+  const blanked = {
+    VITE_RPC_URL: "",
+    VITE_RPC_URL_ETC_FAILOVER: "",
+    VITE_RPC_URL_MORDOR_FAILOVER: "",
+  };
+  assert.deepStrictEqual(rpcOverrides("same-origin", 61), { ...blanked, VITE_RPC_URL_ETC: "same-origin" });
+  assert.deepStrictEqual(rpcOverrides("same-origin", 63), { ...blanked, VITE_RPC_URL_MORDOR: "same-origin" });
+  assert.deepStrictEqual(rpcOverrides("default", 61), {});
+  assert.deepStrictEqual(rpcOverrides("https://node.example", 61), {
+    VITE_RPC_URL_ETC: "https://node.example",
+  });
+});
+
+// What the blanking rests on, asked of the installed Vite rather than assumed.
+test("Vite lets an empty process variable win over frontend/.env*", async () => {
+  const { loadEnv } = await import(
+    pathToFileURL(createRequire(path.resolve(__dirname, "../../../frontend/package.json")).resolve("vite")).href
+  );
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "edition-env-"));
+  const overrides = rpcOverrides("same-origin", 61);
+  const before = Object.fromEntries(Object.keys(overrides).map((name) => [name, process.env[name]]));
+  try {
+    for (const file of [".env", ".env.local", ".env.production", ".env.production.local"]) {
+      fs.writeFileSync(
+        path.join(dir, file),
+        Object.keys(overrides)
+          .map((name) => `${name}=https://elsewhere.example`)
+          .join("\n"),
+      );
+    }
+    for (const name of Object.keys(overrides)) delete process.env[name];
+    assert.strictEqual(loadEnv("production", dir, "VITE_").VITE_RPC_URL, "https://elsewhere.example");
+    Object.assign(process.env, overrides);
+    const env = loadEnv("production", dir, "VITE_");
+    for (const [name, value] of Object.entries(overrides)) assert.strictEqual(env[name], value, name);
+  } finally {
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -48,6 +48,8 @@ import AdminActingLayout from './components/admin/adminActing/AdminActingLayout'
 // dev
 import DevelopmentWarningBanner from './components/ui/DevelopmentWarningBanner'
 import StagingBanner from './components/ui/StagingBanner'
+import { getCurrentChainId } from './config/networks'
+import WalletRpcDisclosure from './components/network/WalletRpcDisclosure'
 import NodeCheckNotice from './components/network/NodeCheckNotice'
 import AppLockOverlay from './components/applock/AppLockOverlay'
 import StaleBuildNotice from './components/native/StaleBuildNotice'
@@ -174,6 +176,7 @@ function AppContent() {
           aria-live="assertive"
         >
           <span>{networkError}</span>
+          <WalletRpcDisclosure chainId={getCurrentChainId()} />
           <button
             onClick={handleSwitchNetwork}
             className="switch-network-button"

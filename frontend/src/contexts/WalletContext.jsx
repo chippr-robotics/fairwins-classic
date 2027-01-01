@@ -19,7 +19,7 @@ import { hasRoleOnChain } from '../utils/blockchainService'
 import { WalletContext } from './WalletContext'
 import { beginTx, publishLifecycle, failTx } from '../lib/passkey/txProgressBus'
 import { useOnRequestSettled } from '../hooks/useOnRequestSettled'
-import { hasNoBuildEndpoint } from '../config/sameOriginRpc'
+import { hasNoBuildEndpoint, setPendingSwitch } from '../config/sameOriginRpc'
 
 /** Strict chain name — never `getNetwork()`, which names the DEFAULT network for an unknown id. */
 const strictChainName = (id) => NETWORKS[Number(id)]?.name || `chain ${Number(id)}`
@@ -380,9 +380,11 @@ export function WalletProvider({ children }) {
     autoSwitchedFrom.current = chainId
     // Wallet is on an unsupported chain — try switching automatically
     const buildChainId = getCurrentChainId()
+    setPendingSwitch(buildChainId)
     switchChain(
       { chainId: buildChainId },
       {
+        onSettled: () => setPendingSwitch(null),
         onError: () => {
           // The build's chain is always one of its own networks, so it always has a name. No
           // literal network name here: a fallback to "Polygon" is wrong in every other build.
@@ -783,12 +785,15 @@ export function WalletProvider({ children }) {
       // The ASYNC mutate, awaited: the old `switchChain` (mutate) resolved immediately, so every
       // `await switchNetwork(...)` in the app returned BEFORE the wallet had changed chains, a
       // user rejection never rejected, and tx buttons raced the switch (spec 088 finding).
+      setPendingSwitch(target)
       await switchChainAsync({ chainId: target })
       return true
     } catch (error) {
       console.error('Error switching network:', error)
       const targetNet = getNetwork(target)
       throw new Error(`Please manually switch to ${targetNet?.name || `chain ${target}`} in your wallet`, { cause: error })
+    } finally {
+      setPendingSwitch(null)
     }
   }, [switchChainAsync])
 

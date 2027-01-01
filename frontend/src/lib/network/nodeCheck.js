@@ -6,11 +6,13 @@
  * page. One `eth_chainId` on first use, before any other request to that endpoint.
  *
  * Four answers, and only `ok` lets a request through:
- *   ok         the node answered this app's chain id (kept for the session)
- *   mismatch   it answered another chain id: nothing is read from it (kept for the session)
+ *   ok         the node answered this app's chain id (kept until revalidated)
+ *   mismatch   it answered another chain id: nothing is read from it (kept until asked again)
  *   not-rpc    something answered, and it is not JSON-RPC (a static host: 404, 405, HTML)
  *   unreadable no usable answer: unreachable, timed out, 429 or a server error
  * The last two say nothing about the chain, so they are asked again after a short pause.
+ * `again` is the member asking (mismatch included); `revalidate` also re-asks an `ok` one, and
+ * keeps what is held if the node gives no usable answer.
  */
 import { sameOriginDefaultUrl } from '../../config/sameOriginRpc'
 
@@ -90,8 +92,11 @@ async function ask(url, chainId, signal) {
   } catch {
     return unread(signal?.aborted ? NODE_STATES.UNREADABLE : NODE_STATES.NOT_RPC)
   }
-  const reported = typeof body?.result === 'string' ? Number(body.result) : NaN
-  if (!Number.isInteger(reported)) {
+  // A hex quantity and nothing else: `Number('')` is 0, which is not a chain anybody answered.
+  const result = body?.result
+  const reported =
+    typeof result === 'string' && /^0x[0-9a-f]{1,13}$/i.test(result) ? Number(result) : 0
+  if (reported === 0) {
     return unread(body?.error ? NODE_STATES.UNREADABLE : NODE_STATES.NOT_RPC)
   }
   return {
@@ -120,21 +125,29 @@ async function askWithDeadline(url, chainId) {
  * The verdict for a same-origin chain, asking the node when there is none to reuse.
  *
  * @param {number} chainId
- * @param {{ again?: boolean }} [opts] `again` re-asks now after `not-rpc` or `unreadable`
+ * @param {{ again?: boolean, revalidate?: boolean }} [opts] `again` re-asks now unless the
+ *   verdict is `ok`; `revalidate` re-asks now whatever is held
  * @returns {Promise<{state: string, reportedChainId: number|null}|null>} null for any other chain
  */
-export function checkNode(chainId, { again = false } = {}) {
+export function checkNode(chainId, { again = false, revalidate = false } = {}) {
   const id = Number(chainId)
   const url = sameOriginDefaultUrl(id)
   if (url === null) return Promise.resolve(null)
   const held = verdicts.get(id)
-  if (held) {
-    const settled = held.state === NODE_STATES.OK || held.state === NODE_STATES.MISMATCH
-    if (settled || (!again && Date.now() - held.at < NODE_CHECK_RETRY_MS)) return Promise.resolve(held)
+  if (held && !revalidate) {
+    const keep =
+      held.state === NODE_STATES.OK ||
+      (!again &&
+        (held.state === NODE_STATES.MISMATCH || Date.now() - held.at < NODE_CHECK_RETRY_MS))
+    if (keep) return Promise.resolve(held)
   }
   if (inflight.has(id)) return inflight.get(id)
   const attempt = askWithDeadline(url, id).then((answer) => {
-    const verdict = { ...answer, at: Date.now() }
+    const keepHeld =
+      revalidate &&
+      answer.state === NODE_STATES.UNREADABLE &&
+      (held?.state === NODE_STATES.OK || held?.state === NODE_STATES.MISMATCH)
+    const verdict = keepHeld ? held : { ...answer, at: Date.now() }
     verdicts.set(id, verdict)
     inflight.delete(id)
     for (const listener of listeners) listener()

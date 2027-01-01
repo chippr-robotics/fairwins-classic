@@ -682,8 +682,8 @@ export const NETWORK_CONFIG = {
   name: _activeNetwork.name,
   // A `same-origin` default (spec 128) wins over the rows above: on Mordor the row names a public
   // host, which this build was told not to use.
-  rpcUrl:
-    resolveBuildRpcUrl(import.meta.env.VITE_RPC_URL) ||
-    (isSameOriginDefault(ACTIVE_CHAIN_ID) ? _declared?.rpcUrl || '' : _activeNetwork.rpcUrl),
+  rpcUrl: isSameOriginDefault(ACTIVE_CHAIN_ID)
+    ? _declared?.rpcUrl || ''
+    : resolveBuildRpcUrl(import.meta.env.VITE_RPC_URL) || _activeNetwork.rpcUrl,
   blockExplorer: _activeNetwork.blockExplorer,
 }

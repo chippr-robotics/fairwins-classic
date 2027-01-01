@@ -246,6 +246,20 @@ function repositoryFacts(cwd = ROOT) {
 }
 
 /**
+ * The endpoint variables a build states. The literal "same-origin" is resolved by the app at run
+ * time, to the origin that served it. Such a build also blanks the variables that would put another
+ * host beside that node: the app reads an empty one as unset, and Vite lets the process
+ * environment, empty or not, win over frontend/.env* (so no env file can bring one back).
+ */
+function rpcOverrides(rpc, chainId) {
+  if (rpc === "default") return {};
+  const stated = { [RPC_VARS[chainId]]: rpc };
+  if (rpc !== "same-origin") return stated;
+  const blank = ["VITE_RPC_URL", ...Object.values(RPC_VARS).map((name) => `${name}_FAILOVER`)];
+  return { ...Object.fromEntries(blank.map((name) => [name, ""])), ...stated };
+}
+
+/**
  * Everything done to Vite's output to make it an edition bundle, ending with the checks and the
  * digests. Separate from main() so it is tested without a Vite build.
  */
@@ -281,8 +295,7 @@ async function main(argv) {
   };
   if (!process.env.VITE_COMMIT_SHA && commit) overrides.VITE_COMMIT_SHA = commit.slice(0, 7);
   if (!process.env.SOURCE_DATE_EPOCH && commitTime) overrides.SOURCE_DATE_EPOCH = String(commitTime);
-  // The literal "same-origin" is resolved by the app at run time, to the origin that served it.
-  if (rpc !== "default") overrides[RPC_VARS[chainId]] = rpc;
+  Object.assign(overrides, rpcOverrides(rpc, chainId));
   Object.assign(process.env, overrides);
 
   // What Vite will compile in: the process environment over frontend/.env*.
@@ -356,6 +369,7 @@ if (require.main === module) {
 module.exports = {
   parseArgs,
   rpcUrlError,
+  rpcOverrides,
   newestEditionVersion,
   releaseRefusals,
   repositoryFacts,

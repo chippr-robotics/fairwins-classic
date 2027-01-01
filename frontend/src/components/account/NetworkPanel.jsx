@@ -16,6 +16,7 @@ import { linkOutAllowed } from '../../config/externalServices'
 import { useRpcEndpoints } from '../../hooks/useRpcEndpoints'
 import { useWalletChainId } from '../../hooks/useWalletChainId'
 import NetworkEndpointForm from './NetworkEndpointForm'
+import WalletRpcDisclosure from '../network/WalletRpcDisclosure'
 import './NetworkPanel.css'
 
 /**
@@ -232,6 +233,9 @@ function NetworkPanel() {
                     </button>
                   )}
                 </div>
+                {!isActive && (
+                  <WalletRpcDisclosure chainId={net.chainId} className="network-display-only-note" />
+                )}
 
                 <details className="network-details">
                   <summary>

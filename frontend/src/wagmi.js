@@ -6,7 +6,12 @@ import { passkeyConnector } from './connectors/passkey'
 import { resolveRpcEndpoints } from './lib/network/rpcEndpoints'
 import { issuedFetchFor } from './lib/network/issuedAccess'
 import { isNodeLeg, nodeCheckedFetch } from './lib/network/nodeCheck'
-import { hasNoBuildEndpoint, isSameOriginDefault, resolveBuildRpcUrl } from './config/sameOriginRpc'
+import {
+  hasNoBuildEndpoint,
+  isSameOriginDefault,
+  resolveBuildRpcUrl,
+  walletRpcUrl,
+} from './config/sameOriginRpc'
 import { tenantBrand } from './config/tenant'
 import { walletConnectProjectId } from './config/externalServices'
 import { PRIMARY_CHAIN_ID, isSupportedChainId } from './config/networks'
@@ -256,7 +261,8 @@ function noEndpoint() {
  * implying an instant switch.
  */
 function transportFor(chainId, defaultUrl) {
-  const envUrl = networkId === chainId ? rpcUrl : undefined
+  // `VITE_RPC_URL` never replaces a `same-origin` default: it would be read unchecked.
+  const envUrl = networkId === chainId && !isSameOriginDefault(chainId) ? rpcUrl : undefined
   const route = resolveRpcEndpoints(chainId)
   // Spec 128: with a `same-origin` default the curated public URL passed in is not this build's
   // default, and must not stand behind it.
@@ -343,9 +349,19 @@ const DECLARED_CHAINS = [
 // When the bound removes Polygon, the build's own network goes first, because wagmi treats the
 // first entry as its default chain and an entry the build is not for must not hold that place.
 const boundChains = DECLARED_CHAINS.filter((chain) => isSupportedChainId(chain.id))
-export const chains = boundChains.some((chain) => chain.id === polygon.id)
+const orderedChains = boundChains.some((chain) => chain.id === polygon.id)
   ? boundChains
   : [...boundChains].sort((a, b) => Number(b.id === networkId) - Number(a.id === networkId))
+
+// Spec 128: a chain's `rpcUrls` is what a wallet is handed on `wallet_addEthereumChain` (and what
+// WalletConnect maps it to), so a `same-origin` build must not leave a public host there unsaid.
+// The same object comes back wherever nothing changes.
+export const chains = orderedChains.map((chain) => {
+  const publicUrl = chain.rpcUrls.default.http[0]
+  const url = walletRpcUrl(chain.id, publicUrl)
+  if (url === publicUrl) return chain
+  return { ...chain, rpcUrls: { default: { http: [url] }, public: { http: [url] } } }
+})
 
 // A transport only for a chain that is registered. Each entry is a function so that nothing is
 // resolved for a chain outside the bound: no endpoint lookup, no member override read, no route.
