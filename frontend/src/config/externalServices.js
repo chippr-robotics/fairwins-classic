@@ -32,7 +32,16 @@ const PUBLIC_IPFS_GATEWAY = 'https://gateway.pinata.cloud'
 const FALLBACK_WALLETCONNECT_PROJECT_ID = 'e7a122e5963ecec9bb2ab09e08bca54f'
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
-const env = (name) => String(import.meta.env?.[name] || '').trim()
+// One literal read per variable. Indexing the env object by a name makes Vite compile EVERY
+// `VITE_` value in the build environment into the bundle, read by the app or not.
+const ENV = {
+  VITE_IPFS_GATEWAY: () => import.meta.env.VITE_IPFS_GATEWAY,
+  VITE_PINATA_GATEWAY: () => import.meta.env.VITE_PINATA_GATEWAY,
+  VITE_IPFS_UPLOAD_API: () => import.meta.env.VITE_IPFS_UPLOAD_API,
+  VITE_PINATA_JWT: () => import.meta.env.VITE_PINATA_JWT,
+  VITE_WALLETCONNECT_PROJECT_ID: () => import.meta.env.VITE_WALLETCONNECT_PROJECT_ID,
+}
+const env = (name) => String(ENV[name]() || '').trim()
 
 /** Whether uploads and WalletConnect use only accounts the deployment configured. */
 export function deploymentServiceAccountsOnly() {
@@ -134,14 +143,20 @@ export function hasIpfsStorage() {
 }
 
 /**
- * Where a new wager's encrypted terms are put, or `null` when there is nowhere: 'ipfs', or 'inline'
- * (inside the on-chain reference, utils/crypto/inlineEnvelope.js) for a deployment that brings its
- * own accounts and configured no upload endpoint. A tenant with the built-in accounts never writes
- * inline: with reading turned off it has nowhere. Reading inline terms is not conditional on this.
+ * Where a new wager's encrypted terms are put, or `null` when there is nowhere.
+ *
+ * A deployment that brings its own accounts ALWAYS writes 'inline' (inside the on-chain reference,
+ * utils/crypto/inlineEnvelope.js), whatever upload endpoint it or the member configured. Terms
+ * belong to both parties, and the other party must be able to read them with nothing but an RPC
+ * endpoint: an upload to one party's own node or pinning account cannot promise that. An upload
+ * endpoint there serves what is the member's alone (a data backup).
+ *
+ * A tenant with the built-in accounts writes 'ipfs' and never inline: with reading turned off it
+ * has nowhere. Reading inline terms is not conditional on this.
  */
 export function wagerTermsStorage() {
-  if (hasIpfsStorage()) return 'ipfs'
-  return deploymentServiceAccountsOnly() ? 'inline' : null
+  if (deploymentServiceAccountsOnly()) return 'inline'
+  return hasIpfsStorage() ? 'ipfs' : null
 }
 
 /** The sentence a surface that discloses states in place of a control that needs that storage. */

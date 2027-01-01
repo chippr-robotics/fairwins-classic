@@ -135,7 +135,7 @@ describe('where new terms are put', () => {
     ['classic, nothing configured', CLASSIC, {}, 'inline'],
     ['classic, IPFS reading off', CLASSIC, { VITE_IPFS_GATEWAY: 'off' }, 'inline'],
     ['classic, an endpoint but reading off', CLASSIC, { ...SERVICE_ENV, VITE_IPFS_GATEWAY: 'off' }, 'inline'],
-    ['classic, an upload endpoint', CLASSIC, SERVICE_ENV, 'ipfs'],
+    ['classic, an upload endpoint', CLASSIC, SERVICE_ENV, 'inline'],
     ['the default tenant', FAIRWINS, {}, 'ipfs'],
     ['the default tenant, IPFS reading off', FAIRWINS, { VITE_IPFS_GATEWAY: 'off' }, null],
   ])('%s: %s', async (_label, manifest, services, expected) => {
@@ -256,12 +256,9 @@ describe('classic with nothing but an RPC endpoint', () => {
     })
 })
 
-describe('with an upload endpoint, or the built-in accounts, nothing changes', () => {
-  it.each([
-    ['the default tenant', FAIRWINS, { VITE_PINATA_JWT: 'unit-test' }],
-    ['classic with an endpoint', CLASSIC, SERVICE_ENV],
-  ])('%s uploads, and never writes inline', async (_label, manifest, services) => {
-    build(manifest, 63, services)
+describe('with the built-in accounts nothing changes, and an endpoint does not move the edition to IPFS', () => {
+  it('the default tenant uploads, and never writes inline', async () => {
+    build(FAIRWINS, 63, { VITE_PINATA_JWT: 'unit-test' })
     const long = 'a'.repeat(400)
     const open = await createOpen({ description: long })
     const { envelope } = await sealedFor(long)
@@ -271,6 +268,18 @@ describe('with an upload endpoint, or the built-in accounts, nothing changes', (
     expect((await decoded(first, 'createOpenWager')).toArray().at(-1)).toBe(`encrypted:ipfs://${CID}`)
     expect((await decoded(second, 'createWagerWithTerms'))[11]).toBe(`encrypted:ipfs://${CID}`)
     expect(fetchSpy).toHaveBeenCalledTimes(2)
+  })
+
+  // The other party must be able to read the terms with nothing but an RPC endpoint.
+  it('classic with an endpoint still writes inline, uploads nothing, and keeps the 280-byte limit', async () => {
+    build(CLASSIC, 63, SERVICE_ENV)
+    const open = await createOpen()
+    expect(open.error).toBeUndefined()
+    expect((await decoded(h.sent[0], 'createOpenWager')).toArray().at(-1)).toMatch(INLINE)
+    const long = await createOpen({ description: 'a'.repeat(400) })
+    expect(long.error).toBeDefined()
+    expect(h.sent).toHaveLength(1)
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 
   it('the default tenant with reading off still refuses to write inline', async () => {

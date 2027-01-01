@@ -45,7 +45,7 @@ Swap on Mordor stays absent until each ETCswap address there is confirmed by an 
 | Feature | Needs | Without it |
 | :-- | :-- | :-- |
 | Mini-app packages; wager terms stored on IPFS | An IPFS gateway for reads. The default is the public gateway; `VITE_IPFS_GATEWAY` or the member names another, and `off` disables reads. | With `off`: the feature says IPFS reading is turned off |
-| Encrypted backup; wager terms longer than 280 bytes | An upload endpoint: `VITE_IPFS_UPLOAD_API`, which must speak Pinata's `pinJSONToIPFS` and hold its own credential (none is compiled in), or one the member names (below) | Backup is not offered. Wager terms are stored on the network instead (below). |
+| Encrypted backup | An upload endpoint: `VITE_IPFS_UPLOAD_API`, which must speak Pinata's `pinJSONToIPFS` and hold its own credential (none is compiled in), or one the member names (below) | Backup is not offered. Wager terms never need one: they are stored on the network (below). |
 | WalletConnect | `VITE_WALLETCONNECT_PROJECT_ID` | Browser wallets, hardware wallets and recovered accounts only |
 | Gasless actions, passkey accounts | A relayer and a bundler. Neither exists for 61 or 63. | The member submits and pays the network fee |
 
@@ -113,8 +113,10 @@ Polymarket market is not looked up by a build without Predict.
 
 ## Wager terms on the network
 
-A build with `serviceAccounts: "deployment"` and no upload endpoint stores a wager's encrypted
-terms in the wager itself. The reference is `encrypted:inline:v1:` followed by the packed envelope.
+A build with `serviceAccounts: "deployment"` stores a wager's encrypted terms in the wager itself,
+whether or not an upload endpoint is set. Terms belong to both parties, and the other party must be
+able to read them with nothing but an RPC endpoint; an upload to one party's own node or pinning
+account cannot promise that. An upload endpoint serves what is the member's alone (a data backup). The reference is `encrypted:inline:v1:` followed by the packed envelope.
 
 - The typed description is limited to 280 UTF-8 bytes and the whole reference to 1,400 characters.
 - The form says before signing that the terms are stored permanently and cannot be removed.

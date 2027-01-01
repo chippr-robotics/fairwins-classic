@@ -10,7 +10,8 @@ describe('gateway probe', () => {
   it.each([
     ['the test file', answer(200, { text: 'hello' }), 'ok', false],
     ['a web page', answer(200, { text: '<!doctype html>' }), 'not-ipfs', true],
-    ['404', answer(404), 'not-ipfs', true],
+    // Some gateways serve only content they hold, so a 404 for the test file is not a refusal.
+    ['404', answer(404), 'unreachable', false],
     ['429', answer(429), 'unreachable', false],
     ['no network', down, 'unreachable', false],
   ])('%s', async (_label, fetchImpl, code, refused) => {

@@ -5,7 +5,7 @@ Code: `frontend/src/utils/crypto/inlineEnvelope.js` (bytes), `frontend/src/utils
 `frontend/src/utils/wagerTerms.js` (where new terms are put). Fixed vectors: `frontend/src/test/crypto/inlineEnvelope.test.js`.
 
 A wager stores one string, `metadataUri`, and its hash. Elsewhere that string names a file on IPFS
-holding the encrypted terms. Where a deployment has no upload endpoint, the string carries the
+holding the encrypted terms. Where a deployment brings its own service accounts, the string carries the
 encrypted terms themselves. The keys, the ciphers and the associated data are the same in both.
 `metadataHash` is `keccak256` of the whole string in both.
 
@@ -14,8 +14,7 @@ encrypted terms themselves. The keys, the ciphers and the associated data are th
 | Build | New terms go to |
 | :-- | :-- |
 | Built-in service accounts (the default tenant) | IPFS. Never on chain. With IPFS reading off, creation is refused as before. |
-| `settings.serviceAccounts: "deployment"`, upload endpoint set and IPFS reading on | IPFS |
-| `settings.serviceAccounts: "deployment"`, anything else | the reference |
+| `settings.serviceAccounts: "deployment"` | the reference, always. An upload endpoint, the build's or the member's, does not change this: the other party must be able to read the terms with nothing but an RPC endpoint, and one party's own node or pinning account cannot promise that. |
 
 Every build reads both forms, with no request for this one, whatever it writes.
 

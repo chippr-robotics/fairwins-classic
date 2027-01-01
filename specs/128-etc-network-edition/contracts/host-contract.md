@@ -177,7 +177,7 @@ With nothing configured at build time:
 | Destination | When | Off switch |
 | :-- | :-- | :-- |
 | The host itself | Every chain read and every transaction | None |
-| A public IPFS gateway | Mordor only: loading a mini-app package, or the terms of a wager that keeps them on IPFS. Wagers made by this build without an upload endpoint do not. Package bytes are checked against the chain. | Build setting, or the member's: their own gateway, or off |
+| A public IPFS gateway | Mordor only: loading a mini-app package, or the terms of a wager that keeps them on IPFS. Wagers made by this build never do: their terms are in the wager. Package bytes are checked against the chain. | Build setting, or the member's: their own gateway, or off |
 | An IPFS gateway or upload endpoint the member names | Only if the member names one in Network settings: a test request when saved and when the panel is opened, then reads or uploads. The member's own choice of host. | The member's setting |
 | An endpoint the member saves | If the member sets their own RPC endpoint | The member's setting |
 | `connect.trezor.io` | Only after the member turns Trezor on, then on each connect or sign | Off by default |

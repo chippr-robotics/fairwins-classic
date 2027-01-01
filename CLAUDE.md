@@ -615,8 +615,9 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   `venueLinks: "hide"`, and `trezor: "opt-in"`. A release bundle reads the chain from the origin
   that served it (`config/sameOriginRpc.js`), asks `eth_chainId` before anything else
   (`lib/network/nodeCheck.js`) and reads nothing from a node on another chain; never add a read
-  path that skips that check, and never give such a bundle a second default host. With no upload
-  endpoint, wager terms are stored encrypted in the wager (`encrypted:inline:v1:`, 280 bytes of
+  path that skips that check, and never give such a bundle a second default host. Wager terms are ALWAYS stored
+  encrypted in the wager, upload endpoint or not (the other party must be able to read them with
+  nothing but an RPC endpoint) (`encrypted:inline:v1:`, 280 bytes of
   text); the reader (`utils/termsReference.js`) has three outcomes and an unreadable envelope is
   never shown as text; decrypted text goes through `utils/termsBody.js#readTermsBody`. The
   bundle's CSP is derived from `nginx.conf` by removal (`scripts/edition/editionCsp.js`). Releases

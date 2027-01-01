@@ -359,8 +359,8 @@ function UploadForm({ saved, onClose }) {
           )}
           {node && <NodeCorsHelp />}
           <p className="network-endpoint-hint">
-            What you upload is only as available as where you put it. If your node or service stops serving it, other
-            people cannot read it, including the terms of a wager.
+            What you upload is only as available as where you put it. If your node or service stops serving it, a
+            backup stored there cannot be restored. Wager terms are not uploaded: they are stored in the wager.
           </p>
         </>
       )}

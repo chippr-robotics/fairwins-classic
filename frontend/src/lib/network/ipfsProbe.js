@@ -56,9 +56,8 @@ export async function probeIpfsGateway(base, options = {}) {
             ? result(true, 'ok', `${where} served the IPFS test file.`)
             : result(false, 'not-ipfs', `${where} answered, but not with the IPFS test file. It is not an IPFS gateway.`, true)
         }
-        if (response.status === 404 || response.status === 405) {
-          return result(false, 'not-ipfs', `${where} answered HTTP ${response.status} for the IPFS test file. It is not an IPFS gateway.`, true)
-        }
+        // Not refused: some gateways serve only content they hold and answer 404 for the test
+        // file. Only a page served in its place proves this is not a gateway.
         return result(false, 'unreachable', `${where} answered HTTP ${response.status} and did not serve the test file.`)
       },
     )

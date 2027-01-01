@@ -99,7 +99,8 @@ describe('uploading to the member’s endpoint', () => {
     const m = await load()
     expect(m.services.ipfsUploadEndpoint()).toBeNull()
     m.store.saveIpfsUpload({ mode: 'member', apiType: 'node', url: `${NODE}/api/v0`, authMode: 'bearer', authToken: 'sekret' })
-    expect(m.services.wagerTermsStorage()).toBe('ipfs')
+    // Terms stay in the wager: the other party could not count on reading this member's node.
+    expect(m.services.wagerTermsStorage()).toBe('inline')
     await expect(m.ipfs.uploadJson({ a: 1 })).resolves.toMatchObject({ cid: CID })
     const [url, init] = fetchSpy.mock.calls[0]
     expect(url).toBe(`${NODE}/api/v0/add?cid-version=1&pin=true`)
