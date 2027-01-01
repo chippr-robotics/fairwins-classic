@@ -138,11 +138,14 @@ distribution does not carry.
    explorer reference or a legal or support link. None is a step in a flow.
 3. **Given** a service that an action depends on is not reachable, **Then** the action says so and
    names what is missing. It does not send the member elsewhere to do it.
+4. **Given** a deployment with an RPC endpoint and no gateway, **Then** every offered action still
+   completes, and the surfaces that need a gateway are absent.
 
 ### User Story 5 - Move value in and out (Priority: P2)
 
 A member brings value to Ethereum Classic and takes it out, from inside the app, and is told who they
-are trusting when they do. The integration is its own spec.
+are trusting when they do. The integration is its own spec, and the edition ships without a bridge
+until that spec admits one.
 
 **Independent Test**: defined by the bridge spec. This spec requires the conditions in FR-012.
 
@@ -216,15 +219,25 @@ integration is its own spec.
   uses.
 - **FR-016**: Records a member holds for networks outside the bound MUST be kept and not shown.
 
-### Open decisions
+- **FR-017**: Every action the edition offers MUST work with nothing but an RPC endpoint for the
+  edition's networks. A surface that needs the FairWins gateway (relayed actions, the assistant,
+  token news, the member API) MUST be offered only in a deployment that configures a gateway, and
+  MUST be absent otherwise.
+- **FR-018**: The RPC endpoint MUST be settable by the deployment and by the member, including a node
+  on the same machine.
 
-- **[NEEDS CLARIFICATION: identity]** The edition's tenant id, display name and domain. The id cannot
-  change once any deployment is recorded under it.
-- **[NEEDS CLARIFICATION: distribution]** Whether the edition is served from its own origin using the
-  FairWins gateway, or shipped as a self-contained bundle that talks only to the network's RPC. The
-  second removes every gateway-backed surface (relayed actions, assistant, news, member API).
-- **[NEEDS CLARIFICATION: bridge]** Which bridges are treated as known to work. Research for this
-  spec found none it could confirm as operating for Ethereum Classic.
+### Clarifications
+
+Session 2027-01-01:
+
+- **Identity**: tenant id `classic`, display name "FairWins Classic", domain `classic.fairwins.app`.
+  The id cannot change once any deployment is recorded under it.
+- **Distribution**: an RPC-only core. The edition may be shipped with a node or as static files, so
+  nothing it offers may require FairWins-run infrastructure. A gateway is an optional addition of a
+  deployment (FR-017).
+- **Bridge**: research first. No bridge could be confirmed as operating for Ethereum Classic, so the
+  edition ships without one. A separate spec surveys candidates against FR-011 and FR-012 and
+  proposes one.
 
 ### Key Entities
 
@@ -259,6 +272,9 @@ integration is its own spec.
   a decision on the sanctions list for a chain where no public oracle is published.
 - Ethereum Classic today runs bytecode that uses `PUSH0`. It has no `MCOPY`, no transient storage, no
   `BASEFEE` and no fee-market transactions. A network upgrade that changes this is not assumed.
+- Spec 119 (draft) routes every RPC call through the FairWins API. The edition cannot adopt that as
+  written, because it must run with no FairWins service. Whichever lands second states how the two
+  fit.
 - Classic USD has no transfer-by-authorization, so payments in it are sent by the member and are not
   relayed.
 - Native DAO launch stays unavailable on these networks. Tracking and governing an existing DAO stays
