@@ -9,7 +9,12 @@ import { LIFECYCLE } from '../submission'
 
 let network = { passkey: { bundlerUrls: ['https://bundler.test'], sponsorPaymasterUrl: 'https://relay.test/v1/paymaster' } }
 
-vi.mock('../../../config/networks', () => ({ getNetwork: () => network }))
+// The rest of the module is the real one: code under test reaches `config/contracts` and the
+// backup registry, which read more of it than this suite replaces (spec 128).
+vi.mock('../../../config/networks', async (importOriginal) => ({
+  ...(await importOriginal()),
+  getNetwork: () => network,
+}))
 
 const ADDRESS = '0x000000000000000000000000000000000000a11c'
 const knownCredentials = () => [

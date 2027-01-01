@@ -23,7 +23,10 @@ const mockWallet = {
 }
 vi.mock('../../../hooks/useWalletManagement', () => ({ useWallet: () => mockWallet }))
 
-vi.mock('../../../config/networks', () => ({
+// The rest of the module is the real one: code under test reaches `config/contracts` and the
+// backup registry, which read more of it than this suite replaces (spec 128).
+vi.mock('../../../config/networks', async (importOriginal) => ({
+  ...(await importOriginal()),
   getNetwork: () => ({ name: 'Polygon', nativeCurrency: { symbol: 'MATIC' }, explorer: { baseUrl: 'https://polygonscan.com' } }),
   // The panel pulls in connectors/passkey (readSession), which resolves a passkey session's
   // chain from the build's home network (issue #1286).

@@ -5,7 +5,10 @@ import { CredentialRecordIncomplete } from '../smartAccount'
 
 let network = { passkey: { bundlerUrls: ['https://bundler.test'] } }
 
-vi.mock('../../../config/networks', () => ({
+// The rest of the module is the real one: code under test reaches `config/contracts` and the
+// backup registry, which read more of it than this suite replaces (spec 128).
+vi.mock('../../../config/networks', async (importOriginal) => ({
+  ...(await importOriginal()),
   getNetwork: () => network,
 }))
 
