@@ -67,6 +67,9 @@ const DEFAULT_HOME = { mainnet: 137, testnet: 80002 };
 // The apps catalog's testnet network (frontend/src/config/networks.js MINIAPP_TESTNET_CHAIN_ID).
 const MINIAPP_TESTNET_CHAIN = 63;
 const UNAVAILABLE_SURFACE_POLICIES = ["disclose", "hide"];
+const SERVICE_ACCOUNT_POLICIES = ["built-in", "deployment"];
+const VENUE_LINK_POLICIES = ["show", "hide"];
+const TREZOR_POLICIES = ["listed", "opt-in"];
 
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, "utf8"));
@@ -228,6 +231,21 @@ function validateManifest(id, manifest, knownFeatures) {
       !UNAVAILABLE_SURFACE_POLICIES.includes(settings.unavailableSurfaces)
     ) {
       err(`settings.unavailableSurfaces must be one of ${UNAVAILABLE_SURFACE_POLICIES.join(", ")}`);
+    }
+
+    // Spec 128: whether the app links out to other apps and sites.
+    if (settings.venueLinks !== undefined && !VENUE_LINK_POLICIES.includes(settings.venueLinks)) {
+      err(`settings.venueLinks must be one of ${VENUE_LINK_POLICIES.join(", ")}`);
+    }
+
+    // Spec 128: whether Trezor is listed, or hidden until the member turns it on.
+    if (settings.trezor !== undefined && !TREZOR_POLICIES.includes(settings.trezor)) {
+      err(`settings.trezor must be one of ${TREZOR_POLICIES.join(", ")}`);
+    }
+
+    // Spec 128: whose accounts IPFS uploads and WalletConnect use.
+    if (settings.serviceAccounts !== undefined && !SERVICE_ACCOUNT_POLICIES.includes(settings.serviceAccounts)) {
+      err(`settings.serviceAccounts must be one of ${SERVICE_ACCOUNT_POLICIES.join(", ")}`);
     }
 
     const chains = settings.chains;

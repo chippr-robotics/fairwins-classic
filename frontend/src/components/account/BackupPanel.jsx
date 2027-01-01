@@ -6,6 +6,7 @@ import NativeCapabilityNotice from '../native/NativeCapabilityNotice'
 import AccordionSection from './AccordionSection'
 import ActionSheet from './ActionSheet'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
+import { hasIpfsStorage, NO_IPFS_STORAGE_TEXT } from '../../config/externalServices'
 import './BackupPanel.css'
 
 /**
@@ -20,7 +21,10 @@ import './BackupPanel.css'
  */
 // Spec 128: a build that hides what it lacks has no backup card where no registry is recorded.
 function BackupPanel(props) {
-  return isSurfaceOffered('backup') ? <BackupCard {...props} /> : null
+  if (!isSurfaceOffered('backup')) return null
+  // Reached only by a build that discloses what it lacks: no controls that could only fail.
+  if (!hasIpfsStorage()) return <p className="fm-hint" role="note">Data backup: {NO_IPFS_STORAGE_TEXT}</p>
+  return <BackupCard {...props} />
 }
 
 function BackupCard({ defaultOpen = false }) {

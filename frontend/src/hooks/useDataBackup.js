@@ -203,17 +203,24 @@ export function useDataBackup() {
     return () => { cancelled = true }
   }, [account])
 
+  // `true` on the canonical network; otherwise asks for the switch and resolves `false`.
   const requireCanonical = useCallback(() => {
     if (onCanonical) return true
     showNotification(`Backing up records a pointer on ${canonicalName} (chain ${CANONICAL_CHAIN_ID}) — switch to that network to continue.`, 'warning')
-    try { switchNetwork?.(CANONICAL_CHAIN_ID) } catch { /* member can switch manually */ }
-    return false
+    return (async () => {
+      try {
+        await switchNetwork?.(CANONICAL_CHAIN_ID)
+      } catch (e) {
+        showNotification(e?.shortMessage || e?.message || `Switch to ${canonicalName} to continue.`, 'error')
+      }
+      return false
+    })()
   }, [onCanonical, switchNetwork, showNotification, canonicalName])
 
   const backup = useCallback(async () => {
     if (!canSign) { showNotification('Connect your account to back up.', 'warning'); return false }
     if (!available) { showNotification('Backup is not available on this network yet.', 'warning'); return false }
-    if (!requireCanonical()) return false
+    if (!onCanonical && !(await requireCanonical())) return false
     setStatus('backing-up')
     try {
       const keys = await keysFor({ signer, account, loginMethod }) // signature / PRF ceremony (cached for the session)
@@ -247,7 +254,7 @@ export function useDataBackup() {
       showNotification(e?.shortMessage || e?.reason || e?.message || 'Backup failed — your local data is unchanged.', 'error')
       return false // local data never written during backup
     }
-  }, [canSign, signer, account, loginMethod, isPasskey, available, requireCanonical, persistPointer, showNotification])
+  }, [canSign, signer, account, loginMethod, isPasskey, available, onCanonical, requireCanonical, persistPointer, showNotification])
 
   // mode: 'merge' (additive, default, non-destructive) | 'replace'
   // `allowOtherKey`: the member was told the backup is locked with a key that is not the one in use, and went on.
@@ -315,7 +322,7 @@ export function useDataBackup() {
   const remove = useCallback(async () => {
     if (!canSign) { showNotification('Connect your account.', 'warning'); return false }
     if (!available) return false
-    if (!requireCanonical()) return false
+    if (!onCanonical && !(await requireCanonical())) return false
     setStatus('backing-up')
     try {
       await persistPointer('') // clear the pointer
@@ -330,7 +337,7 @@ export function useDataBackup() {
       showNotification(e?.shortMessage || e?.message || 'Could not remove your backup.', 'error')
       return false
     }
-  }, [canSign, account, available, requireCanonical, persistPointer, showNotification])
+  }, [canSign, account, available, onCanonical, requireCanonical, persistPointer, showNotification])
 
   return {
     available,

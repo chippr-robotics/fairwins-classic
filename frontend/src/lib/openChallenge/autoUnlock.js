@@ -8,6 +8,7 @@
  */
 import { deriveFromCode } from '../../utils/claimCode/deriveFromCode.js'
 import { decryptEnvelopeCode } from '../../utils/crypto/envelopeEncryption.js'
+import { readTermsBody } from '../../utils/termsBody.js'
 
 /**
  * Find the saved vault entry whose code unlocks the given wager, if any.
@@ -22,13 +23,13 @@ export function findSavedCode(codes, wagerId) {
 
 /**
  * Decrypt a code-keyed envelope with a saved four-word code, returning display metadata.
- * Throws if the code doesn't unlock the envelope (wrong code / tampered bytes).
+ * Throws if the code doesn't unlock the envelope (wrong code / tampered bytes), and
+ * `TermsUnreadableError` if it does and what is inside is not terms.
  * @param {object} envelope the code-keyed terms envelope
  * @param {string} code the four-word claim code
- * @returns {object} decrypted metadata (`{ description }` when the terms are a plain string)
+ * @returns {object} the terms, as `readTermsBody` returns them
  */
 export function decryptWithCode(envelope, code) {
   const { symKey } = deriveFromCode(code)
-  const terms = decryptEnvelopeCode(envelope, symKey)
-  return typeof terms === 'string' ? { description: terms } : terms
+  return readTermsBody(decryptEnvelopeCode(envelope, symKey))
 }

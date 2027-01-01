@@ -76,3 +76,21 @@ platform also has, a mechanism any tenant can use, a workflow or gate improvemen
 
 What stays here: `tenants/classic/`, `edition-build.yml`, this page, and anything that would
 change the default tenant's behaviour in the platform without the platform asking for it.
+
+## Dependabot
+
+Version updates are off in this fork: every `open-pull-requests-limit` in `.github/dependabot.yml`
+is `0`. Dependencies are changed in the platform and arrive through the upstream sync. A
+version-update pull request here would target the `staging` mirror, which must stay equal to the
+platform's branch, and would run the whole CI for a change that cannot be merged.
+
+Alerts and security updates stay on. They do not use those limits.
+
+When a platform sync changes `.github/dependabot.yml`, keep the limits at `0`.
+
+## Releases
+
+An edition release is cut by hand: Actions ▸ Edition Release ▸ Run workflow on `main`, with a
+version. Tags are `classic-vMAJOR.MINOR.PATCH`; `v*` tags belong to the platform and arrive with
+each sync. See `specs/128-etc-network-edition/contracts/host-contract.md` for what a release
+publishes and what a host does with it.

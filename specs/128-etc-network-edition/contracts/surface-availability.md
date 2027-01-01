@@ -31,6 +31,7 @@ An id with no row throws. "Unknown" must not read as "available".
 | Feature id | Needs | Mordor 63 today | Ethereum Classic 61 today |
 |---|---|---|---|
 | `wagers` | contract `wagerRegistry` | available | absent |
+| `wager-create` (under `wagers`) | somewhere to put encrypted terms (`inline-terms.md`), contract `wagerRegistry` | available | absent |
 | `pools` | contract `wagerPoolFactory` | available | absent |
 | `funding-pools` (under `pools`) | contract `fundingPoolFactory` | absent | absent |
 | `membership` | homeContract `membershipManager` | available | absent |
@@ -40,7 +41,7 @@ An id with no row throws. "Unknown" must not read as "available".
 | `earn` | capability `earn` | absent | absent |
 | `staking` | capability `staking` | absent | absent |
 | `protect` | contract `safeProposalHub` | available | available |
-| `miniapps` | homeContract `miniAppRegistry` | available | absent |
+| `miniapps` | IPFS reading on, homeContract `miniAppRegistry` | available | absent |
 | `token-mint` | `miniapps` and contract `tokenFactory` | available | absent |
 | `clearpath` | `miniapps` and capability `clearpath` | available | absent |
 | `hashperp` | `swap` enabled, contracts `hashPerp` and `hashPerpAccountFactory` | available | absent |
@@ -51,13 +52,19 @@ An id with no row throws. "Unknown" must not read as "available".
 | `bitcoin` | nonEvm `bitcoin`, passkey session, gateway | absent | absent |
 | `cross-chain-recovery` | nonEvm `solana` | absent | absent |
 | `recovery` | none | available | available |
-| `backup` (under `recovery`) | homeContract `backupPointerRegistry` | available | absent |
+| `backup` (under `recovery`) | IPFS reading on, IPFS upload, homeContract `backupPointerRegistry` | with an upload endpoint | absent |
 | `assistant` | gateway, or `assistant-byok` enabled | per deployment | per deployment |
 | `news` | gateway | per deployment | per deployment |
 | `assistant-byok` | `assistant` enabled | not in the edition | not in the edition |
 | `passkey-signup` | `isPasskeySupported(chain)` | absent | absent |
 
 "Available" in the two right-hand columns assumes the `classic` manifest enables the feature.
+
+IPFS reading is on unless a deployment sets `VITE_IPFS_GATEWAY=off`, which removes `miniapps`,
+`token-mint`, `clearpath` and `backup` for every tenant. It removes `wager-create` only for a tenant
+with the built-in accounts, which never stores terms on the network. "With an upload endpoint"
+applies to a tenant with `settings.serviceAccounts: "deployment"`, such as `classic`: the deployment
+sets `VITE_IPFS_UPLOAD_API`. A tenant with the built-in accounts always has one.
 
 ## Rules
 

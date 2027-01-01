@@ -15,6 +15,7 @@
 
 import Papa from 'papaparse'
 import { classLabel, formatPlatformFee, PLATFORM_FEE_STATUS } from './activityClassification'
+import { tenantBrand } from '../../config/tenant'
 
 /** Legacy canonical column order (spec 016), shared with the PDF renderer. */
 export const REPORT_COLUMNS = [
@@ -149,7 +150,7 @@ export function lineItemToRow(item, report) {
  */
 export function render(report) {
   const preamble = [
-    ['FairWins Activity Report'],
+    [`${tenantBrand().displayName} Activity Report`],
     ['Account', report.account],
     ['Network', `${report.networkName}${report.isTestnet ? ' (testnet)' : ''}`],
     ['Chain ID', String(report.chainId ?? '')],

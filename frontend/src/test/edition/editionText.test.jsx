@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { buildAs, readManifest, restoreBuild } from './editionHarness'
+import { buildAs, readManifest, restoreBuild, SERVICE_ENV, stubServices } from './editionHarness'
 
 const chain = vi.hoisted(() => ({ id: 61 }))
 const ACCOUNT = '0x1111111111111111111111111111111111111111'
@@ -87,9 +87,10 @@ const spoken = (root) =>
     ),
   ].join(' \n ')
 
-async function build(chainId) {
+async function build(chainId, services = {}) {
   chain.id = chainId
   buildAs(CLASSIC, chainId)
+  stubServices(services)
   const { NETWORKS } = await import('../../config/networks')
   globalThis.__editionNet = NETWORKS[chainId]
 }
@@ -162,17 +163,20 @@ describe.each([61, 63])('classic on chain %i', (chainId) => {
     expect(foreignIn(text)).toEqual([])
   })
 
-  const modes = chainId === 61 ? ['pay', 'request'] : ['pay', 'request', 'wager']
-  it.each(modes)('home screen, %s', async (mode) => {
-    await build(chainId)
+  // The wager mode is read twice: as a bare RPC build, and with an upload endpoint.
+  const modes = [['pay', {}], ['request', {}], ...(chainId === 61 ? [] : [['wager', {}], ['wager', SERVICE_ENV]])]
+  it.each(modes)('home screen, %s %o', async (mode, services) => {
+    await build(chainId, services)
     const fetchMock = vi.fn(async () => ({ ok: true, json: async () => [] }))
     vi.stubGlobal('fetch', fetchMock)
     const { default: HomeScreen } = await import('../../components/fairwins/HomeScreen')
     render(<MemoryRouter initialEntries={[`/app?mode=${mode}`]}><HomeScreen /></MemoryRouter>)
     const text = spoken(document.body)
     if (mode === 'wager') {
-      expect(text).toContain('Arbitrator')
+      expect(text.includes('Arbitrator')).toBe(true)
       expect(text).not.toContain('Oracle Settles')
+      // An edition that hides what it lacks does not mention the missing service either.
+      expect(text).not.toContain('IPFS')
     }
     expect(foreignIn(text)).toEqual([])
     const asked = fetchMock.mock.calls.map(([url]) => String(url)).join(' ')

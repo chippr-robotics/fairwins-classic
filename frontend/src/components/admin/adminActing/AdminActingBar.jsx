@@ -5,10 +5,17 @@
  * Ledger holds no role of its own is refused until they choose the Safe, so the control that lets
  * them choose it cannot sit behind the gate it unlocks.
  */
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { getAddress } from 'viem'
 import { describeHardwareError } from '../../../lib/hardware/errors'
+import {
+  TREZOR_OFF_TEXT,
+  isTrezorOn,
+  subscribeTrezor,
+  trezorNeedsOptIn,
+  vendorTurnedOff,
+} from '../../../lib/hardware/trezorOptIn'
 import { chainDisplayName } from '../../../lib/custody/chainName'
 import AdminSafeQueue from './AdminSafeQueue'
 import './AdminActingBar.css'
@@ -56,6 +63,7 @@ function SafeFactsLine({ acting, network }) {
 export default function AdminActingBar({ acting }) {
   const [draft, setDraft] = useState(acting.safeAddress ?? '')
   const [draftError, setDraftError] = useState(null)
+  useSyncExternalStore(subscribeTrezor, isTrezorOn) // re-render when Trezor is turned on or off
   const [queueOpen, setQueueOpen] = useState(false)
   const network = acting.chainId != null ? chainDisplayName(acting.chainId) : 'this network'
   const pending = acting.proposals?.queue?.length ?? 0
@@ -143,7 +151,13 @@ export default function AdminActingBar({ acting }) {
           {acting.hardwareEntries.length > 0 ? (
             <>
               <span className="admin-acting-muted">Sign with a device instead:</span>
-              {acting.hardwareEntries.map((entry) => (
+              {acting.hardwareEntries.map((entry) => vendorTurnedOff(entry.vendor) ? (
+                <span key={lower(entry.address)} className="admin-acting-muted">
+                  {entry.label ? `“${entry.label}” ` : ''}
+                  {short(entry.address)}: {TREZOR_OFF_TEXT}{' '}
+                  <Link to="/wallet?tab=custody#custody-offchain">Protect ▸ Off chain</Link>
+                </span>
+              ) : (
                 <button
                   key={lower(entry.address)}
                   type="button"
@@ -159,7 +173,7 @@ export default function AdminActingBar({ acting }) {
             </>
           ) : (
             <span className="admin-acting-muted">
-              To sign with a Ledger or Trezor directly, add it under{' '}
+              To sign with a Ledger or {trezorNeedsOptIn() ? 'Sigil' : 'Trezor'} directly, add it under{' '}
               <Link to="/wallet?tab=custody#custody-offchain">Protect ▸ Off chain</Link> first. A device connected
               through your wallet extension already signs as the connected wallet.
             </span>

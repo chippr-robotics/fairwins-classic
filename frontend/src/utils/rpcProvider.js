@@ -26,6 +26,8 @@
  */
 import { ethers } from 'ethers'
 import { resolveRpcEndpoints } from '../lib/network/rpcEndpoints'
+import { hasNoBuildEndpoint, isSameOriginDefault } from '../config/sameOriginRpc'
+import { assertNode, isNodeLeg } from '../lib/network/nodeCheck'
 import { ensureIssuedAccess, currentTokenFor } from '../lib/network/issuedAccess'
 
 // Ethereum Classic mainnet (61) and Mordor testnet (63).
@@ -67,9 +69,21 @@ function cachedProvider(chainId, key, build) {
  * ethers' own network detection so a misconfigured endpoint fails loudly instead of
  * silently answering for another chain.
  */
-function buildProvider(url, headers, chainId, { staticNetwork = false, preflight = null } = {}) {
+function buildProvider(url, headers, chainId, { staticNetwork = false, preflight = null, memberChosen = false } = {}) {
   const options = {}
   if (chainId != null && NO_BATCH_CHAIN_IDS.has(Number(chainId))) options.batchMaxCount = 1
+
+  // Spec 128: the `same-origin` default is asked for its chain id before anything else is sent to
+  // it. The network is then static: that check is the one this endpoint gets, and ethers' own
+  // detection loop, which retries every second for as long as it fails, never starts.
+  if (!memberChosen && isNodeLeg(chainId, url)) {
+    staticNetwork = true
+    const inner = preflight
+    preflight = async (req) => {
+      await assertNode(chainId, url)
+      return inner ? inner(req) : req
+    }
+  }
 
   let target = url
   if ((headers && Object.keys(headers).length > 0) || preflight) {
@@ -105,7 +119,8 @@ function buildProvider(url, headers, chainId, { staticNetwork = false, preflight
  *
  * @param {string} rpcUrl - default endpoint; used when the chain has no member override
  * @param {number|null} [chainId] - selects the member's route and the batching decision
- * @returns {ethers.JsonRpcProvider|ethers.FallbackProvider}
+ * @returns {ethers.JsonRpcProvider|ethers.FallbackProvider|null} null only in a `same-origin`
+ *   build (spec 128): for a network it has no default for, or with no page to take an origin from
  */
 export function makeReadProvider(rpcUrl, chainId = null) {
   const route = chainId != null ? resolveRpcEndpoints(chainId) : null
@@ -125,6 +140,11 @@ export function makeReadProvider(rpcUrl, chainId = null) {
   const issuedRoute = route?.source === 'issued' && route.primary ? route.primary : null
   const primaryUrl = memberRoute ? memberRoute.url : issuedRoute ? issuedRoute.url : rpcUrl
   const primaryHeaders = memberRoute ? memberRoute.headers : null
+  // Spec 128: this build states no default for the chain, so a URL a caller brought is not one
+  // either. Only the member's own endpoint (or issued access) reads it.
+  if (hasNoBuildEndpoint(chainId) && !memberRoute && !issuedRoute) return null
+  // No page, so no origin. ethers would read an empty URL as http://localhost:8545, a guess.
+  if (!primaryUrl && isSameOriginDefault(chainId)) return null
   const failoverUrl =
     route?.failover && route.failover.url !== primaryUrl ? route.failover.url : null
 
@@ -143,7 +163,10 @@ export function makeReadProvider(rpcUrl, chainId = null) {
   if (!failoverUrl) {
     const key = JSON.stringify(['single', route?.source ?? 'caller', primaryUrl, primaryHeaders])
     return cachedProvider(chainId, key, () =>
-      buildProvider(primaryUrl, primaryHeaders, chainId, { preflight: issuedPreflight }),
+      buildProvider(primaryUrl, primaryHeaders, chainId, {
+        preflight: issuedPreflight,
+        memberChosen: Boolean(memberRoute),
+      }),
     )
   }
 
@@ -152,6 +175,7 @@ export function makeReadProvider(rpcUrl, chainId = null) {
     const primary = buildProvider(primaryUrl, primaryHeaders, chainId, {
       staticNetwork: true,
       preflight: issuedPreflight,
+      memberChosen: Boolean(memberRoute),
     })
     const failover = buildProvider(failoverUrl, null, chainId, { staticNetwork: true })
     const fp = new ethers.FallbackProvider(

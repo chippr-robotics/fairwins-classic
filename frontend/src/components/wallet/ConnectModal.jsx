@@ -21,6 +21,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useWallet } from '../../hooks/useWalletManagement'
 import { useConnectorAvailability } from '../../hooks/useConnectorAvailability'
+import { linkOutAllowed } from '../../config/externalServices'
 import { getWalletLabel, getWalletIconName } from '../../utils/walletLabel'
 import { knownCredentials, isTransactComplete, forgetCredential } from '../../lib/passkey/credentials'
 import { hasSeenExplainer, markExplainerSeen } from '../../lib/passkey/explainer'
@@ -33,6 +34,7 @@ import PasskeyExplainer from './PasskeyExplainer'
 import RecoverAccount from './RecoverAccount'
 import './ConnectModal.css'
 import NavIcon from '../nav/NavIcon'
+import { tenantBrand } from '../../config/tenant'
 
 const TYPE_ORDER = { passkey: 0, walletConnect: 1, injected: 2 }
 const FEATURED_TYPES = new Set(['passkey', 'walletConnect'])
@@ -280,7 +282,7 @@ function ConnectModalDialog() {
         className="connect-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="Connect to FairWins"
+        aria-label={`Connect to ${tenantBrand().displayName}`}
         ref={dialogRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
@@ -290,7 +292,7 @@ function ConnectModalDialog() {
             {step === 'recover'
               ? 'Find your account'
               : step !== 'picker'
-                ? 'Connect to FairWins'
+                ? `Connect to ${tenantBrand().displayName}`
                 : unlockFirst
                   ? 'Unlock your account'
                   : 'Choose an account'}
@@ -326,12 +328,14 @@ function ConnectModalDialog() {
               )}
             </div>
             <div className="connect-modal__footer">
-              <p>
-                New to Web3 wallets?{' '}
-                <a href="https://ethereum.org/en/wallets/" target="_blank" rel="noopener noreferrer">
-                  Learn more
-                </a>
-              </p>
+              {linkOutAllowed('venue') && (
+                <p>
+                  New to Web3 wallets?{' '}
+                  <a href="https://ethereum.org/en/wallets/" target="_blank" rel="noopener noreferrer">
+                    Learn more
+                  </a>
+                </p>
+              )}
               <p>
                 Lost your passkey?{' '}
                 <a href="/wallet?tab=security">Recover with a linked wallet</a>

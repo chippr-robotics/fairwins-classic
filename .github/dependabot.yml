@@ -11,6 +11,10 @@
 # Those PRs must be treated as contract changes: run the byte-diff gate
 # (scripts/codegen/bytecode-digest.js) and expect a NEW baseline to be recorded deliberately, not
 # incidentally. They are grouped separately so they are never mixed into a routine tooling bump.
+# FairWins Classic: version updates are OFF in this fork (every limit below is 0).
+# Dependencies are managed in chippr-robotics/fairwins-platform and arrive here through the
+# upstream sync; a version-update PR here would target the `staging` mirror and run the whole
+# CI for a change that must not be merged. Security updates do not use these limits.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -29,7 +33,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       # Bumping any of these changes deployed bytecode. Isolated so the diff is unmistakable.
       solidity-sources:
@@ -146,7 +150,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
 
   # ── Outside the lockfile (ADR-006, issue #1648) ───────────────────────────────────────────────
   #
@@ -172,7 +176,7 @@ updates:
       - /services/alto-bundler/nginx
     schedule:
       interval: weekly
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     groups:
       base-images:
         patterns: ["*"]
@@ -189,7 +193,7 @@ updates:
       - /services/relay-gateway
     schedule:
       interval: weekly
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     groups:
       compose-images:
         patterns: ["*"]
@@ -213,7 +217,7 @@ updates:
       - /infra/terraform/bootstrap
     schedule:
       interval: weekly
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     groups:
       terraform-providers:
         patterns: ["*"]

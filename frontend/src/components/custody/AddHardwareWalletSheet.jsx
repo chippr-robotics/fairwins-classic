@@ -30,6 +30,7 @@ import { DEFAULT_SIGIL_BRIDGE_URL, loadSigilBridge, saveSigilBridge } from '../.
 // Connect copy is DERIVED from the transport the adapter would open — a phone pairing over
 // Bluetooth must never be told to plug anything in (spec 085 follow-up).
 import { connectGuidance, describeSigilBudget } from '../../lib/hardware/connectCopy'
+import { vendorTurnedOff } from '../../lib/hardware/trezorOptIn'
 import { reportHardwareError } from '../../lib/hardware/errors'
 import { defaultSchemeFor, pagePaths, PATH_SCHEMES } from '../../lib/hardware/derivations'
 import { hardwareWalletVault } from '../../lib/hardware/hardwareAccounts'
@@ -282,7 +283,7 @@ export default function AddHardwareWalletSheet({ open, onClose, onSaved, deps = 
     <div className="hw-step" data-testid="hw-step-vendor">
       <p className="hw-step__lead">Keep funds on a device whose keys never touch this browser.</p>
       <div className="hw-vendor-options">
-        {HARDWARE_VENDOR_ORDER.map((v) => {
+        {HARDWARE_VENDOR_ORDER.filter((v) => !vendorTurnedOff(v)).map((v) => {
           const a = availability(v)
           // The hint names the rail this browser would actually use — USB on a computer,
           // Bluetooth on a phone — or, when there is none, the reason it cannot.

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { parseUnits } from '../../lib/evm/units'
-import { useSwitchChain } from 'wagmi'
+import { useDisclosedSwitchChain } from '../../lib/network/useDisclosedSwitchChain'
 import { useDex } from '../../hooks/useDex'
 import {
   SLIPPAGE_OPTIONS,
@@ -32,6 +32,7 @@ import { formatDecimalForDisplay } from '../../lib/format/amount'
 import TradeTokenSelect from './TradeTokenSelect'
 import TokenNewsCard from '../news/TokenNewsCard'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
+import { linkOutAllowed } from '../../config/externalServices'
 import './TradePanel.css'
 import { isIncompleteOutcome } from '../../lib/chains/receiptOutcome'
 
@@ -95,7 +96,7 @@ function TradePanel() {
   } = useDex()
 
   const { isConnected, chainId, loginMethod } = useWallet()
-  const { switchChainAsync, isPending: switching } = useSwitchChain()
+  const { switchChainAsync, isPending: switching } = useDisclosedSwitchChain()
 
   // The acting account (spec 043 + 062), read-only here: the personal wallet, one
   // of the member's saved multisig vaults, or a recovered legacy account. A vault
@@ -824,7 +825,7 @@ function TradePanel() {
               {providerName} Router ↗
             </a>
           )}
-          {providerUrl && (
+          {providerUrl && linkOutAllowed('venue') && (
             <a href={providerUrl} target="_blank" rel="noopener noreferrer" className="trade-link">
               Open {providerName} ↗
             </a>

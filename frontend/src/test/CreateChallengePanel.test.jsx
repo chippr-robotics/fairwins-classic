@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 // Mock the create flow so the panel renders deterministically (no chain/IPFS).
@@ -7,6 +7,13 @@ vi.mock('../hooks/useOpenChallengeCreate', async (importOriginal) => {
   const actual = await importOriginal()
   return { ...actual, useOpenChallengeCreate: () => ({ createOpenChallenge, busy: false, error: null }) }
 })
+
+// Spec 128: where new terms go. 'ipfs' for the default tenant, as the suite has always run.
+const termsStorage = vi.hoisted(() => ({ current: 'ipfs' }))
+vi.mock('../config/externalServices', async (importOriginal) => ({
+  ...(await importOriginal()),
+  wagerTermsStorage: () => termsStorage.current,
+}))
 
 // Chain capability gate — flip per-test via this holder (drives the oracle pill).
 const capsHolder = { capabilities: { polymarketSidebets: true }, chainId: 137 }
@@ -102,6 +109,64 @@ describe('CreateChallengePanel (spec 053 + spec 064 US3)', () => {
     expect(payload.resolutionType).toBe(OPEN_RESOLUTION_TYPES.Either)
     expect(payload.token).toBe(USDC) // stake token denomination (spec 064)
     expect(await screen.findByText('river tiger kite zoo')).toBeInTheDocument()
+  })
+
+  it('counts bytes where terms are stored on the network, and cannot create over the limit (spec 128)', () => {
+    termsStorage.current = 'inline'
+    try {
+      render(<CreateChallengePanel embedded onClose={() => {}} />)
+      const field = screen.getByLabelText(/what's the wager/i, { selector: 'input' })
+      expect(field).not.toHaveAttribute('maxlength')
+      tapAmount('10')
+      const write = (value) => fireEvent.change(field, { target: { value } })
+      write('é'.repeat(140))
+      expect(field).toHaveAccessibleDescription(/280 of 280 bytes used.*stored permanently on the network/)
+      expect(screen.getByRole('button', { name: /create wager/i })).toBeEnabled()
+      write('é'.repeat(141))
+      expect(field).toHaveAccessibleDescription(/Shorten this by 2 bytes/)
+      expect(screen.getByRole('button', { name: /create wager/i })).toBeDisabled()
+    } finally {
+      termsStorage.current = 'ipfs'
+    }
+  })
+
+  // Nothing on this path is typed, so there is nothing to count or shorten (spec 128).
+  describe('a market challenge whose terms are stored on the network', () => {
+    const permanent = /stored permanently on the network/
+    const question = eligibleMarket.question
+    beforeEach(() => { termsStorage.current = 'inline' })
+    afterEach(() => { termsStorage.current = 'ipfs'; eligibleMarket.question = question })
+
+    const pick = (text, side) => {
+      eligibleMarket.question = text
+      render(<CreateChallengePanel embedded onClose={() => {}} />)
+      fireEvent.click(screen.getByRole('radio', { name: /^event$/i }))
+      fireEvent.click(screen.getByText('pick eligible'))
+      fireEvent.click(screen.getByRole('button', { name: side }))
+      tapAmount('10')
+    }
+
+    it('says the terms stay, before anything can be signed, and takes a question over the typed limit', () => {
+      pick('é'.repeat(141), /taking yes/i)
+      expect(screen.getByText(permanent)).toBeInTheDocument()
+      expect(document.body.textContent).not.toMatch(/Shorten|bytes used/)
+      expect(screen.getByRole('button', { name: /create wager/i })).toBeEnabled()
+    })
+
+    it('says a market is too long to store, and cannot create it', () => {
+      pick('x'.repeat(600), /taking yes/i)
+      expect(screen.getByText(/This market’s details are too long to store on the network in this copy of the app/)).toHaveAttribute('role', 'status')
+      expect(document.body.textContent).not.toMatch(/Shorten/)
+      expect(screen.getByRole('button', { name: /create wager/i })).toBeDisabled()
+      expect(createOpenChallenge).not.toHaveBeenCalled()
+    })
+
+    it('says neither where terms go to IPFS', () => {
+      termsStorage.current = 'ipfs'
+      pick('x'.repeat(600), /taking yes/i)
+      expect(screen.queryByText(permanent)).toBeNull()
+      expect(screen.getByRole('button', { name: /create wager/i })).toBeEnabled()
+    })
   })
 
   it('passes the selected stake token to the create hook (spec 064 US3)', async () => {

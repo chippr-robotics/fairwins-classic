@@ -1,0 +1,242 @@
+name: Edition Release
+
+# Publishes the Ethereum Classic edition (spec 128) as `classic-vMAJOR.MINOR.PATCH`: one tarball per
+# network and SHA256SUMS, which a host pins at its own build time
+# (specs/128-etc-network-edition/contracts/host-contract.md).
+#
+# MANUAL DISPATCH ONLY. A tag a host has pinned cannot be withdrawn, so no push, merge or schedule
+# may cut one. `dry_run` defaults to true: it builds and uploads artifacts named `-dryrun`, whose
+# EDITION.json says `release: false`, and tags nothing.
+#
+# The edition's tags are its own: the platform's `v*` tags arrive here with every upstream sync.
+# Its own file, so the platform's release workflows are untouched and upstream merges cannot conflict.
+# No `continue-on-error` anywhere below (constitution IV).
+#
+# Dispatch inputs reach the shell only through `env`, never by interpolation into a script.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Edition version, MAJOR.MINOR.PATCH (no "v", no prefix)'
+        required: true
+        type: string
+      dry_run:
+        description: 'Build and upload artifacts only; no tag, no release'
+        required: false
+        type: boolean
+        default: true
+
+# Two dispatches must not race for one tag. Never cancelled: a run may be half way through publishing.
+concurrency:
+  group: edition-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, package and verify
+    if: github.repository == 'chippr-robotics/fairwins-classic'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      # A failing step, not a job `if:`: a skipped run would look like nothing was wrong.
+      - name: Only from main, with a well-formed version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::An edition is built from main only, not from $GITHUB_REF."
+            exit 1
+          fi
+          if ! [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::version must be MAJOR.MINOR.PATCH."
+            exit 1
+          fi
+
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          # Every tag: the platform version and the newest classic-v* tag are read from them.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'package-lock.json'  # single root lockfile (spec 075)
+
+      - name: Install frontend dependencies
+        run: npm ci --workspace frontend --include-workspace-root=false
+
+      - name: Edition tests
+        run: npm run test:edition
+
+      - name: Build both networks
+        env:
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          flags=(--version "$VERSION" --rpc same-origin)
+          # --release refuses a draft tenant, a used version and a commit that is not on main.
+          if [ "$DRY_RUN" = "false" ]; then flags+=(--release); fi
+          npm run build:edition -- classic 61 "${flags[@]}"
+          npm run build:edition -- classic 63 "${flags[@]}"
+
+      - name: Package
+        id: package
+        run: npm run package:edition -- dist/edition/classic-61 dist/edition/classic-63
+
+      - name: Verify the packages as a host would
+        env:
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          release=false
+          if [ "$DRY_RUN" = "false" ]; then release=true; fi
+          (cd dist/edition/packages && sha256sum -c --strict SHA256SUMS)
+          node scripts/edition/verify-packages.js --commit "$GITHUB_SHA" --version "$VERSION" \
+            --release "$release" --chains 61,63
+
+      # Uploaded in both modes, and even if verification failed, so the bytes can be inspected.
+      - name: Upload the packages
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: fairwins-classic-${{ inputs.version }}${{ inputs.dry_run && '-dryrun' || '' }}
+          path: dist/edition/packages/
+          if-no-files-found: error
+
+  publish:
+    name: Tag and publish the release
+    needs: build
+    if: github.repository == 'chippr-robotics/fairwins-classic' && inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Lets the owner require a reviewer: Settings, Environments, edition-release. Without that
+    # setting it gates nothing; GitHub creates the environment, unprotected, on the first run.
+    environment: edition-release
+    permissions:
+      contents: write        # the tag and the release
+      id-token: write        # Sigstore certificate for the provenance attestation
+      attestations: write    # storing that attestation
+
+    env:
+      VERSION: ${{ inputs.version }}
+
+    steps:
+      - name: Only from main
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::An edition is released from main only, not from $GITHUB_REF."
+            exit 1
+          fi
+
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Download the packages
+        uses: actions/download-artifact@v8
+        with:
+          name: fairwins-classic-${{ inputs.version }}
+          path: ${{ runner.temp }}/packages
+
+      - name: Verify what will be published
+        run: |
+          set -euo pipefail
+          node scripts/edition/verify-packages.js --dir "$RUNNER_TEMP/packages" --commit "$GITHUB_SHA" \
+            --version "$VERSION" --release true --chains 61,63
+
+      - name: Neither the tag nor a release for it may exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="classic-v$VERSION"
+          status=0
+          git ls-remote --exit-code --tags origin "refs/tags/$tag" || status=$?
+          # --exit-code: 0 found, 2 not found. Anything else means the remote could not be read.
+          if [ "$status" -ne 2 ]; then
+            echo "::error::$tag exists, or the remote could not be read (status $status)."
+            exit 1
+          fi
+          # Drafts have no tag, and are listed only to a token with contents: write.
+          drafts="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$tag\") | .id")"
+          if [ -n "$drafts" ]; then
+            echo "::error::A release for $tag is left over from an earlier run. Delete the draft" \
+              "(gh release delete $tag --repo $GITHUB_REPOSITORY --yes, once per draft) and dispatch again."
+            exit 1
+          fi
+
+      # Before anything is created, so a failure here leaves nothing behind.
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ runner.temp }}/packages/*.tar.gz
+
+      # A draft has no tag. The tag is made by publishing, so it cannot exist without its release.
+      # --repo is explicit everywhere: in a fork, gh may otherwise act on the parent repository.
+      - name: Create a draft release with the assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          {
+            echo "FairWins Classic $VERSION, built from $GITHUB_SHA."
+            echo
+            echo "Host contract: specs/128-etc-network-edition/contracts/host-contract.md"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/packages/SHA256SUMS"
+            echo '```'
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "classic-v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "FairWins Classic $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
+            "$RUNNER_TEMP"/packages/*.tar.gz "$RUNNER_TEMP/packages/SHA256SUMS"
+
+      - name: Check the draft's assets by downloading them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download "classic-v$VERSION" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/draft"
+          # Same names, then every digest against the sums that were built and verified.
+          diff <(ls -A "$RUNNER_TEMP/packages") <(ls -A "$RUNNER_TEMP/draft")
+          cmp "$RUNNER_TEMP/packages/SHA256SUMS" "$RUNNER_TEMP/draft/SHA256SUMS"
+          (cd "$RUNNER_TEMP/draft" && sha256sum -c --strict SHA256SUMS)
+
+      - name: Publish, which creates the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="classic-v$VERSION"
+          # If the tag is there already, publishing would attach the release to it and ignore --target.
+          status=0
+          git ls-remote --exit-code --tags origin "refs/tags/$tag" || status=$?
+          if [ "$status" -ne 2 ]; then
+            echo "::error::$tag appeared while the draft was being prepared (status $status). Nothing was published."
+            exit 1
+          fi
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --target "$GITHUB_SHA"
+          published="$(git ls-remote --exit-code --tags origin "refs/tags/$tag" | cut -f1)"
+          if [ "$published" != "$GITHUB_SHA" ]; then
+            echo "::error::$tag points at $published, not at the built commit $GITHUB_SHA."
+            exit 1
+          fi

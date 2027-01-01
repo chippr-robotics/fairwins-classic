@@ -11,6 +11,7 @@
 import { useState, useCallback, useContext, useEffect, useMemo, useRef } from 'react'
 import { useWallet } from './useWalletManagement'
 import { UIContext } from '../contexts/UIContext.js'
+import { isEnvelopeShaped, readTermsBody, TERMS_UNREADABLE_TEXT, TermsUnreadableError } from '../utils/termsBody'
 import {
   // X25519 (v1.0) functions
   deriveKeyPair,
@@ -34,6 +35,7 @@ import {
   // Utilities
   canDecrypt,
   getRecipients,
+  isCodeEnvelope,
   isEncryptedEnvelope
 } from '../utils/crypto/envelopeEncryption.js'
 import {
@@ -560,6 +562,8 @@ export function useEncryption() {
     if (!account) {
       throw new Error('Wallet not connected')
     }
+    // Before any signature: no key opens an envelope in a form this app does not know.
+    if (!isEncryptedEnvelope(envelope)) throw new TermsUnreadableError()
 
     // Get the envelope's signing version
     const envelopeVersion = getEnvelopeSigningVersion(envelope)
@@ -589,7 +593,7 @@ export function useEncryption() {
     // on the not-yet-flushed keyPairs state, so a single ceremony unlocks the wager.
     const kp = init?.keyPairs || (keyPairs.x25519?.privateKey ? keyPairs : keyPairsRef.current)
     if (kp?.x25519?.privateKey && kp?.xwing?.secretKey) {
-      return openEnvelope(envelope, account, kp)
+      return readTermsBody(openEnvelope(envelope, account, kp))
     }
 
     // Last-resort signer-based decryption for v1.0 only (shouldn't happen after
@@ -597,7 +601,7 @@ export function useEncryption() {
     if (!signer) {
       throw new Error('No signer available')
     }
-    return decryptMarketMetadata(envelope, account, signer)
+    return readTermsBody(await decryptMarketMetadata(envelope, account, signer))
   }, [signer, account, keyPairs, cachedVersion, isPasskey, ensureInitialized, initializeKeys])
 
   /**
@@ -1007,6 +1011,8 @@ export function useLazyMarketDecryption(markets) {
           canView: true,  // Allow retry
           decryptedMetadata: null,
           decryptionError: errorMsg,
+          // Trying again would open the same bytes.
+          ...(errorMsg === TERMS_UNREADABLE_TEXT ? { termsUnreadable: true } : {}),
           isDecrypting: false,
         }
       }
@@ -1075,6 +1081,11 @@ export function useLazyMarketDecryption(markets) {
 
     // Not encrypted?
     if (!isEncrypted(envelope)) {
+      // Sealed by something this app does not know. A code-keyed envelope is opened elsewhere.
+      if (isEnvelopeShaped(envelope) && !isCodeEnvelope(envelope)) {
+        setDecryptionErrors(prev => new Map(prev).set(marketIdStr, TERMS_UNREADABLE_TEXT))
+        throw new TermsUnreadableError()
+      }
       return envelope
     }
 
@@ -1159,6 +1170,11 @@ export function useLazyMarketDecryption(markets) {
     })
   }, [])
 
+  // The same for an envelope that opened out of band and holds no terms.
+  const markTermsUnreadable = useCallback((marketId) => {
+    setDecryptionErrors(prev => new Map(prev).set(String(marketId), TERMS_UNREADABLE_TEXT))
+  }, [])
+
   // Check if a specific market is currently decrypting
   const isMarketDecrypting = useCallback((marketId) => {
     return decryptingIds.has(String(marketId))
@@ -1224,6 +1240,7 @@ export function useLazyMarketDecryption(markets) {
 
     // Inject an out-of-band decryption (open challenges — code-keyed terms)
     setDecryptedMetadata,
+    markTermsUnreadable,
 
     // Check if a specific market is currently decrypting
     isMarketDecrypting,

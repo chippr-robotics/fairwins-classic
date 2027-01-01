@@ -19,6 +19,7 @@ import { recordTransfer, updateTransfer, TRANSFER_STATUS } from '../lib/transfer
 import { appendClientRecord } from '../data/ledger'
 import { transferRecordToEntry } from '../data/ledger/sources/transferLedgerSource'
 import { OUTCOME_UNRESOLVED, isIncompleteOutcome } from '../lib/chains/receiptOutcome'
+import { hasNoBuildEndpoint } from '../config/sameOriginRpc'
 
 /**
  * Mirror a transfer record (or a status transition) into the append-only
@@ -117,7 +118,7 @@ export function useTransfer() {
   // Rebuilt when the member repoints this network (spec 069).
   const readProvider = useMemo(() => {
     const net = getNetwork(chainId)
-    const rpcProvider = net?.rpcUrl ? makeReadProvider(net.rpcUrl, chainId) : null
+    const rpcProvider = net?.rpcUrl || hasNoBuildEndpoint(chainId) ? makeReadProvider(net?.rpcUrl, chainId) : null
     return isPasskey ? (rpcProvider || provider) : (provider || rpcProvider)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chainId, isPasskey, provider, endpointRevision])

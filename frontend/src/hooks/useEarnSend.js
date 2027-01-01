@@ -28,7 +28,7 @@
  * ─────────────────────────────────────────────────────────────────────────────────────
  */
 import { useCallback, useEffect, useRef } from 'react'
-import { useSwitchChain } from 'wagmi'
+import { useDisclosedSwitchChain } from '../lib/network/useDisclosedSwitchChain'
 import { useWallet } from './useWalletManagement'
 import { useEffectiveAccount } from './useEffectiveAccount'
 import { NETWORKS } from '../config/networks'
@@ -63,7 +63,7 @@ export function earnActingRefusal(acting) {
 
 export function useEarnSend() {
   const wallet = useWallet() || {}
-  const { switchChainAsync } = useSwitchChain()
+  const { switchChainAsync } = useDisclosedSwitchChain()
   const acting = useEffectiveAccount()
   const isPasskey = wallet.loginMethod === 'passkey'
 

@@ -66,6 +66,21 @@ as a blocked popup), `getAddresses` is one popup round-trip for a whole page, an
 no-op because the popup lifecycle is per-call. The caller owns the session and must `close()` it
 when the flow ends — the sheet's teardown does — so the transport is released for other tabs.
 
+### Trezor can be opt-in (spec 128)
+
+Trezor Connect is a third party's website: a hidden `connect.trezor.io` iframe plus a popup, given
+this site's origin and the tenant's support e-mail. With `settings.trezor: "opt-in"` in the tenant
+manifest (the `classic` edition), Trezor stays hidden until the member turns it on in Protect ▸ Off
+chain. Absent, or `"listed"`, it is always on and no setting is shown.
+
+- `lib/hardware/trezorOptIn.js` holds the choice: `fw_global_prefs.trezor_enabled`, per device, not
+  in the backup. `connectHardware` refuses first (`VENDOR_TURNED_OFF`), and `trezorAdapter.js` checks
+  again before each SDK call. Turning it off disposes the SDK and its iframe.
+- Saved Trezor accounts are never filtered out. They are in the backup and the choice is not, so a
+  saved account beside a switch that is off is normal: its row says so, and the signing dialog offers
+  "Turn on Trezor and connect", which continues the waiting action.
+- The CSP keeps `frame-src https://connect.trezor.io`. A static policy cannot follow the choice.
+
 ### Which rail a Ledger uses (and why the copy follows it)
 
 Transport selection is **capability-driven and lives inside the adapter** — `ledgerTransportKind`

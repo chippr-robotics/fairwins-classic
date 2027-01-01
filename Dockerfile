@@ -70,7 +70,28 @@ ARG VITE_RPC_URL_ARBITRUM
 # wallet transport); the global VITE_RPC_URL above never reaches either, so without this ARG the
 # production build had no way to give Polygon anything but the publicnode default.
 ARG VITE_RPC_URL_POLYGON
+# The Ethereum Classic edition (spec 128): build with VITE_TENANT_ID=classic and VITE_NETWORK_ID=61
+# or 63. Unset => the committed public endpoints in config/networks.js. The same rule as above: these
+# are public once shipped.
+ARG VITE_RPC_URL_ETC
+ARG VITE_RPC_URL_MORDOR
+# Mordor's ETCswap V3 deployment. Swap stays absent on Mordor unless the factory, router, quoter and
+# wrapped-coin addresses are all set (config/networks.js); the position manager and URL are optional.
+ARG VITE_MORDOR_ETCSWAP_FACTORY
+ARG VITE_MORDOR_ETCSWAP_SWAP_ROUTER
+ARG VITE_MORDOR_ETCSWAP_QUOTER
+ARG VITE_MORDOR_ETCSWAP_POSITION_MANAGER
+ARG VITE_MORDOR_ETCSWAP_URL
+ARG VITE_MORDOR_WETC
+# Overrides the chain that holds backup pointers. It exists for driving backup against a test
+# registry; unset => the tenant's own rule (lib/backup/backupRegistry.js). Leave it unset in a
+# shipped image: changing where pointers live strands members' existing backups.
+ARG VITE_BACKUP_CANONICAL_CHAIN_ID
 ARG VITE_IPFS_GATEWAY
+# Where IPFS uploads are posted (a pinning API speaking Pinata's pinJSONToIPFS): a path on the app's
+# own origin or an https URL. The Classic edition (spec 128) offers no uploads without it; other
+# tenants keep their Pinata default when it is unset. Public once shipped, like every VITE_ value.
+ARG VITE_IPFS_UPLOAD_API
 # v2 WagerRegistry subgraph (Spec 017 / #707) — public, build-time only.
 ARG VITE_SUBGRAPH_URL
 ARG VITE_WAGER_SOURCE
@@ -88,13 +109,15 @@ ARG VITE_BUNDLER_URLS_POLYGON
 # The same, per chain (#1501). One alto process serves one chain, so each chain that gains a bundler
 # needs its own URL — and its own ARG here, because docker DROPS a --build-arg the Dockerfile never
 # declared, with only a warning. Unset => passkeyConfig(<chain>) is null and passkey stays dark
-# there, which is the honest default. ETC 61 and Mordor 63 are deliberately absent: they lack
-# opcodes that block features, and are out of scope for the bundler rollout.
+# there, which is the honest default. ETC 61 and Mordor 63 are not part of the platform's bundler
+# rollout; their ARGs exist so a deployment of the network edition that runs a bundler can name it.
 ARG VITE_BUNDLER_URLS_MAINNET
 ARG VITE_BUNDLER_URLS_OPTIMISM
 ARG VITE_BUNDLER_URLS_BASE
 ARG VITE_BUNDLER_URLS_ARBITRUM
 ARG VITE_BUNDLER_URLS_AMOY
+ARG VITE_BUNDLER_URLS_ETC
+ARG VITE_BUNDLER_URLS_MORDOR
 # Sponsored-paymaster endpoint (spec 050): the relay-gateway's /v1/paymaster. Set => passkey UserOps
 # are gasless (FairWins sponsors gas); unset => the account self-funds and the UI discloses honestly.
 # DELIBERATELY POLYGON + AMOY ONLY. Sponsorship is not being extended with the bundler rollout: on
@@ -138,7 +161,17 @@ ENV VITE_RPC_URL_OPTIMISM=${VITE_RPC_URL_OPTIMISM}
 ENV VITE_RPC_URL_BASE=${VITE_RPC_URL_BASE}
 ENV VITE_RPC_URL_ARBITRUM=${VITE_RPC_URL_ARBITRUM}
 ENV VITE_RPC_URL_POLYGON=${VITE_RPC_URL_POLYGON}
+ENV VITE_RPC_URL_ETC=${VITE_RPC_URL_ETC}
+ENV VITE_RPC_URL_MORDOR=${VITE_RPC_URL_MORDOR}
+ENV VITE_MORDOR_ETCSWAP_FACTORY=${VITE_MORDOR_ETCSWAP_FACTORY}
+ENV VITE_MORDOR_ETCSWAP_SWAP_ROUTER=${VITE_MORDOR_ETCSWAP_SWAP_ROUTER}
+ENV VITE_MORDOR_ETCSWAP_QUOTER=${VITE_MORDOR_ETCSWAP_QUOTER}
+ENV VITE_MORDOR_ETCSWAP_POSITION_MANAGER=${VITE_MORDOR_ETCSWAP_POSITION_MANAGER}
+ENV VITE_MORDOR_ETCSWAP_URL=${VITE_MORDOR_ETCSWAP_URL}
+ENV VITE_MORDOR_WETC=${VITE_MORDOR_WETC}
+ENV VITE_BACKUP_CANONICAL_CHAIN_ID=${VITE_BACKUP_CANONICAL_CHAIN_ID}
 ENV VITE_IPFS_GATEWAY=${VITE_IPFS_GATEWAY}
+ENV VITE_IPFS_UPLOAD_API=${VITE_IPFS_UPLOAD_API}
 ENV VITE_SUBGRAPH_URL=${VITE_SUBGRAPH_URL}
 ENV VITE_WAGER_SOURCE=${VITE_WAGER_SOURCE}
 ENV VITE_RELAYER_URL=${VITE_RELAYER_URL}
@@ -149,6 +182,8 @@ ENV VITE_BUNDLER_URLS_OPTIMISM=${VITE_BUNDLER_URLS_OPTIMISM}
 ENV VITE_BUNDLER_URLS_BASE=${VITE_BUNDLER_URLS_BASE}
 ENV VITE_BUNDLER_URLS_ARBITRUM=${VITE_BUNDLER_URLS_ARBITRUM}
 ENV VITE_BUNDLER_URLS_AMOY=${VITE_BUNDLER_URLS_AMOY}
+ENV VITE_BUNDLER_URLS_ETC=${VITE_BUNDLER_URLS_ETC}
+ENV VITE_BUNDLER_URLS_MORDOR=${VITE_BUNDLER_URLS_MORDOR}
 ENV VITE_SPONSOR_PAYMASTER_POLYGON=${VITE_SPONSOR_PAYMASTER_POLYGON}
 ENV VITE_SPONSOR_PAYMASTER_AMOY=${VITE_SPONSOR_PAYMASTER_AMOY}
 ENV VITE_STAGING_BANNER=${VITE_STAGING_BANNER}

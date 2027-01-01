@@ -48,6 +48,10 @@ import AdminActingLayout from './components/admin/adminActing/AdminActingLayout'
 // dev
 import DevelopmentWarningBanner from './components/ui/DevelopmentWarningBanner'
 import StagingBanner from './components/ui/StagingBanner'
+import { getCurrentChainId } from './config/networks'
+import WalletRpcDisclosure from './components/network/WalletRpcDisclosure'
+import NodeCheckNotice from './components/network/NodeCheckNotice'
+import WalletSwitchConsent from './components/network/WalletSwitchConsent'
 import AppLockOverlay from './components/applock/AppLockOverlay'
 import StaleBuildNotice from './components/native/StaleBuildNotice'
 import NativeDeepLinks from './components/native/NativeDeepLinks'
@@ -144,6 +148,10 @@ function AppContent() {
           on the mainnet staging service it is also the real-funds disclosure. */}
       <StagingBanner />
 
+      {/* Spec 128: a same-origin edition whose serving host cannot be read. */}
+      <NodeCheckNotice />
+      <WalletSwitchConsent />
+
       {/* Development warning banner - always visible */}
       <DevelopmentWarningBanner />
 
@@ -170,6 +178,7 @@ function AppContent() {
           aria-live="assertive"
         >
           <span>{networkError}</span>
+          <WalletRpcDisclosure chainId={getCurrentChainId()} />
           <button
             onClick={handleSwitchNetwork}
             className="switch-network-button"

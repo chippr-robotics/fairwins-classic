@@ -1,11 +1,19 @@
 import { createConfig, createConnector, http } from 'wagmi'
-import { fallback } from 'viem'
+import { custom, fallback } from 'viem'
 import { arbitrum, base, mainnet, optimism, sepolia } from 'wagmi/chains'
 import { injected, walletConnect } from 'wagmi/connectors'
 import { passkeyConnector } from './connectors/passkey'
 import { resolveRpcEndpoints } from './lib/network/rpcEndpoints'
 import { issuedFetchFor } from './lib/network/issuedAccess'
+import { isNodeLeg, nodeCheckedFetch } from './lib/network/nodeCheck'
+import {
+  hasNoBuildEndpoint,
+  isSameOriginDefault,
+  resolveBuildRpcUrl,
+  walletRpcUrl,
+} from './config/sameOriginRpc'
 import { tenantBrand } from './config/tenant'
+import { walletConnectProjectId } from './config/externalServices'
 import { PRIMARY_CHAIN_ID, isSupportedChainId } from './config/networks'
 
 // Define Hoodi — Ethereum's long-lived proof-of-stake testnet (spec 048). Not a
@@ -135,14 +143,15 @@ const networkId = import.meta.env.VITE_NETWORK_ID
 // Optional global RPC override. Left undefined when VITE_RPC_URL is unset so
 // each chain's transport falls back to its own default rpcUrls (a hardcoded
 // Amoy default here would otherwise leak into the Polygon transport).
-const rpcUrl = import.meta.env.VITE_RPC_URL || undefined
+const rpcUrl = resolveBuildRpcUrl(import.meta.env.VITE_RPC_URL) || undefined
 
-// Get WalletConnect project ID from environment
-// Using a fallback demo project ID if none is provided to ensure WalletConnect option is always available
-const walletConnectProjectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID || 'e7a122e5963ecec9bb2ab09e08bca54f'
+// The WalletConnect project id: the deployment's, else the product's fallback. `null` for a tenant
+// with no built-in service accounts whose deployment set none (spec 128): the connector is then not
+// registered, so nothing contacts WalletConnect's hosts.
+const projectId = walletConnectProjectId()
 
 // Warn if using fallback project ID (only in development)
-if (!import.meta.env.VITE_WALLETCONNECT_PROJECT_ID && import.meta.env.DEV) {
+if (projectId && !import.meta.env.VITE_WALLETCONNECT_PROJECT_ID && import.meta.env.DEV) {
   console.warn(
     'WalletConnect: Using fallback project ID. For production, please set VITE_WALLETCONNECT_PROJECT_ID in your .env file. ' +
     'Get your project ID at https://cloud.walletconnect.com'
@@ -226,6 +235,17 @@ function inertWalletConnectStub() {
   }))
 }
 
+function noEndpoint() {
+  return custom(
+    {
+      async request() {
+        throw new Error('No RPC endpoint is configured for this chain.')
+      },
+    },
+    { retryCount: 0 },
+  )
+}
+
 /**
  * Transport for one chain, honouring the member's own endpoint (spec 069).
  *
@@ -241,9 +261,21 @@ function inertWalletConnectStub() {
  * implying an instant switch.
  */
 function transportFor(chainId, defaultUrl) {
-  const envUrl = networkId === chainId ? rpcUrl : undefined
-  const fallbackUrl = envUrl || defaultUrl || undefined
+  // `VITE_RPC_URL` never replaces a `same-origin` default: it would be read unchecked.
+  const envUrl = networkId === chainId && !isSameOriginDefault(chainId) ? rpcUrl : undefined
   const route = resolveRpcEndpoints(chainId)
+  // Spec 128: with a `same-origin` default the curated public URL passed in is not this build's
+  // default, and must not stand behind it.
+  const sameOrigin = isSameOriginDefault(chainId)
+  // Nor is it for a network such a build states no default for.
+  const noDefault = hasNoBuildEndpoint(chainId)
+  const fallbackUrl =
+    envUrl || (sameOrigin ? route.defaultUrl : noDefault ? undefined : defaultUrl) || undefined
+  // A leg that is that default is asked for its chain id before it is used.
+  const leg = (url, options) => {
+    if (isNodeLeg(chainId, url)) return http(url, { ...options, fetchFn: nodeCheckedFetch(chainId) })
+    return options ? http(url, options) : http(url)
+  }
 
   if (route.source !== 'member' || !route.primary) {
     // Pre-069 behavior when the chain declares no build failover: `http()` with no URL lets
@@ -262,8 +294,14 @@ function transportFor(chainId, defaultUrl) {
     // Same properties as the ethers rail's preflight: rotation never rebuilds a transport, and
     // the FAILOVER leg is built plain, so a credential never fans out to a second host and an
     // issued endpoint going dark degrades to the public route mid-request.
-    const primary = http(primaryUrl, { fetchFn: issuedFetchFor(chainId) })
-    if (failoverUrl) return fallback([primary, http(failoverUrl)])
+    // No endpoint to use: `http()` with no URL would use the chain's public one.
+    if ((sameOrigin || noDefault) && !primaryUrl) return noEndpoint()
+    const primary = http(primaryUrl, {
+      fetchFn: sameOrigin
+        ? issuedFetchFor(chainId, { fetchImpl: nodeCheckedFetch(chainId) })
+        : issuedFetchFor(chainId),
+    })
+    if (failoverUrl) return fallback([primary, leg(failoverUrl)])
     return primary
   }
 
@@ -271,9 +309,9 @@ function transportFor(chainId, defaultUrl) {
     ? { fetchOptions: { headers: route.primary.headers } }
     : undefined
   const transports = [http(route.primary.url, options)]
-  if (route.failover) transports.push(http(route.failover.url))
+  if (route.failover) transports.push(leg(route.failover.url))
   if (fallbackUrl && fallbackUrl !== route.primary.url && fallbackUrl !== route.failover?.url) {
-    transports.push(http(fallbackUrl))
+    transports.push(leg(fallbackUrl))
   }
   return fallback(transports)
 }
@@ -311,9 +349,24 @@ const DECLARED_CHAINS = [
 // When the bound removes Polygon, the build's own network goes first, because wagmi treats the
 // first entry as its default chain and an entry the build is not for must not hold that place.
 const boundChains = DECLARED_CHAINS.filter((chain) => isSupportedChainId(chain.id))
-export const chains = boundChains.some((chain) => chain.id === polygon.id)
+const orderedChains = boundChains.some((chain) => chain.id === polygon.id)
   ? boundChains
   : [...boundChains].sort((a, b) => Number(b.id === networkId) - Number(a.id === networkId))
+
+// Spec 128: a chain's `rpcUrls` is what a wallet is handed on `wallet_addEthereumChain` (and what
+// WalletConnect maps it to), so a `same-origin` build must not leave a public host there unsaid.
+// The same object comes back wherever nothing changes.
+//
+// A limit of the node check (lib/network/nodeCheck.js): the WalletConnect connector builds its own
+// `rpcMap` from this URL (or the transport's) and reads through it with its own client, so what a
+// member signs through WalletConnect is not held by that check. Only where the deployment set a
+// WalletConnect project id.
+export const chains = orderedChains.map((chain) => {
+  const publicUrl = chain.rpcUrls.default.http[0]
+  const url = walletRpcUrl(chain.id, publicUrl)
+  if (url === publicUrl) return chain
+  return { ...chain, rpcUrls: { default: { http: [url] }, public: { http: [url] } } }
+})
 
 // A transport only for a chain that is registered. Each entry is a function so that nothing is
 // resolved for a chain outside the bound: no endpoint lookup, no member override read, no route.
@@ -334,20 +387,24 @@ export const config = createConfig({
     injected({
       shimDisconnect: true,
     }),
-    // WalletConnect is always available for hardware wallet and mobile wallet support.
-    // Cypress gets the inert stub above — see its comment for why.
-    isCypressRun()
-      ? inertWalletConnectStub()
-      : walletConnect({
-          projectId: walletConnectProjectId,
-          metadata: {
-            name: tenantBrand().displayName,
-            description: tenantBrand().tagline || tenantBrand().displayName,
-            url: appUrl,
-            icons: [`${appUrl}${tenantBrand().logoMark}`]
-          },
-          showQrModal: true,
-        }),
+    // WalletConnect, for hardware wallet and mobile wallet support, wherever there is a project
+    // id for it. Cypress gets the inert stub above — see its comment for why.
+    ...(projectId
+      ? [
+          isCypressRun()
+            ? inertWalletConnectStub()
+            : walletConnect({
+                projectId,
+                metadata: {
+                  name: tenantBrand().displayName,
+                  description: tenantBrand().tagline || tenantBrand().displayName,
+                  url: appUrl,
+                  icons: [`${appUrl}${tenantBrand().logoMark}`]
+                },
+                showQrModal: true,
+              }),
+        ]
+      : []),
     // Passkey smart accounts (spec 041) — first-class connector beside the
     // classic wallets; capability-gated per network (FR-001/FR-004).
     passkeyConnector(),

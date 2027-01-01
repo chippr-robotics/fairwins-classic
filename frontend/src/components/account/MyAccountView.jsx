@@ -17,6 +17,8 @@ import FreshnessIndicator from './FreshnessIndicator'
 import WalletUtilitiesPanel from './WalletUtilitiesPanel'
 import EmptyState from './EmptyState'
 import './MyAccountView.css'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
+import { wagerTermsStorage } from '../../config/externalServices'
 
 /**
  * MyAccountView — the unified Account tab body (spec 074, replacing the
@@ -91,7 +93,9 @@ function MyAccountView() {
     disconnectWallet()
     navigate('/app')
   }
-  const goCreate = () => navigate('/app')
+  // Spec 128: no "Create a wager" where this build cannot create one.
+  const createOffered = isSurfaceOffered('wager-create') && wagerTermsStorage()
+  const goCreate = createOffered ? () => navigate('/app') : undefined
 
   // The account selection (cards + view switcher) stays frozen at the top
   // while the view below scrolls. It pins under the site header — itself
@@ -172,7 +176,7 @@ function MyAccountView() {
         <EmptyState
           title="No activity yet"
           message="Your wagers, transfers, earn, pool, and membership activity will appear here."
-          ctaLabel="Create a wager"
+          ctaLabel={createOffered ? 'Create a wager' : undefined}
           onCta={goCreate}
         />
       )
@@ -214,7 +218,7 @@ function MyAccountView() {
           compact
           title="No wager activity yet"
           message="Create or accept your first wager to start building your performance stats."
-          ctaLabel="Create a wager"
+          ctaLabel={createOffered ? 'Create a wager' : undefined}
           onCta={goCreate}
         />
       )

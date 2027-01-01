@@ -8,7 +8,8 @@ import { getAddress } from '../lib/evm/address'
 import { useWeb3 } from './useWeb3'
 import { WAGER_REGISTRY_ABI } from '../abis/WagerRegistry'
 import { getContractAddressForChain, getContractAddress } from '../config/contracts'
-import { uploadEncryptedEnvelope, buildEncryptedIpfsReference } from '../utils/ipfsService'
+import { assertInlineTerms, inlineMarketProblem, inlineTermsProblem, storeWagerTerms } from '../utils/wagerTerms'
+import { wagerTermsStorage } from '../config/externalServices'
 import { generateCode, normalizeCode } from '../utils/claimCode/wordlist.js'
 import { deriveFromCode } from '../utils/claimCode/deriveFromCode.js'
 import { encryptEnvelopeCode } from '../utils/crypto/envelopeEncryption.js'
@@ -41,8 +42,8 @@ export const OPEN_RESOLUTION_TYPES = { Either: 0, ThirdParty: 3, Polymarket: 4, 
 
 /**
  * Create-an-open-challenge flow (feature 024). Generates a four-word claim code, derives the on-chain
- * commitment (claimAuthority) and the symmetric terms key, seals the terms under a code-keyed envelope to
- * IPFS, and calls createOpenWager. Silver+ membership is enforced on-chain (surfaced as a friendly revert).
+ * commitment (claimAuthority) and the symmetric terms key, seals the terms under a code-keyed envelope on
+ * IPFS (or in the on-chain reference, utils/wagerTerms.js), and calls createOpenWager. Silver+ membership is enforced on-chain (surfaced as a friendly revert).
  *
  * Returns { code, wagerId, txHash } — the code is shown ONCE for the creator to save/share out-of-band; it
  * is never sent anywhere.
@@ -60,6 +61,16 @@ export function useOpenChallengeCreate() {
       const actor = address || account
       const readProvider = provider || signer?.provider
       if (!actor || !readProvider) throw new Error('Connect your wallet to create an open challenge.')
+      const description = form.description || 'Open challenge'
+      const inline = wagerTermsStorage() === 'inline'
+      // Oracle-settled challenges (spec 041) seal the market metadata alongside the
+      // description so a code-holder can read the bet (question, outcome labels, side)
+      // even when live market data is unreachable. The on-chain fields
+      // (resolutionType / polymarketConditionId / creatorIsYes) stay authoritative —
+      // the claimant view cross-checks this block against them. Never on-chain plaintext:
+      // a public market reference would break code-gated indistinguishability (spec 024).
+      const body = { description, ...(form.oracleMeta ? { oracle: form.oracleMeta } : {}) }
+      if (inline) assertInlineTerms(form.oracleMeta ? inlineMarketProblem(body) : inlineTermsProblem(description))
 
       const net = chainId != null ? { chainId } : await readProvider.getNetwork()
       const execChainId = Number(net.chainId)
@@ -85,27 +96,17 @@ export function useOpenChallengeCreate() {
       const code = generateCode()
       const { claimAddress, symKey } = deriveFromCode(code)
 
-      // 2. Seal the private terms under the code-derived key and pin to IPFS.
-      onProgress({ step: 'upload', message: 'Encrypting and uploading terms…' })
+      // 2. Seal the private terms under the code-derived key and store them.
+      onProgress({ step: 'upload', message: inline ? 'Encrypting terms…' : 'Encrypting and uploading terms…' })
       const termsDoc = getCurrentDocument('terms')
       const termsVersion = termsDoc ? { id: termsDoc.id, hash: termsDoc.hash } : null
-      // Oracle-settled challenges (spec 041) seal the market metadata alongside the
-      // description so a code-holder can read the bet (question, outcome labels, side)
-      // even when live market data is unreachable. The on-chain fields
-      // (resolutionType / polymarketConditionId / creatorIsYes) stay authoritative —
-      // the claimant view cross-checks this block against them. Never on-chain plaintext:
-      // a public market reference would break code-gated indistinguishability (spec 024).
       const envelope = encryptEnvelopeCode(
-        {
-          description: form.description || 'Open challenge',
-          createdAt: new Date().toISOString(),
-          ...(form.oracleMeta ? { oracle: form.oracleMeta } : {}),
-        },
+        // The block already dates a wager, and every byte stored on the network is paid for.
+        inline ? body : { ...body, createdAt: new Date().toISOString() },
         symKey,
         termsVersion
       )
-      const { cid } = await uploadEncryptedEnvelope(envelope, { marketType: 'openChallenge' })
-      const metadataReference = buildEncryptedIpfsReference(cid)
+      const { reference: metadataReference } = await storeWagerTerms(envelope, { marketType: 'openChallenge' })
       const metadataHash = keccak256(stringToHex(metadataReference))
 
       // 3. Approve the stake token (max) if needed.

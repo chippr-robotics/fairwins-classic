@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import './DevelopmentWarningBanner.css'
+import { linkOutAllowed } from '../../config/externalServices'
 
 const DEV_WARNING_DISMISSED_KEY = 'dev_warning_banner_dismissed'
 const DEV_BANNER_HEIGHT_VAR = '--dev-banner-height'
@@ -105,16 +106,21 @@ function DevelopmentWarningBanner() {
     >
       <div className="dev-warning-content">
         <span className="dev-warning-text">
-          This site is under active development.{' '}
-          <a
-            href="https://chipprbots.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="dev-warning-link"
-          >
-            Visit chipprbots.com
-          </a>
-          {' '}for updates.
+          This site is under active development.
+          {linkOutAllowed('venue') && (
+            <>
+              {' '}
+              <a
+                href="https://chipprbots.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="dev-warning-link"
+              >
+                Visit chipprbots.com
+              </a>
+              {' '}for updates.
+            </>
+          )}
         </span>
         <button
           className="dev-warning-close"

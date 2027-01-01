@@ -40,6 +40,7 @@ vi.mock('@trezor/connect-web', () => ({ default: { default: trezorApi } }))
 vi.mock('../../config/tenant', () => ({
   tenantBrand: () => ({ appUrl: 'https://fairwins.app' }),
   tenantLinks: () => ({ support: { email: 'support@example.com' } }),
+  getActiveTenant: () => ({ settings: {} }),
 }))
 
 import { connectHardware } from '../../lib/hardware/adapters'

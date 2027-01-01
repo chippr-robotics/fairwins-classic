@@ -126,3 +126,36 @@ test("MUST-FAIL: an unknown policy for unavailable surfaces", () => {
   m.settings.unavailableSurfaces = "grey-out";
   rejects(validateManifest("classic", m, features()), /unavailableSurfaces must be one of disclose, hide/);
 });
+
+test("classic brings no service accounts of its own; the default tenant uses the built-in ones", () => {
+  assert.equal(manifest("classic").settings.serviceAccounts, "deployment");
+  assert.equal(manifest("fairwins").settings.serviceAccounts, undefined);
+});
+
+test("MUST-FAIL: an unknown policy for service accounts", () => {
+  const m = manifest("classic");
+  m.settings.serviceAccounts = "none";
+  rejects(validateManifest("classic", m, features()), /serviceAccounts must be one of built-in, deployment/);
+});
+
+test("classic links out to no venue; the default tenant keeps its links", () => {
+  assert.equal(manifest("classic").settings.venueLinks, "hide");
+  assert.equal(manifest("fairwins").settings.venueLinks, undefined);
+});
+
+test("MUST-FAIL: an unknown policy for venue links", () => {
+  const m = manifest("classic");
+  m.settings.venueLinks = "some";
+  rejects(validateManifest("classic", m, features()), /venueLinks must be one of show, hide/);
+});
+
+test("classic hides Trezor until the member turns it on; the default tenant lists it", () => {
+  assert.equal(manifest("classic").settings.trezor, "opt-in");
+  assert.equal(manifest("fairwins").settings.trezor, undefined);
+});
+
+test("MUST-FAIL: an unknown policy for Trezor", () => {
+  const m = manifest("classic");
+  m.settings.trezor = "off";
+  rejects(validateManifest("classic", m, features()), /trezor must be one of listed, opt-in/);
+});

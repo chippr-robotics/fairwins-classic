@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { useAccount, useConnect, useDisconnect, useSwitchChain, useWalletClient } from 'wagmi'
+import { useAccount, useConnect, useDisconnect, useWalletClient } from 'wagmi'
 import ConnectModal from '../components/wallet/ConnectModal'
 import { createWalletClient, createPublicClient, custom } from 'viem'
 import { isSupportedChainId, getNetwork, NETWORKS, getCurrentChainId, cohortChainIds } from '../config/networks'
@@ -19,6 +19,8 @@ import { hasRoleOnChain } from '../utils/blockchainService'
 import { WalletContext } from './WalletContext'
 import { beginTx, publishLifecycle, failTx } from '../lib/passkey/txProgressBus'
 import { useOnRequestSettled } from '../hooks/useOnRequestSettled'
+import { hasNoBuildEndpoint } from '../config/sameOriginRpc'
+import { useDisclosedSwitchChain } from '../lib/network/useDisclosedSwitchChain'
 
 /** Strict chain name — never `getNetwork()`, which names the DEFAULT network for an unknown id. */
 const strictChainName = (id) => NETWORKS[Number(id)]?.name || `chain ${Number(id)}`
@@ -36,7 +38,7 @@ export function WalletProvider({ children }) {
   // fallback is the build's own `getCurrentChainId()` rather than wagmi's `chains[0]`, which is
   // Polygon even in a testnet build.
   const chainId = useWalletChainId()
-  const { switchChain, switchChainAsync } = useSwitchChain()
+  const { switchChain, switchChainAsync } = useDisclosedSwitchChain()
   const { data: walletClient } = useWalletClient()
 
   // Connector-backed write transport for classic wallets only. Passkey sessions never
@@ -100,7 +102,7 @@ export function WalletProvider({ children }) {
   // fabricated zero balance is worse than the home chain's real one.
   const readProvider = useMemo(() => {
     const net = getNetwork(chainId)
-    const rpcProvider = net?.rpcUrl ? makeReadProvider(net.rpcUrl, chainId) : null
+    const rpcProvider = net?.rpcUrl || hasNoBuildEndpoint(chainId) ? makeReadProvider(net?.rpcUrl, chainId) : null
     return loginMethod === 'passkey' ? (rpcProvider || provider) : (provider || rpcProvider)
   }, [chainId, loginMethod, provider])
 

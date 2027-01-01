@@ -4,6 +4,7 @@ import Footer from './Footer'
 import { tenantBrand, tenantLinks } from '../config/tenant'
 import { NETWORKS, cohortChainIds, getCurrentChainId } from '../config/networks'
 import { isSurfaceOffered, unavailableSurfacePolicy } from '../config/surfaceAvailability'
+import { trezorNeedsOptIn } from '../lib/hardware/trezorOptIn'
 import { useIsMobile } from '../hooks/useMediaQuery'
 import { resolveLandingPath } from '../utils/landingViewPreference'
 import DeployedNetworks from './landing/DeployedNetworks'
@@ -47,9 +48,11 @@ const CUSTODY = [
   },
   {
     title: 'Hardware cold storage',
-    body:
-      'Use Ledger and Trezor accounts beside your vaults. Every signature is confirmed on the device, and the platform '
-      + 'stores only the public address and derivation path.',
+    body: trezorNeedsOptIn()
+      ? 'Use hardware wallet accounts beside your vaults. Nothing is signed without the device, and the platform stores '
+        + 'only the public address and derivation path.'
+      : 'Use Ledger and Trezor accounts beside your vaults. Every signature is confirmed on the device, and the platform '
+        + 'stores only the public address and derivation path.',
   },
 ]
 

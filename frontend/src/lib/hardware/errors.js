@@ -19,6 +19,9 @@ export const HW_ERROR_CODES = Object.freeze({
   DISCONNECTED: 'disconnected',
   TIMEOUT: 'timeout',
   POPUP_BLOCKED: 'popup-blocked',
+  // Spec 128: the member has not turned this vendor on (trezorOptIn.js). Nothing is wrong with the
+  // browser or the device, so it must not read as TRANSPORT_UNSUPPORTED.
+  VENDOR_TURNED_OFF: 'vendor-turned-off',
   // Spec 111 — Sigil (MPC floppy signer). Each is its own code because each has its own remedy:
   // start the bridge, re-pair, insert the disk, refill it at the mother device, or insert the RIGHT
   // disk. Folding them into DISCONNECTED would tell a member with an empty disk to "reconnect".
@@ -67,6 +70,8 @@ const DESCRIPTIONS = {
   [HW_ERROR_CODES.TIMEOUT]: 'The device did not respond in time. Check the connection and try again.',
   [HW_ERROR_CODES.POPUP_BLOCKED]:
     'The vendor window could not open or did not respond. Allow popups for this site and try again.',
+  [HW_ERROR_CODES.VENDOR_TURNED_OFF]:
+    'Trezor is turned off on this device. Turn it on in Protect ▸ Off chain to use it. Nothing was signed.',
   [HW_ERROR_CODES.SIGIL_BRIDGE_UNREACHABLE]:
     'The Sigil bridge on this computer did not answer. Start sigil-bridge (with this site as an allowed origin), allow this site to reach devices on your local network if the browser asks, then try again.',
   [HW_ERROR_CODES.SIGIL_NOT_PAIRED]:

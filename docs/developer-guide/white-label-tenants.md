@@ -69,6 +69,10 @@ and what it needs from a network (a recorded contract, a capability, a gateway).
 - `hide`: the surface is offered only if it exists on a network of the build's cohort. A link to a
   hidden surface goes to the home screen with one sentence saying why.
 
+`settings.trezor` decides whether Trezor is offered without being asked for: `listed` (default), or
+`opt-in`, where it stays hidden until the member turns it on for their device. See
+[hardware-wallets.md](hardware-wallets.md).
+
 A nav or tab id maps to a surface in `NAV_FEATURE_IDS`, a `?view=` id in `VIEW_SURFACES`
 (`config/appNav.js`). Add a surface by adding its row and its id to `tenants/features.json`; a
 surface id with no row throws.

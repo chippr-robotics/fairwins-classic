@@ -20,9 +20,8 @@ import { WAGER_DEFAULTS, deriveWagerType } from '../constants/wagerDefaults'
 import { FRIEND_GROUP_MARKET_FACTORY_ABI } from '../abis/FriendGroupMarketFactory'
 import { WAGER_REGISTRY_ABI } from '../abis/WagerRegistry'
 import { MEMBERSHIP_MANAGER_ABI } from '../abis/MembershipManager'
-import {
-  parseEncryptedIpfsReference
-} from './ipfsService'
+import { readTermsReference } from './termsReference'
+import { hasNoBuildEndpoint } from '../config/sameOriginRpc'
 
 /**
  * The name of the network membership lives on in THIS build (spec 071: one home per cohort;
@@ -133,7 +132,9 @@ export function canUserViewMarket(market, userAddress) {
 export function getProvider(chainId) {
   if (chainId != null) {
     const net = getNetwork(chainId)
-    if (net?.rpcUrl) return makeReadProvider(net.rpcUrl, chainId)
+    // Spec 128: with no build default the seam answers (member endpoint or none). Falling through
+    // would answer for this chain from the build's.
+    if (net?.rpcUrl || hasNoBuildEndpoint(chainId)) return makeReadProvider(net?.rpcUrl, chainId)
   }
   return makeReadProvider(NETWORK_CONFIG.rpcUrl, NETWORK_CONFIG.chainId)
 }
@@ -347,32 +348,13 @@ function processMarketResult(marketId, marketResult, acceptanceStatus, acceptanc
   let ipfsCid = null
   let needsIpfsFetch = false
 
-  const ipfsRef = parseEncryptedIpfsReference(description)
-  if (ipfsRef.isIpfs && ipfsRef.cid) {
-    ipfsCid = ipfsRef.cid
+  const terms = readTermsReference(description)
+  if (terms.kind !== 'plain') {
+    ipfsCid = terms.cid ?? null
+    metadata = terms.envelope ?? null
     isEncryptedMarket = true
-    needsIpfsFetch = true
+    needsIpfsFetch = terms.kind === 'ipfs'
     description = 'Encrypted Market'
-  } else {
-    try {
-      const parsed = JSON.parse(description)
-      const isV1Envelope = parsed?.version === '1.0' &&
-          parsed?.algorithm === 'x25519-chacha20poly1305' &&
-          parsed?.content?.ciphertext &&
-          Array.isArray(parsed?.keys)
-      const isV2Envelope = parsed?.version === '2.0' &&
-          parsed?.algorithm === 'xwing-chacha20poly1305' &&
-          parsed?.content?.ciphertext &&
-          Array.isArray(parsed?.keys)
-
-      if (isV1Envelope || isV2Envelope) {
-        metadata = parsed
-        isEncryptedMarket = true
-        description = 'Encrypted Market'
-      }
-    } catch {
-      // Not JSON, keep as plain description
-    }
   }
 
   const members = marketResult.members || []
@@ -384,6 +366,7 @@ function processMarketResult(marketId, marketResult, acceptanceStatus, acceptanc
     isEncrypted: isEncryptedMarket,
     ipfsCid,
     needsIpfsFetch,
+    ...(terms.kind === 'unreadable' ? { termsUnreadable: true } : {}),
     creator: marketResult.creator,
     participants: members,
     arbitrator: hasArbitrator ? arbitrator : null,
@@ -437,9 +420,9 @@ export function toWagerShape(id, w, chainId) {
   const stakeTokenSymbol = isUSDC ? 'USDC' : (isWrapped ? (isEtcChain ? 'WETC' : 'WPOL') : 'tokens')
 
   const metadataUri = w.metadataUri || ''
-  const ipfsRef = parseEncryptedIpfsReference(metadataUri)
-  const isEncrypted = ipfsRef.isIpfs
-  const ipfsCid = ipfsRef.cid || null
+  const terms = readTermsReference(metadataUri)
+  const isEncrypted = terms.kind !== 'plain'
+  const ipfsCid = terms.cid ?? null
 
   let description
   if (isEncrypted) {
@@ -491,7 +474,10 @@ export function toWagerShape(id, w, chainId) {
     metadataHash: w.metadataHash,
     ipfsCid,
     isEncrypted,
-    needsIpfsFetch: isEncrypted,
+    needsIpfsFetch: terms.kind === 'ipfs',
+    // Terms carried by the reference itself: what reads them needs the reference, not a CID.
+    ...(isEncrypted && !ipfsCid ? { termsReference: metadataUri } : {}),
+    ...(terms.kind === 'unreadable' ? { termsUnreadable: true } : {}),
     description,
   }
 }

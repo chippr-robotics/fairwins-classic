@@ -5,7 +5,7 @@
  * which passes it to CustodyContext.operateAsHardware — the session lives in memory only.
  */
 
-import { useCallback, useContext, useState } from 'react'
+import { useCallback, useContext, useState, useSyncExternalStore } from 'react'
 import PropTypes from 'prop-types'
 // WalletContext is read directly with a null fallback (the useEffectiveAccount pattern) so hosts
 // rendered in isolated component tests — where no WalletProvider is mounted — do not hard-crash.
@@ -18,6 +18,14 @@ import { VENDOR_LABELS } from '../../lib/hardware/adapters'
 // The ceremony hint follows the transport the adapter would open, so a phone member pairing over
 // Bluetooth is never told to plug in a cable (spec 085 follow-up).
 import { connectGuidance } from '../../lib/hardware/connectCopy'
+import {
+  TREZOR_DISCLOSURE,
+  TREZOR_OFF_TEXT,
+  isTrezorOn,
+  setTrezorOn,
+  subscribeTrezor,
+  vendorTurnedOff,
+} from '../../lib/hardware/trezorOptIn'
 import ActionSheet from './ActionSheet'
 import './LegacyKeyRecoveryPanel.css'
 
@@ -27,6 +35,9 @@ export default function HardwareConnectDialog({ open, entry, onClose, onConnecte
   const chainId = useContext(WalletContext)?.chainId ?? null
   const [phase, setPhase] = useState('idle') // idle | connecting
   const [error, setError] = useState(null)
+
+  useSyncExternalStore(subscribeTrezor, isTrezorOn) // re-render when Trezor is turned on or off
+  const turnedOff = vendorTurnedOff(entry?.vendor)
 
   const vendorLabel = VENDOR_LABELS[entry?.vendor] || 'hardware wallet'
   const guidance = deps.guidance ?? connectGuidance
@@ -41,6 +52,11 @@ export default function HardwareConnectDialog({ open, entry, onClose, onConnecte
   const doConnect = useCallback(async () => {
     if (!entry) return
     setError(null)
+    // The button said so: this press turns Trezor on, and the action waiting for a signature goes on.
+    if (vendorTurnedOff(entry.vendor) && !setTrezorOn(true)) {
+      setError('This browser did not save the setting, so Trezor is still off. Nothing was signed.')
+      return
+    }
     setPhase('connecting')
     try {
       const connect = deps.connectAccount ?? connectHardwareAccount
@@ -73,6 +89,12 @@ export default function HardwareConnectDialog({ open, entry, onClose, onConnecte
             {vendorLabel} screen while the app signs with this account on {networkName}.
           </p>
         )}
+        {turnedOff && (
+          <>
+            <p>{TREZOR_OFF_TEXT}</p>
+            <p className="recover-step__hint">{TREZOR_DISCLOSURE}</p>
+          </>
+        )}
         <p className="recover-step__hint">{entry?.vendor ? guidance(entry.vendor).reconnectHint : ''}</p>
         {error && (
           <p role="alert" className="lkr-notice lkr-notice--error">
@@ -84,7 +106,7 @@ export default function HardwareConnectDialog({ open, entry, onClose, onConnecte
             Cancel
           </button>
           <button type="button" className="btn btn-primary" onClick={doConnect} disabled={busy}>
-            {busy ? 'Check the device…' : 'Connect'}
+            {busy ? 'Check the device…' : turnedOff ? 'Turn on Trezor and connect' : 'Connect'}
           </button>
         </div>
       </div>

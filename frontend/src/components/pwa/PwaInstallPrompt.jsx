@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePwaInstall } from '../../hooks/usePwaInstall'
 import './PwaInstallPrompt.css'
+import { tenantBrand } from '../../config/tenant'
 
 // Small delay before the sheet rises, so it doesn't slam up the instant the page paints.
 const SHOW_DELAY_MS = 1200
@@ -112,7 +113,7 @@ export default function PwaInstallPrompt() {
             <img src="/assets/fairwins_no-text_logo.svg" alt="" width="40" height="40" />
           </span>
           <div>
-            <h3 id="pwa-install-title" className="pwa-install-title">Install FairWins</h3>
+            <h3 id="pwa-install-title" className="pwa-install-title">Install {tenantBrand().displayName}</h3>
             <p id="pwa-install-desc" className="pwa-install-desc">
               Install the app on your device to easily access it anytime. No app store.
               No download. No hassle.

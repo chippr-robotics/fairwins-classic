@@ -4,6 +4,7 @@ import { LEGAL_LINKS } from '../constants/legalLinks'
 import { tenantBrand, tenantLinks } from '../config/tenant'
 import { buildLabel } from '../config/buildInfo'
 import { isSurfaceOffered } from '../config/surfaceAvailability'
+import { linkOutAllowed } from '../config/externalServices'
 import './Footer.css'
 
 /**
@@ -55,8 +56,11 @@ export default function Footer({ variant = 'full' }) {
   }
 
   const socialEntries = Object.entries(social).filter(([, url]) => Boolean(url))
-  // Spec 128: no link to a venue this build does not offer.
-  const predictOffered = isSurfaceOffered('predict')
+  // Spec 128: no link to a venue this build does not offer, and none at all for a tenant that
+  // sends nobody to somebody else's site.
+  const venueLinks = linkOutAllowed('venue')
+  const predictOffered = venueLinks && isSurfaceOffered('predict')
+  const oracleLinks = venueLinks && SHOW_ALL_ORACLE_MODELS
 
   return (
     <footer className="landing-footer">
@@ -66,14 +70,14 @@ export default function Footer({ variant = 'full' }) {
             <FooterBrand brand={brand} />
             <p>{brand.tagline}</p>
           </div>
-          {(predictOffered || SHOW_ALL_ORACLE_MODELS) && (
+          {(predictOffered || oracleLinks) && (
             <div className="footer-section">
               <h4>Integrations</h4>
               <ul>
                 {predictOffered && (
                   <li><a href="https://polymarket.com" target="_blank" rel="noopener noreferrer">Polymarket</a></li>
                 )}
-                {SHOW_ALL_ORACLE_MODELS && (
+                {oracleLinks && (
                   <>
                     <li><a href="https://chain.link" target="_blank" rel="noopener noreferrer">Chainlink</a></li>
                     <li><a href="https://uma.xyz" target="_blank" rel="noopener noreferrer">UMA Protocol</a></li>

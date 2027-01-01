@@ -42,6 +42,7 @@
 
 import { PAY_PATH, TRADE_BRIDGE_PATH, WAGERS_PATH, homeModePath, isNavItemEnabledForTenant } from './appNav'
 import { isSurfaceOffered } from './surfaceAvailability'
+import { trezorNeedsOptIn } from '../lib/hardware/trezorOptIn'
 
 /** Terms a nav ITEM answers to beyond its own label. */
 export const NAV_ITEM_TERMS = {
@@ -256,7 +257,10 @@ export const NAV_DESTINATIONS = [
     navId: 'custody',
     section: true,
     label: 'Hardware wallets',
-    summary: 'Cold storage: add and use Ledger or Trezor accounts.',
+    // "trezor" stays a keyword either way: the card it finds is where Trezor is turned on.
+    summary: trezorNeedsOptIn()
+      ? 'Cold storage: add and use Ledger or Sigil accounts.'
+      : 'Cold storage: add and use Ledger or Trezor accounts.',
     path: '/wallet?tab=custody',
     hash: '#custody-offchain',
     keywords: ['hardware wallet', 'ledger', 'trezor', 'sigil', 'floppy', 'mpc', 'cold signer', 'cold storage', 'offline', 'off chain', 'device', 'usb wallet'],

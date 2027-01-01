@@ -3,6 +3,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { useClipboard } from '../../hooks/useClipboard'
 import { getQRColorPreference, getQRColorEntry } from '../../utils/qrColorPreference'
 import '../ui/AddressQRModal.css'
+import { tenantBrand } from '../../config/tenant'
 
 /**
  * RequestQRModal (spec 058 US2) — presents a generated payment request as a
@@ -25,8 +26,8 @@ function RequestQRModal({ isOpen, onClose, uri, amount, symbol, note }) {
   const dialogRef = useRef(null)
 
   const shareText = note
-    ? `${note}\nPay me ${amount} ${symbol} with FairWins:\n${uri}`
-    : `Pay me ${amount} ${symbol} with FairWins:\n${uri}`
+    ? `${note}\nPay me ${amount} ${symbol} with ${tenantBrand().displayName}:\n${uri}`
+    : `Pay me ${amount} ${symbol} with ${tenantBrand().displayName}:\n${uri}`
 
   const handleShare = async () => {
     if (typeof navigator.share === 'function') {
@@ -126,7 +127,7 @@ function RequestQRModal({ isOpen, onClose, uri, amount, symbol, note }) {
             />
           </div>
 
-          <p className="address-qr-wordmark" aria-hidden="true">FairWins</p>
+          <p className="address-qr-wordmark" aria-hidden="true">{tenantBrand().displayName}</p>
 
           {note && <p className="address-qr-address">{note}</p>}
 
@@ -144,7 +145,7 @@ function RequestQRModal({ isOpen, onClose, uri, amount, symbol, note }) {
           </div>
 
           <p className="address-qr-status" role="status" aria-live="polite">
-            {copyError || (copied ? 'Request copied to clipboard.' : 'Scannable from the FairWins Pay view — or any wallet that reads payment QR codes.')}
+            {copyError || (copied ? 'Request copied to clipboard.' : `Scannable from the ${tenantBrand().displayName} Pay view — or any wallet that reads payment QR codes.`)}
           </p>
         </div>
       </div>

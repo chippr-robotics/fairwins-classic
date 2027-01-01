@@ -6,6 +6,7 @@
  */
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
+import { readTermsReference } from '../utils/termsReference'
 import {
   fetchFromIpfs,
   fetchTokenMetadata,
@@ -414,6 +415,13 @@ export function useLazyIpfsEnvelope(markets) {
     // Skip if already fetched
     if (envelopeCache.has(marketId) && envelopeCache.get(marketId).envelope) {
       return envelopeCache.get(marketId).envelope
+    }
+
+    // Terms carried in the on-chain reference need no request.
+    const carried = readTermsReference(market.termsReference)
+    if (carried.kind === 'envelope') {
+      setEnvelopeCache(prev => new Map(prev).set(marketId, { envelope: carried.envelope, timestamp: Date.now(), error: null }))
+      return carried.envelope
     }
 
     // Skip if no CID

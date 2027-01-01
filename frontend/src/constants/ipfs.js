@@ -5,6 +5,8 @@
  * Used for retrieving token metadata and market data
  */
 
+import { ipfsReadGateway } from '../config/externalServices'
+
 /**
  * Pinata Configuration
  * API keys and gateway URL for Pinata IPFS service
@@ -21,8 +23,9 @@ export const PINATA_CONFIG = {
   // In production, nginx handles the JWT authentication
   USE_PROXY: import.meta.env.PROD && !import.meta.env.VITE_PINATA_JWT,
 
-  // Pinata Gateway URL (use custom gateway if provided, otherwise public gateway)
-  GATEWAY: import.meta.env.VITE_PINATA_GATEWAY || 'https://gateway.pinata.cloud',
+  // Gateway URL (the deployment's if named, otherwise the public one). `null` where the deployment
+  // turned IPFS reading off (spec 128, config/externalServices.js).
+  GATEWAY: ipfsReadGateway(),
 
   // Pinata JWT for authentication (required for uploads in dev, optional in prod)
   // In production, this is handled by the nginx proxy
@@ -39,7 +42,7 @@ export const PINATA_CONFIG = {
  * IPFS Gateway Configuration
  * Use Pinata gateway by default, can be overridden via environment variable
  */
-export const IPFS_GATEWAY = import.meta.env.VITE_IPFS_GATEWAY || PINATA_CONFIG.GATEWAY
+export const IPFS_GATEWAY = PINATA_CONFIG.GATEWAY
 
 /**
  * IPFS Upload API Configuration
@@ -112,12 +115,22 @@ export const buildIpfsPath = {
   fromCid: (cid) => `/ipfs/${cid}`,
 }
 
+/** `error.code` when the deployment turned IPFS reading off. */
+export const IPFS_READS_OFF = 'ipfs_reads_off'
+
 /**
  * Get full IPFS URL
  * @param {string} path - IPFS path or CID
  * @returns {string} Full IPFS gateway URL
  */
 export const getIpfsUrl = (path) => {
+  // Reading is off: refuse, rather than build a URL that would ask this app's own origin for "null".
+  if (!IPFS_GATEWAY) {
+    const error = new Error('IPFS reading is turned off in this deployment.')
+    error.code = IPFS_READS_OFF
+    throw error
+  }
+
   // Handle IPFS CID format (ipfs://...)
   if (path.startsWith('ipfs://')) {
     const cid = path.replace('ipfs://', '')

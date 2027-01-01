@@ -766,12 +766,9 @@ describe('gateway list resolution', () => {
     ).toEqual([])
   })
 
-  it('puts the configured mini-app gateway ahead of the default IPFS seam', () => {
+  it('asks a configured mini-app gateway, and not the public default as well', () => {
     vi.stubEnv('VITE_MINIAPP_GATEWAY', 'https://packages.example, https://backup.example')
-    const gateways = resolveMiniAppGateways()
-    expect(gateways[0]).toBe('https://packages.example')
-    expect(gateways[1]).toBe('https://backup.example')
-    expect(gateways.length).toBeGreaterThan(2)
+    expect(resolveMiniAppGateways()).toEqual(['https://packages.example', 'https://backup.example'])
   })
 })
 

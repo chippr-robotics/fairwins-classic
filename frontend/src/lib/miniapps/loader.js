@@ -55,6 +55,7 @@
 
 import { AppStatus } from '../../abis/miniAppRegistry'
 import { IPFS_GATEWAY } from '../../constants/ipfs'
+import { ipfsReadsOff, namedIpfsGateway } from '../../config/externalServices'
 import {
   IntegrityError,
   ZERO_MANIFEST_HASH,
@@ -231,15 +232,19 @@ export function normalizeGateways(candidates) {
 
 /**
  * The gateway list for this environment: `VITE_MINIAPP_GATEWAY` (one or more,
- * comma-separated) ahead of the existing IPFS gateway seam (research R7).
+ * comma-separated) ahead of the existing IPFS gateway seam (research R7). A deployment that named
+ * its own gateway here is not also sent to the public default, and one that turned IPFS reading off
+ * has no gateways (spec 128).
  * Read at call time, not at module load, so a tenant/env change — or a test —
  * takes effect without a reload.
  *
  * @returns {string[]}
  */
 export function resolveMiniAppGateways() {
-  const configured = String(import.meta.env.VITE_MINIAPP_GATEWAY || '').split(',')
-  return normalizeGateways([...configured, IPFS_GATEWAY])
+  if (ipfsReadsOff()) return []
+  const own = normalizeGateways(String(import.meta.env.VITE_MINIAPP_GATEWAY || '').split(','))
+  const shared = own.length && !namedIpfsGateway() ? [] : [IPFS_GATEWAY]
+  return normalizeGateways([...own, ...shared])
 }
 
 /** Build the URL for one package file. Every segment is encoded; none can escape the CID. */

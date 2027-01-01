@@ -280,6 +280,8 @@ Notes that matter in the moment:
 
 1. `VITE_MINIAPP_GATEWAY` — one or more bases, comma-separated;
 2. then `IPFS_GATEWAY` (`VITE_IPFS_GATEWAY` → `VITE_PINATA_GATEWAY` → `https://gateway.pinata.cloud`).
+   When `VITE_MINIAPP_GATEWAY` names a gateway and neither of those two variables is set, the
+   public default is **not** added behind it. `VITE_IPFS_GATEWAY=off` leaves no gateway at all.
 
 Duplicates collapse, trailing slashes are stripped, and only `https:` survives — plus `http:` on
 `localhost` / `127.0.0.1` for a dev gateway. Anything else is dropped silently, so an `http://`

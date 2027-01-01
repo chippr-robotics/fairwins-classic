@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildAs, readFeatureCatalog, readManifest, restoreBuild } from './editionHarness'
+import { buildAs, readFeatureCatalog, readManifest, restoreBuild, SERVICE_ENV, stubServices } from './editionHarness'
 
 const CLASSIC = readManifest('classic')
 const FAIRWINS = readManifest('fairwins')
@@ -17,9 +17,11 @@ const OK = null
 const EDITION = 'not-in-edition'
 const NETWORK = 'not-on-network'
 const GATEWAY = 'no-gateway'
+const SERVICE = 'no-service'
 
-async function tableFor(manifest, chainId, { gateway = false } = {}) {
+async function tableFor(manifest, chainId, { gateway = false, services = {} } = {}) {
   buildAs(manifest, chainId)
+  stubServices(services)
   vi.stubEnv('VITE_RELAYER_URL', gateway ? 'https://gateway.example' : '')
   vi.stubEnv('VITE_BACKUP_CANONICAL_CHAIN_ID', '')
   const mod = await import('../../config/surfaceAvailability')
@@ -34,6 +36,7 @@ describe('classic on Mordor (63), no gateway', () => {
     const { answers } = await tableFor(CLASSIC, 63)
     expect(answers).toEqual({
       wagers: OK,
+      'wager-create': OK,
       pools: OK,
       'funding-pools': NETWORK,
       membership: OK,
@@ -56,7 +59,7 @@ describe('classic on Mordor (63), no gateway', () => {
       bitcoin: EDITION,
       'cross-chain-recovery': EDITION,
       recovery: OK,
-      backup: OK,
+      backup: SERVICE,
       assistant: GATEWAY,
       'assistant-byok': EDITION,
       news: GATEWAY,
@@ -70,6 +73,7 @@ describe('classic on Ethereum Classic (61), no gateway', () => {
     const { answers } = await tableFor(CLASSIC, 61)
     expect(answers).toEqual({
       wagers: NETWORK,
+      'wager-create': NETWORK,
       pools: NETWORK,
       'funding-pools': NETWORK,
       membership: NETWORK,
@@ -90,7 +94,7 @@ describe('classic on Ethereum Classic (61), no gateway', () => {
       bitcoin: EDITION,
       'cross-chain-recovery': EDITION,
       recovery: OK,
-      backup: NETWORK,
+      backup: SERVICE,
       assistant: GATEWAY,
       'assistant-byok': EDITION,
       news: GATEWAY,
@@ -105,6 +109,41 @@ describe('classic on Ethereum Classic (61), no gateway', () => {
     expect(changed.sort()).toEqual(['assistant', 'news'])
     expect(withGateway.assistant).toBe(OK)
     expect(withGateway.news).toBe(OK)
+  })
+})
+
+describe('classic with an upload endpoint configured', () => {
+  // Creating a wager needs no endpoint: without one its terms ride in the on-chain reference.
+  const STORAGE = ['backup']
+
+  it.each([
+    [63, { backup: OK }],
+    [61, { backup: NETWORK }],
+  ])('on %i the network decides, as before', async (chainId, expected) => {
+    const unset = (await tableFor(CLASSIC, chainId)).answers
+    const set = (await tableFor(CLASSIC, chainId, { services: SERVICE_ENV })).answers
+    expect(Object.fromEntries(STORAGE.map((id) => [id, set[id]]))).toEqual(expected)
+    expect(Object.keys(set).filter((id) => set[id] !== unset[id]).sort()).toEqual([...STORAGE].sort())
+  })
+})
+
+describe('IPFS reading turned off', () => {
+  const OFF = { ...SERVICE_ENV, VITE_IPFS_GATEWAY: 'off' }
+  const DEPENDENT = ['backup', 'clearpath', 'miniapps', 'token-mint']
+
+  it('takes away everything read from IPFS, and nothing else', async () => {
+    const on = (await tableFor(CLASSIC, 63, { services: SERVICE_ENV })).answers
+    const { answers, mod } = await tableFor(CLASSIC, 63, { services: OFF })
+    expect(Object.keys(answers).filter((id) => answers[id] !== on[id]).sort()).toEqual(DEPENDENT)
+    for (const id of DEPENDENT) expect(mod.isSurfaceOffered(id), id).toBe(false)
+  })
+
+  it('takes the mini-apps from a tenant that discloses, too', async () => {
+    const { mod } = await tableFor(FAIRWINS, 137, { services: { VITE_IPFS_GATEWAY: 'off' } })
+    for (const id of ['miniapps', 'token-mint', 'clearpath']) expect(mod.whyNotOffered(id), id).toBe(SERVICE)
+    expect(mod.isSurfaceOffered('wagers')).toBe(true)
+    // It uploads its terms, and never stores them on the network instead.
+    expect(mod.whyAbsent('wager-create', 137)).toBe(SERVICE)
   })
 })
 
@@ -151,10 +190,19 @@ describe('what a build offers at all', () => {
   it('classic on Mordor offers what exists there, and not what exists only on mainnet', async () => {
     const { mod } = await tableFor(CLASSIC, 63)
     expect(offered(mod)).toEqual(
-      ['backup', 'clearpath', 'hashperp', 'membership', 'miniapps', 'pools', 'protect', 'recovery', 'token-mint', 'wagers', 'wrap'],
+      ['clearpath', 'hashperp', 'membership', 'miniapps', 'pools', 'protect', 'recovery', 'token-mint', 'wager-create', 'wagers', 'wrap'],
     )
     // The exchange is recorded on Ethereum Classic. A Mordor build cannot reach it.
     expect(mod.whyNotOffered('swap')).toBe(NETWORK)
+  })
+
+  it('classic with an upload endpoint configured', async () => {
+    const mordor = await tableFor(CLASSIC, 63, { services: SERVICE_ENV })
+    expect(offered(mordor.mod)).toEqual(
+      ['backup', 'clearpath', 'hashperp', 'membership', 'miniapps', 'pools', 'protect', 'recovery', 'token-mint', 'wager-create', 'wagers', 'wrap'],
+    )
+    const etc = await tableFor(CLASSIC, 61, { services: SERVICE_ENV })
+    expect(offered(etc.mod)).toEqual(['protect', 'recovery', 'swap', 'wrap'])
   })
 
   it.each([137, 80002, 63])('the default tenant offers every enabled surface on a chain %i build, as it always has', async (chainId) => {

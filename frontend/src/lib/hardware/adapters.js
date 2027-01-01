@@ -32,6 +32,7 @@ import { HardwareWalletError, HW_ERROR_CODES } from './errors'
 import { ensureNodeGlobals } from './nodeShims'
 import { isNativeRuntime } from '../native/runtime'
 import { loadSigilBridge } from './sigilBridgeStore'
+import { vendorTurnedOff } from './trezorOptIn'
 
 export const VENDOR_LABELS = Object.freeze({ ledger: 'Ledger', trezor: 'Trezor', sigil: 'Sigil' })
 
@@ -127,6 +128,9 @@ export function vendorAvailability(vendor, transports = detectTransports()) {
  * ends (the sheet's teardown does), so the transport is released for other tabs/tools.
  */
 export async function connectHardware(vendor, { transport, speculosUrl, sigilBridge } = {}) {
+  // Spec 128: first, so that no path (picker, saved account, operate-as, console, test seam) reaches
+  // a vendor the member has not turned on, and none of its code is loaded.
+  if (vendorTurnedOff(vendor)) throw new HardwareWalletError(HW_ERROR_CODES.VENDOR_TURNED_OFF, undefined, { vendor })
   if (import.meta.env.DEV && typeof window !== 'undefined' && typeof window.__fwHardwareTestAdapter__ === 'function') {
     return window.__fwHardwareTestAdapter__(vendor)
   }

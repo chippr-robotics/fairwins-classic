@@ -15,6 +15,7 @@ import {
   http,
   fallback,
   createPublicClient,
+  custom,
   encodeFunctionData,
   encodeAbiParameters,
   decodeAbiParameters,
@@ -30,6 +31,7 @@ import {
 } from 'viem/account-abstraction'
 import { getNetwork } from '../../config/networks'
 import { resolveRpcEndpoints } from '../network/rpcEndpoints'
+import { isNodeLeg, nodeCheckedFetch } from '../network/nodeCheck'
 import { getContractAddressForChain } from '../../config/contracts'
 import { CeremonyCancelled, isTransactComplete, resolveCredentialManager } from './credentials'
 import { bundlerTransport } from './bundlerTransport.js'
@@ -311,9 +313,27 @@ export function defaultPublicClient(chainId) {
   // the transport object: a member on default settings has all three resolve to the same string,
   // and viem's transport is an opaque callable whose url is not reliably introspectable.
   const urls = [route.failover?.url, route.defaultUrl].filter((u) => u && u !== primary)
-  const transports = [http(primary, options), ...new Set(urls)].map((t) =>
-    typeof t === 'string' ? http(t) : t
-  )
+  // Spec 128: a leg that is the `same-origin` default is asked for its chain id first.
+  const leg = (url, opts) =>
+    isNodeLeg(chainId, url)
+      ? http(url, { ...opts, fetchFn: nodeCheckedFetch(chainId) })
+      : opts
+        ? http(url, opts)
+        : http(url)
+  // Spec 128: a network this build has no default for. viem refuses to be built with no URL.
+  const first = !primary
+    ? custom(
+        {
+          async request() {
+            throw new Error('No RPC endpoint is configured for this chain.')
+          },
+        },
+        { retryCount: 0 },
+      )
+    : route.source === 'member'
+      ? http(primary, options)
+      : leg(primary, options)
+  const transports = [first, ...[...new Set(urls)].map((url) => leg(url))]
 
   return createPublicClient({
     chain: toViemChain(net),

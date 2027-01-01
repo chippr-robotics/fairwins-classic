@@ -4,14 +4,54 @@
 // only through `connectHardware('trezor')` — never import this module directly from UI code.
 //
 // TrezorConnect.init is once-per-page by SDK design; we memoize it and `close()` on a session is a
-// no-op (the popup closes itself after each call).
+// no-op (the popup closes itself after each call). The SDK also keeps a hidden connect.trezor.io
+// iframe in the page from its first call on.
+//
+// Spec 128: where the member has to turn Trezor on (trezorOptIn.js), the choice is checked again
+// before every SDK call, because a session opened while it was on outlives the switch. Turning it
+// off disposes the SDK, which removes that iframe.
 
 import { HardwareWalletError, HW_ERROR_CODES } from './errors'
 import { tenantBrand, tenantLinks } from '../../config/tenant'
+import { subscribeTrezor, vendorTurnedOff } from './trezorOptIn'
+
+const CANCEL_WAIT_MS = 1000
 
 let initPromise = null
+let initialized = null // the SDK instance, once init was asked of it
+let disposing = null
+const inFlight = new Set()
+
+const turnedOff = () => new HardwareWalletError(HW_ERROR_CODES.VENDOR_TURNED_OFF, undefined, { vendor: 'trezor' })
+const assertOn = () => {
+  if (vendorTurnedOff('trezor')) throw turnedOff()
+}
+
+async function disposeSdk(sdk) {
+  if (inFlight.size > 0) {
+    // Cancel first and let the call end: disposing under an open call leaves the SDK believing its
+    // window is still open, and it would not open another one after Trezor is turned on again.
+    sdk.cancel()
+    await Promise.race([Promise.allSettled([...inFlight]), new Promise((r) => setTimeout(r, CANCEL_WAIT_MS))])
+  }
+  await sdk.dispose()
+}
+
+subscribeTrezor(() => {
+  if (!initialized || !vendorTurnedOff('trezor')) return
+  const sdk = initialized
+  initialized = null
+  initPromise = null
+  disposing = disposeSdk(sdk)
+    .catch((err) => console.warn('[trezor] dispose failed', err))
+    .finally(() => {
+      disposing = null
+    })
+})
 
 async function getTrezorConnect() {
+  assertOn()
+  if (disposing) await disposing
   const mod = await import('@trezor/connect-web')
   // The package ships CJS-flavored ESM, and bundler interop wraps it differently per build:
   // the dev server hands the instance at `mod.default`, the production bundle at
@@ -24,12 +64,14 @@ async function getTrezorConnect() {
   if (!TrezorConnect) {
     throw new HardwareWalletError(HW_ERROR_CODES.UNKNOWN, 'Trezor Connect failed to load in this browser.')
   }
+  assertOn()
   if (!initPromise) {
     // Vendor-required identification of the integrating app (shown to the member in the Trezor
     // popup). Public values, not credentials — resolved from the tenant manifest (spec 072:
     // never hardcode a tenant identity in a shipped path).
     const brand = tenantBrand()
     const links = tenantLinks()
+    initialized = TrezorConnect
     initPromise = TrezorConnect.init({
       lazyLoad: true,
       manifest: {
@@ -69,26 +111,52 @@ const failure = (payload) =>
 const bytesToHex = (bytes) =>
   Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
 
-export async function connectTrezor() {
-  let TrezorConnect
+/** The SDK, initialized, or a typed failure. */
+async function ready() {
   try {
-    TrezorConnect = await getTrezorConnect()
+    return await getTrezorConnect()
   } catch (err) {
     throw err instanceof HardwareWalletError ? err : failure(err)
   }
+}
+
+/** One SDK call. Ends at once if Trezor is turned off while it waits, whatever the SDK then does. */
+async function call(method, params) {
+  const TrezorConnect = await ready()
+  assertOn()
+  let unsubscribe
+  const off = new Promise((_, reject) => {
+    unsubscribe = subscribeTrezor(() => {
+      if (vendorTurnedOff('trezor')) reject(turnedOff())
+    })
+  })
+  const pending = TrezorConnect[method](params)
+  inFlight.add(pending)
+  try {
+    const res = await Promise.race([pending, off])
+    assertOn() // the SDK's own cancellation can arrive first
+    return res
+  } finally {
+    inFlight.delete(pending)
+    unsubscribe()
+  }
+}
+
+export async function connectTrezor() {
+  await ready()
 
   return {
     vendor: 'trezor',
 
     async getAddress(path, { display = false } = {}) {
-      const res = await TrezorConnect.ethereumGetAddress({ path, showOnTrezor: display })
+      const res = await call('ethereumGetAddress', { path, showOnTrezor: display })
       if (!res.success) throw failure(res.payload)
       return { address: res.payload.address }
     },
 
     async getAddresses(paths) {
       // One popup round-trip for the whole page of accounts.
-      const res = await TrezorConnect.ethereumGetAddress({
+      const res = await call('ethereumGetAddress', {
         bundle: paths.map((path) => ({ path, showOnTrezor: false })),
       })
       if (!res.success) throw failure(res.payload)
@@ -96,7 +164,7 @@ export async function connectTrezor() {
     },
 
     async signPersonalMessage(path, messageBytes) {
-      const res = await TrezorConnect.ethereumSignMessage({
+      const res = await call('ethereumSignMessage', {
         path,
         message: bytesToHex(messageBytes),
         hex: true,
@@ -108,7 +176,7 @@ export async function connectTrezor() {
 
     async signTransaction(path, _unsignedSerialized, txFields) {
       // Trezor signs from structured fields, not the serialized form.
-      const res = await TrezorConnect.ethereumSignTransaction({ path, transaction: txFields })
+      const res = await call('ethereumSignTransaction', { path, transaction: txFields })
       if (!res.success) throw failure(res.payload)
       // Normalize hex prefixes — HardwareSigner feeds these to ethers' Signature.from, which
       // requires 0x-prefixed strings (the Ledger adapter already returns them that way).
@@ -119,7 +187,7 @@ export async function connectTrezor() {
 
     /** EIP-712. Trezor signs from the full typed-data document (MetaMask v4 semantics). */
     async signTypedData(path, { domain, types, primaryType, message }) {
-      const res = await TrezorConnect.ethereumSignTypedData({
+      const res = await call('ethereumSignTypedData', {
         path,
         data: { domain, types, primaryType, message },
         metamask_v4_compat: true,

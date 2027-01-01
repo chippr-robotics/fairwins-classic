@@ -208,6 +208,27 @@
           ],
           "description": "Spec 128: what the build does with a feature that exists on none of its cohort's networks. disclose (default): the surface stays and says where it is not available, as the product always has. hide: the menu entry, the search result, the route and the deep link are absent. An edition bounded to a few networks uses hide."
         },
+        "serviceAccounts": {
+          "enum": [
+            "built-in",
+            "deployment"
+          ],
+          "description": "Spec 128: whose accounts IPFS uploads and WalletConnect use. built-in (default): the product's own pinning proxy and fallback WalletConnect project id. deployment: none of its own; each exists only when the deployment sets its variable, and what needs it is not offered. IPFS reading is not covered: it is the deployment variable VITE_IPFS_GATEWAY for every tenant."
+        },
+        "venueLinks": {
+          "enum": [
+            "show",
+            "hide"
+          ],
+          "description": "Spec 128: whether the app links out to other apps and sites (venue pages, faucets, marketing). hide: only block-explorer, legal, docs and the tenant's own support links."
+        },
+        "trezor": {
+          "enum": [
+            "listed",
+            "opt-in"
+          ],
+          "description": "Spec 128: whether Trezor is offered without being asked for. listed (default): beside the other hardware wallets. opt-in: hidden until the member turns it on for their device, because a Trezor signs through Trezor's own website (connect.trezor.io)."
+        },
         "chains": {
           "type": "object",
           "required": [

@@ -36,6 +36,8 @@ vi.mock('../../lib/native/lifecycle', () => ({
 }))
 
 import AppLockOverlay from '../../components/applock/AppLockOverlay'
+import WalletSwitchConsent from '../../components/network/WalletSwitchConsent'
+import { askSwitchConsent } from '../../lib/network/switchConsent'
 import {
   APP_LOCK_STATE_KEY,
   IDLE_LOCK_MS,
@@ -187,6 +189,54 @@ describe('engaging the lock (FR-025)', () => {
     expect(overlay()).not.toBeNull()
     // Still mounted: nothing was confirmed, submitted, or dropped by the act of locking.
     expect(screen.getByTestId('in-flight-confirmation')).toBeInTheDocument()
+  })
+})
+
+describe('a network question left open (spec 128)', () => {
+  function asked() {
+    setAppLockEnabled(true)
+    render(
+      <>
+        <button type="button">Switch</button>
+        <AppLockOverlay />
+        <WalletSwitchConsent />
+      </>
+    )
+    screen.getByRole('button', { name: 'Switch' }).focus()
+    let answer
+    act(() => {
+      answer = askSwitchConsent(63)
+    })
+    expect(screen.getByRole('dialog', { name: /network/i })).toBeInTheDocument()
+    return answer
+  }
+
+  it.each([
+    ['the tab hides', () => hideDocument()],
+    [
+      'another tab locks',
+      () => {
+        localStorage.setItem(APP_LOCK_STATE_KEY, JSON.stringify({ locked: true }))
+        window.dispatchEvent(new StorageEvent('storage', { key: APP_LOCK_STATE_KEY }))
+      },
+    ],
+  ])('is cancelled when %s, and the lock screen takes focus on a live page', async (_, engage) => {
+    const answer = asked()
+    const page = screen.getByRole('button', { name: 'Switch' }).parentElement
+    expect(page).toHaveAttribute('inert')
+    // Read as focus arrives: a browser ignores a focus() into an inert page.
+    let inertWhenFocused = null
+    page.addEventListener('focusin', (event) => {
+      if (event.target.className === 'app-lock__unlock') inertWhenFocused = page.hasAttribute('inert')
+    })
+    act(() => {
+      engage()
+    })
+    await expect(answer).resolves.toBe(false)
+    expect(screen.queryByRole('dialog', { name: /network/i })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Unlock' }))
+    expect(inertWhenFocused).toBe(false)
+    await expect(askSwitchConsent(63)).resolves.toBe(false)
   })
 })
 
