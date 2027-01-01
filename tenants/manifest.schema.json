@@ -208,6 +208,13 @@
           ],
           "description": "Spec 128: what the build does with a feature that exists on none of its cohort's networks. disclose (default): the surface stays and says where it is not available, as the product always has. hide: the menu entry, the search result, the route and the deep link are absent. An edition bounded to a few networks uses hide."
         },
+        "externalServices": {
+          "enum": [
+            "defaults",
+            "configured"
+          ],
+          "description": "Spec 128: what the build does about services beyond its RPC endpoints when the deployment sets nothing. defaults (default): the product's own third-party defaults (public IPFS gateway, pinning proxy, fallback WalletConnect project id). configured: no defaults; each service exists only when the deployment sets its variable, and what needs it is not offered."
+        },
         "chains": {
           "type": "object",
           "required": [

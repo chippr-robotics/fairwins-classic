@@ -20,6 +20,7 @@ import {
   buildIpfsPath,
   isValidCid
 } from '../constants/ipfs'
+import { ipfsUploadEndpoint, onlyConfiguredServices } from '../config/externalServices'
 
 /**
  * In-memory cache for IPFS data
@@ -257,6 +258,7 @@ export const batchFetch = async (paths, options = {}) => {
  * @returns {Promise<boolean>} True if gateway is accessible
  */
 export const checkGatewayHealth = async () => {
+  if (!IPFS_GATEWAY) return false
   try {
     const controller = new AbortController()
     const timeoutId = setTimeout(() => controller.abort(), 5000)
@@ -285,6 +287,11 @@ export const checkGatewayHealth = async () => {
  * @returns {Object} Headers object with authorization
  */
 const getPinataAuthHeaders = () => {
+  // A configured endpoint does its own authentication; no credential from the bundle goes to it.
+  if (onlyConfiguredServices()) {
+    return {}
+  }
+
   // When using proxy, nginx handles authentication - no headers needed from frontend
   if (PINATA_CONFIG.USE_PROXY) {
     return {}
@@ -312,6 +319,9 @@ const getPinataAuthHeaders = () => {
  * @returns {string} The upload endpoint URL
  */
 const getPinataUploadUrl = () => {
+  if (onlyConfiguredServices()) {
+    return `${ipfsUploadEndpoint()}/pinJSONToIPFS`
+  }
   if (PINATA_CONFIG.USE_PROXY) {
     return `${PINATA_CONFIG.PROXY_URL}/pinJSONToIPFS`
   }
@@ -345,6 +355,9 @@ const generateTimestampedFilename = (prefix = 'metadata') => {
 export const uploadJson = async (data, options = {}) => {
   if (!data || typeof data !== 'object') {
     throw new Error('Data must be a valid object')
+  }
+  if (!ipfsUploadEndpoint()) {
+    throw new Error('This deployment has no IPFS upload service, so nothing was uploaded.')
   }
 
   // Validate that data can be stringified (no circular references)

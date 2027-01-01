@@ -67,6 +67,7 @@ const DEFAULT_HOME = { mainnet: 137, testnet: 80002 };
 // The apps catalog's testnet network (frontend/src/config/networks.js MINIAPP_TESTNET_CHAIN_ID).
 const MINIAPP_TESTNET_CHAIN = 63;
 const UNAVAILABLE_SURFACE_POLICIES = ["disclose", "hide"];
+const EXTERNAL_SERVICE_POLICIES = ["defaults", "configured"];
 
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, "utf8"));
@@ -228,6 +229,14 @@ function validateManifest(id, manifest, knownFeatures) {
       !UNAVAILABLE_SURFACE_POLICIES.includes(settings.unavailableSurfaces)
     ) {
       err(`settings.unavailableSurfaces must be one of ${UNAVAILABLE_SURFACE_POLICIES.join(", ")}`);
+    }
+
+    // Spec 128: whether a build may fall back to third-party services nobody configured.
+    if (
+      settings.externalServices !== undefined &&
+      !EXTERNAL_SERVICE_POLICIES.includes(settings.externalServices)
+    ) {
+      err(`settings.externalServices must be one of ${EXTERNAL_SERVICE_POLICIES.join(", ")}`);
     }
 
     const chains = settings.chains;

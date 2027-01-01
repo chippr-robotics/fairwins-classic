@@ -101,6 +101,7 @@
       "news"
     ],
     "unavailableSurfaces": "hide",
+    "externalServices": "configured",
     "chains": {
       "mainnet": [
         61

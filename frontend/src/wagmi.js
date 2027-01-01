@@ -6,6 +6,7 @@ import { passkeyConnector } from './connectors/passkey'
 import { resolveRpcEndpoints } from './lib/network/rpcEndpoints'
 import { issuedFetchFor } from './lib/network/issuedAccess'
 import { tenantBrand } from './config/tenant'
+import { walletConnectProjectId } from './config/externalServices'
 import { PRIMARY_CHAIN_ID, isSupportedChainId } from './config/networks'
 
 // Define Hoodi — Ethereum's long-lived proof-of-stake testnet (spec 048). Not a
@@ -137,12 +138,13 @@ const networkId = import.meta.env.VITE_NETWORK_ID
 // Amoy default here would otherwise leak into the Polygon transport).
 const rpcUrl = import.meta.env.VITE_RPC_URL || undefined
 
-// Get WalletConnect project ID from environment
-// Using a fallback demo project ID if none is provided to ensure WalletConnect option is always available
-const walletConnectProjectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID || 'e7a122e5963ecec9bb2ab09e08bca54f'
+// The WalletConnect project id: the deployment's, else the product's fallback. `null` in a build
+// that uses only configured services and configured none (spec 128): the connector is then not
+// registered, so nothing contacts WalletConnect's hosts.
+const projectId = walletConnectProjectId()
 
 // Warn if using fallback project ID (only in development)
-if (!import.meta.env.VITE_WALLETCONNECT_PROJECT_ID && import.meta.env.DEV) {
+if (projectId && !import.meta.env.VITE_WALLETCONNECT_PROJECT_ID && import.meta.env.DEV) {
   console.warn(
     'WalletConnect: Using fallback project ID. For production, please set VITE_WALLETCONNECT_PROJECT_ID in your .env file. ' +
     'Get your project ID at https://cloud.walletconnect.com'
@@ -334,20 +336,24 @@ export const config = createConfig({
     injected({
       shimDisconnect: true,
     }),
-    // WalletConnect is always available for hardware wallet and mobile wallet support.
-    // Cypress gets the inert stub above — see its comment for why.
-    isCypressRun()
-      ? inertWalletConnectStub()
-      : walletConnect({
-          projectId: walletConnectProjectId,
-          metadata: {
-            name: tenantBrand().displayName,
-            description: tenantBrand().tagline || tenantBrand().displayName,
-            url: appUrl,
-            icons: [`${appUrl}${tenantBrand().logoMark}`]
-          },
-          showQrModal: true,
-        }),
+    // WalletConnect, for hardware wallet and mobile wallet support, wherever there is a project
+    // id for it. Cypress gets the inert stub above — see its comment for why.
+    ...(projectId
+      ? [
+          isCypressRun()
+            ? inertWalletConnectStub()
+            : walletConnect({
+                projectId,
+                metadata: {
+                  name: tenantBrand().displayName,
+                  description: tenantBrand().tagline || tenantBrand().displayName,
+                  url: appUrl,
+                  icons: [`${appUrl}${tenantBrand().logoMark}`]
+                },
+                showQrModal: true,
+              }),
+        ]
+      : []),
     // Passkey smart accounts (spec 041) — first-class connector beside the
     // classic wallets; capability-gated per network (FR-001/FR-004).
     passkeyConnector(),

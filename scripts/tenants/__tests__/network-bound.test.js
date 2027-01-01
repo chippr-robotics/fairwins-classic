@@ -126,3 +126,14 @@ test("MUST-FAIL: an unknown policy for unavailable surfaces", () => {
   m.settings.unavailableSurfaces = "grey-out";
   rejects(validateManifest("classic", m, features()), /unavailableSurfaces must be one of disclose, hide/);
 });
+
+test("classic uses only configured services; the default tenant keeps its defaults", () => {
+  assert.equal(manifest("classic").settings.externalServices, "configured");
+  assert.equal(manifest("fairwins").settings.externalServices, undefined);
+});
+
+test("MUST-FAIL: an unknown policy for external services", () => {
+  const m = manifest("classic");
+  m.settings.externalServices = "none";
+  rejects(validateManifest("classic", m, features()), /externalServices must be one of defaults, configured/);
+});
