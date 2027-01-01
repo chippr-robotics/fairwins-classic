@@ -1878,7 +1878,7 @@ function FriendMarketsModal({
                       </svg>
                       <div>
                         <strong>Wrong Network</strong>
-                        <button type="button" onClick={switchNetwork}>Switch Network</button>
+                        <button type="button" onClick={() => Promise.resolve(switchNetwork()).catch((error) => setErrors({ submit: error.message }))}>Switch Network</button>
                       </div>
                     </div>
                   )}
