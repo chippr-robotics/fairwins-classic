@@ -222,6 +222,13 @@
           ],
           "description": "Spec 128: whether the app links out to other apps and sites (venue pages, faucets, marketing). hide: only block-explorer, legal, docs and the tenant's own support links."
         },
+        "trezor": {
+          "enum": [
+            "listed",
+            "opt-in"
+          ],
+          "description": "Spec 128: whether Trezor is offered without being asked for. listed (default): beside the other hardware wallets. opt-in: hidden until the member turns it on for their device, because a Trezor signs through Trezor's own website (connect.trezor.io)."
+        },
         "chains": {
           "type": "object",
           "required": [

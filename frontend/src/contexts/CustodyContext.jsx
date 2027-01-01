@@ -20,6 +20,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useWallet } from '../hooks'
 import { CustodyContext } from './CustodyContext'
+import { subscribeTrezor, vendorTurnedOff } from '../lib/hardware/trezorOptIn'
 import { pickVaultChain } from '../lib/custody/vaultGroups'
 
 export function CustodyProvider({ children }) {
@@ -206,6 +207,15 @@ export function CustodyProvider({ children }) {
     setHardwareSigner(null)
     setActive((a) => (a.mode === 'legacy' || a.mode === 'hardware' ? { ...a, chainId: undefined } : a))
   }, [setHardwareSigner])
+
+  // Spec 128: turning Trezor off ends its session, so the next action asks again (and offers to turn
+  // it on) instead of failing on a signer that may no longer be used.
+  useEffect(
+    () => subscribeTrezor(() => {
+      if (vendorTurnedOff(hardwareSigner?.vendor)) dropActingSigner()
+    }),
+    [hardwareSigner, dropActingSigner],
+  )
 
   const value = useMemo(
     () => ({

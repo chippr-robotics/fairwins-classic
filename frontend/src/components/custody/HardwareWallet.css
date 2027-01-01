@@ -348,3 +348,36 @@
   font-size: 0.75rem;
   color: var(--warning-text);
 }
+
+/* Spec 128: the Trezor opt-in, and the note on a saved account it applies to. */
+.hw-trezor-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.hw-trezor-setting__label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.hw-trezor-setting__label input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand-primary);
+}
+
+.hw-trezor-setting__note,
+.hw-list__off {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}

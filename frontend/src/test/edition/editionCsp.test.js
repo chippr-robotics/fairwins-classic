@@ -65,6 +65,11 @@ describe('edition CSP for classic', () => {
     ])
   })
 
+  // A member may turn Trezor on (settings.trezor "opt-in"), and a static policy cannot follow that.
+  it('still permits the Trezor Connect frame', () => {
+    expect(sources(edition, 'frame-src')).toContain('https://connect.trezor.io')
+  })
+
   it('throws on a web source or directive nobody has classified', () => {
     expect(() => buildEditionPolicy(web.replace("frame-src ", 'frame-src https://new.example '))).toThrow(/unclassified source/)
     expect(() => buildEditionPolicy(web.replace('connect-src ', 'connect-src wss://new.example '))).toThrow(/unclassified source/)

@@ -17,6 +17,7 @@ import { useNavigate } from 'react-router-dom'
 import PropTypes from 'prop-types'
 import ActionSheet from './ActionSheet'
 import { pathForDestination } from '../../config/navSearchIndex'
+import { trezorNeedsOptIn } from '../../lib/hardware/trezorOptIn'
 import './AccountAddSheet.css'
 
 const OPTIONS = [
@@ -30,7 +31,9 @@ const OPTIONS = [
     id: 'hardware',
     destination: 'custody-offchain',
     label: 'Add a hardware account',
-    description: 'Cold storage with a Ledger or Trezor — connected in Protect ▸ Off chain.',
+    description: trezorNeedsOptIn()
+      ? 'Cold storage with a hardware wallet — connected in Protect ▸ Off chain.'
+      : 'Cold storage with a Ledger or Trezor — connected in Protect ▸ Off chain.',
   },
   {
     id: 'legacy',

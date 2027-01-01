@@ -80,7 +80,9 @@ const RULES = {
     "https://challenges.cloudflare.com": whenChallenge,
     "https://verify.walletconnect.com": keep,
     "https://verify.walletconnect.org": keep,
-    // Trezor Connect (spec 085).
+    // Trezor Connect (spec 085). Hidden until the member turns it on (settings.trezor "opt-in"). A
+    // static policy cannot follow that choice, so this PERMITS the frame; what keeps it from being
+    // loaded is lib/hardware/trezorOptIn.js, not this line.
     "https://connect.trezor.io": keep,
   },
 };

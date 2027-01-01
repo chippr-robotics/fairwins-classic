@@ -148,3 +148,14 @@ test("MUST-FAIL: an unknown policy for venue links", () => {
   m.settings.venueLinks = "some";
   rejects(validateManifest("classic", m, features()), /venueLinks must be one of show, hide/);
 });
+
+test("classic hides Trezor until the member turns it on; the default tenant lists it", () => {
+  assert.equal(manifest("classic").settings.trezor, "opt-in");
+  assert.equal(manifest("fairwins").settings.trezor, undefined);
+});
+
+test("MUST-FAIL: an unknown policy for Trezor", () => {
+  const m = manifest("classic");
+  m.settings.trezor = "off";
+  rejects(validateManifest("classic", m, features()), /trezor must be one of listed, opt-in/);
+});

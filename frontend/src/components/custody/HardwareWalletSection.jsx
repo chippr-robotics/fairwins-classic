@@ -7,7 +7,7 @@
  * Both add and remove are audited to the client ledger and toasted (FR-007).
  */
 
-import { useCallback, useContext, useState } from 'react'
+import { useCallback, useContext, useState, useSyncExternalStore } from 'react'
 import PropTypes from 'prop-types'
 import { useWallet } from '../../hooks/useWalletManagement'
 // UIContext is read with a no-op fallback so the Protect shell still renders in isolated
@@ -16,7 +16,9 @@ import { UIContext } from '../../contexts/UIContext'
 import { useHardwareAccounts } from '../../hooks/useHardwareAccounts'
 import { hardwareWalletVault } from '../../lib/hardware/hardwareAccounts'
 import { captureHardwareAccountRemoved } from '../../data/ledger/sources/hardwareWalletSource'
+import { TREZOR_OFF_TEXT, isTrezorOn, subscribeTrezor, vendorTurnedOff } from '../../lib/hardware/trezorOptIn'
 import AddHardwareWalletSheet from './AddHardwareWalletSheet'
+import TrezorSetting from './TrezorSetting'
 import AccountAvatar from '../account/AccountAvatar'
 import './HardwareWallet.css'
 
@@ -26,6 +28,7 @@ export default function HardwareWalletSection({ deps }) {
   const { address: owner, chainId } = useWallet()
   const ui = useContext(UIContext)
   const accounts = useHardwareAccounts()
+  useSyncExternalStore(subscribeTrezor, isTrezorOn) // re-render when Trezor is turned on or off
   const [sheetOpen, setSheetOpen] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(null) // lower address pending confirmation
 
@@ -75,6 +78,7 @@ export default function HardwareWalletSection({ deps }) {
                         <span className="hw-list__detail">
                           <code>{short(acc.address)}</code> · {acc.path}
                         </span>
+                        {vendorTurnedOff(acc.vendor) && <span className="hw-list__off">{TREZOR_OFF_TEXT}</span>}
                       </span>
                     </div>
                     {confirming ? (
@@ -110,6 +114,7 @@ export default function HardwareWalletSection({ deps }) {
           <AddHardwareWalletSheet open={sheetOpen} onClose={() => setSheetOpen(false)} deps={deps} />
         </>
       )}
+      <TrezorSetting />
     </div>
   )
 }

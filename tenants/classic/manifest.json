@@ -103,6 +103,7 @@
     "unavailableSurfaces": "hide",
     "serviceAccounts": "deployment",
     "venueLinks": "hide",
+    "trezor": "opt-in",
     "chains": {
       "mainnet": [
         61

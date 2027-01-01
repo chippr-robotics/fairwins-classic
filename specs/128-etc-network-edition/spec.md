@@ -197,6 +197,9 @@ integration is its own spec.
   asset row or recovery scan.
 - **FR-010**: Every action the edition offers MUST be completed in the app. A link to another
   application MUST NOT be a step in any flow.
+  *Owner exception, 2027-01-01*: Trezor is hidden by default, and a member may turn it on for their
+  own device. A Trezor turned on this way opens Trezor's hosted page (connect.trezor.io) to connect
+  and to sign. That is the one accepted third-party step, and the setting says so before it is used.
 - **FR-011**: A protocol is admitted to the edition only when all of the following hold. Each
   admission is its own spec.
   1. Its contracts run on the networks as they are today. It does not need an opcode, a transaction
