@@ -77,7 +77,9 @@ function EstateBreakdown({ portfolio }) {
     <section className="estate-breakdown" aria-label="Estate overview">
       <div className="estate-header">
         <h3 className="estate-title">Breakdown</h3>
-        <SensitiveValue className="estate-total">{formatUsd(totalUsd)}</SensitiveValue>
+        <SensitiveValue className="estate-total">
+          {totalUsd === 0 && byNetwork.unpricedCount > 0 ? '—' : formatUsd(totalUsd)}
+        </SensitiveValue>
       </div>
 
       {!hasAny ? (

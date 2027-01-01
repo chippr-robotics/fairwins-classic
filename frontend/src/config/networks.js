@@ -51,8 +51,8 @@
 import { ethereumStakingConfig } from './staking'
 
 // PRIMARY_CHAIN_ID is the app's home/default network (used as the default chain
-// when VITE_NETWORK_ID is unset and as the wallet auto-switch target for
-// unsupported chains). TESTNET_CHAIN_ID is the testnet side of the user-facing
+// when VITE_NETWORK_ID is unset; the wallet auto-switch targets
+// getCurrentChainId(), not this). TESTNET_CHAIN_ID is the testnet side of the user-facing
 // Testnet/Mainnet toggle — kept separate so "primary" can be mainnet without
 // collapsing the toggle pair.
 const PRIMARY_CHAIN_ID = 137
@@ -556,7 +556,8 @@ const NETWORKS = {
         bridge: Boolean(this.bridge?.spokePool),
         earn: Boolean(this.earn),
         staking: Boolean(this.staking),
-        friendMarkets: true,
+        // No wager escrow is recorded for 61 (config/contracts.js).
+        friendMarkets: false,
         passkeyAccounts: Boolean(this.passkey),
         // ClearPath DAO governance (spec 042) — Olympia lives on the ETC family; registry-optional.
         clearpath: true,

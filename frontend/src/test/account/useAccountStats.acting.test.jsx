@@ -33,19 +33,28 @@ let walletState
 vi.mock('../../hooks/useWalletManagement', () => ({
   useWallet: () => walletState,
 }))
+let priceOf = (n) => Number(n) || 0
+let priceLoading = false
+// One identity across renders, as the real hook keeps it while the rate does not change.
+const convertToUsd = (n) => priceOf(n)
+const priceHookArgs = []
+const priceHook = (options) => {
+  priceHookArgs.push(options)
+  return { convertToUsd, loading: priceLoading }
+}
 vi.mock('../../hooks/usePriceConversion', () => ({
-  default: () => ({ convertToUsd: (n) => Number(n) || 0 }),
-  usePriceConversion: () => ({ convertToUsd: (n) => Number(n) || 0 }),
+  default: (options) => priceHook(options),
+  usePriceConversion: (options) => priceHook(options),
 }))
+// No stable token by default → the ERC-20 read path stays out of the acting-account tests.
+let stableAddress = null
 vi.mock('../../hooks/useChainTokens', () => ({
-  useChainTokens: () => ({
-    native: 'MATIC',
-    stable: 'USDC',
-    // No stable token configured → the ERC-20 read path stays out of this
-    // test's way; the native-balance path is what the contract covers.
-    stableAddress: null,
-    stableDecimals: 6,
-  }),
+  useChainTokens: () => ({ native: 'MATIC', stable: 'USDC', stableAddress, stableDecimals: 6 }),
+}))
+const readContract = vi.fn()
+vi.mock('../../lib/chains/readContract', async (importOriginal) => ({
+  ...(await importOriginal()),
+  readContract: (...args) => readContract(...args),
 }))
 vi.mock('../../data/wagers/WagerRepository', () => ({
   getDefaultWagerRepository: () => ({ listMyWagers }),
@@ -67,11 +76,16 @@ const { useAccountStats } = await import('../../hooks/useAccountStats')
 
 beforeEach(() => {
   vi.clearAllMocks()
+  priceOf = (n) => Number(n) || 0
+  priceHookArgs.length = 0
+  priceLoading = false
+  stableAddress = null
+  readContract.mockReset()
   walletState = {
     address: CONNECTED,
     chainId: 137,
     isConnected: true,
-    balances: { native: '5' }, // the CONNECTED wallet's native balance
+    balances: { native: '5', nativeChainId: 137 }, // the CONNECTED wallet's native balance
     refreshBalances: vi.fn(),
     provider: { getBalance },
   }
@@ -134,7 +148,11 @@ describe('useAccountStats({ accountAddress }) — acting override (spec 074)', (
     await act(async () => {
       rerender({ accountAddress: NEXT })
     })
-    expect(result.current.summary.walletBalanceUsd).toBe(0)
+    // The previous account's 2.0 is gone, and what stands in its place is "not read yet". This
+    // asserted 0, which showed a balance still loading as $0; the new account may hold something.
+    expect(result.current.summary.walletBalanceUsd).toBeNull()
+    expect(result.current.summary.walletUnread).toEqual(['MATIC'])
+    expect(result.current.summary.walletBalances).toEqual([])
   })
 })
 
@@ -294,5 +312,120 @@ describe('useAccountStats — freshness never asserts a read that did not happen
     })
     await waitFor(() => expect(result.current.freshness.activity.status).toBe('fresh'))
     expect(result.current.partialChains).toEqual([])
+  })
+})
+
+describe('useAccountStats — the native coin is priced by the wallet\'s chain', () => {
+  it('asks for the price of the chain the wallet is on', async () => {
+    walletState = { ...walletState, chainId: 1 }
+    renderHook(() => useAccountStats())
+    await waitFor(() => expect(listMyWagers).toHaveBeenCalled())
+    expect(priceHookArgs.length).toBeGreaterThan(0)
+    for (const options of priceHookArgs) expect(options).toEqual({ chainId: 1 })
+  })
+
+  it('a coin with no price carries null on the row and the total, and is named', async () => {
+    priceOf = () => null
+    const { result } = renderHook(() => useAccountStats())
+    await waitFor(() => expect(result.current.summary.walletBalanceUsd).toBeNull())
+    expect(result.current.summary.walletBalances).toEqual([{ symbol: 'MATIC', amount: 5, usdValue: null }])
+    expect(result.current.summary.walletUnpriced).toEqual(['MATIC'])
+  })
+})
+
+describe('useAccountStats — a balance and its price are for the same chain', () => {
+  it('an amount the wallet read on another chain is not this chain\'s balance', async () => {
+    // The wallet context keeps the last chain's amount until the new read lands. Here it read 5
+    // on chain 1 and the wallet has since moved to 137.
+    walletState = { ...walletState, chainId: 137, balances: { native: '5', nativeChainId: 1 } }
+    const { result } = renderHook(() => useAccountStats())
+    await waitFor(() => expect(listMyWagers).toHaveBeenCalled())
+    expect(result.current.summary.walletBalanceUsd).toBeNull()
+    expect(result.current.summary.walletUnread).toEqual(['MATIC'])
+    expect(result.current.summary.walletBalances).toEqual([])
+  })
+
+  it('a wallet balance that was never read has no figure, not $0', async () => {
+    walletState = { ...walletState, balances: { native: '0' } }
+    const { result } = renderHook(() => useAccountStats())
+    await waitFor(() => expect(listMyWagers).toHaveBeenCalled())
+    expect(result.current.summary.walletBalanceUsd).toBeNull()
+    expect(result.current.summary.walletUnread).toEqual(['MATIC'])
+  })
+
+  it('an acting account whose balance has not been read has no figure, not $0', async () => {
+    getBalance.mockImplementationOnce(() => new Promise(() => {}))
+    const { result } = renderHook(() => useAccountStats({ accountAddress: ACTING }))
+    await waitFor(() => expect(getBalance).toHaveBeenCalledWith(ACTING))
+    expect(result.current.summary.walletBalanceUsd).toBeNull()
+    expect(result.current.summary.walletUnread).toEqual(['MATIC'])
+  })
+})
+
+describe('useAccountStats — what the wallet total leaves out', () => {
+  const STABLE = '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359'
+  const noPrice = () => {
+    priceOf = () => null
+  }
+
+  it('a price still being read is pending, not "not priced"', async () => {
+    noPrice()
+    priceLoading = true
+    const { result } = renderHook(() => useAccountStats())
+    expect(result.current.summary.walletPricePending).toEqual(['MATIC'])
+    expect(result.current.summary.walletUnpriced).toEqual([])
+    expect(result.current.summary.walletBalanceUsd).toBeNull()
+  })
+
+  it('a pending price that arrives is counted', async () => {
+    noPrice()
+    priceLoading = true
+    const { result, rerender } = renderHook(() => useAccountStats())
+    priceOf = (n) => n * 2
+    priceLoading = false
+    rerender()
+    expect(result.current.summary.walletBalanceUsd).toBe(10)
+    expect(result.current.summary.walletPricePending).toEqual([])
+  })
+
+  it('a price read that finishes with no source is "not priced"', async () => {
+    noPrice()
+    priceLoading = true
+    const { result, rerender } = renderHook(() => useAccountStats())
+    priceLoading = false
+    rerender()
+    expect(result.current.summary.walletUnpriced).toEqual(['MATIC'])
+    expect(result.current.summary.walletPricePending).toEqual([])
+    expect(result.current.summary.walletBalanceUsd).toBeNull()
+  })
+
+  it('keeps a priced stablecoin figure and names the unpriced native coin', async () => {
+    noPrice()
+    stableAddress = STABLE
+    readContract.mockResolvedValue(25_000_000n)
+    const { result } = renderHook(() => useAccountStats())
+    await waitFor(() => expect(result.current.summary.walletBalanceUsd).toBe(25))
+    expect(result.current.summary.walletUnpriced).toEqual(['MATIC'])
+  })
+
+  it('a wallet read as empty, with nothing left out, totals 0', async () => {
+    walletState.balances = { native: '0', nativeChainId: 137 }
+    const { result } = renderHook(() => useAccountStats())
+    expect(result.current.summary.walletBalanceUsd).toBe(0)
+  })
+
+  it('drops the last network’s stablecoin when the chain changes', async () => {
+    stableAddress = STABLE
+    readContract.mockResolvedValue(25_000_000n)
+    const { result, rerender } = renderHook(() => useAccountStats())
+    await waitFor(() => expect(result.current.summary.walletBalanceUsd).toBe(30))
+
+    readContract.mockImplementation(() => new Promise(() => {}))
+    walletState = { ...walletState, chainId: 1, balances: { native: '5', nativeChainId: 1 } }
+    await act(async () => {
+      rerender()
+    })
+    expect(result.current.summary.walletBalances.map((row) => row.symbol)).toEqual(['MATIC'])
+    expect(result.current.summary.walletBalanceUsd).toBe(5)
   })
 })

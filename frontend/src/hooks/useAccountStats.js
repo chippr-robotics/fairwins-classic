@@ -137,7 +137,8 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
     connectedAddress &&
     String(accountAddress).toLowerCase() !== String(connectedAddress).toLowerCase(),
   )
-  const { convertToUsd } = usePriceConversion()
+  // Priced for the chain the balance is read on, never for the build's home.
+  const { convertToUsd, loading: priceLoading } = usePriceConversion({ chainId })
   const tokens = useChainTokens()
 
   const [range, setRange] = useState(initialRange)
@@ -304,7 +305,7 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
   useEffect(() => {
     setStableBalance(null)
     setActingNativeBalance(null)
-  }, [address])
+  }, [address, chainId])
 
   useEffect(() => {
     load()
@@ -327,18 +328,35 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
   }, [refreshBalances, load])
 
   // ---- Wallet balance (USD) ----
-  const { walletBalanceUsd, walletBalances } = useMemo(() => {
+  // A row with no price carries `usdValue: null`, is left out of the total and is named in
+  // `walletUnpriced`, or in `walletPricePending` while its price is still being read. A coin whose
+  // balance has not been read on this chain has no row and is named in `walletUnread`. A total
+  // with nothing else in it is `null`, never $0.
+  const { walletBalanceUsd, walletBalances, walletUnpriced, walletPricePending, walletUnread } = useMemo(() => {
     const rows = []
+    const unpriced = []
+    const pending = []
+    const unread = []
     let usd = 0
     // Acting override: the context's native balance belongs to the CONNECTED
     // wallet, so the acting account's directly-read balance replaces it.
+    // The wallet context tags its amount with the chain it was read on; an untagged amount was
+    // never read.
+    const nativeIsRead = isActingOverride
+      ? actingNativeBalance != null
+      : balances?.nativeChainId != null && Number(balances.nativeChainId) === Number(chainId)
     const nativeAmt = isActingOverride
       ? Number(actingNativeBalance) || 0
       : Number(balances?.native) || 0
-    if (nativeAmt > 0 || tokens.native) {
-      const nUsd = Number(convertToUsd(nativeAmt)) || 0
-      usd += nUsd
-      rows.push({ symbol: tokens.native || 'NATIVE', amount: nativeAmt, usdValue: nUsd })
+    if (!nativeIsRead) {
+      if (tokens.native) unread.push(tokens.native)
+    } else if (nativeAmt > 0 || tokens.native) {
+      const symbol = tokens.native || 'NATIVE'
+      const quoted = convertToUsd(nativeAmt)
+      const nUsd = quoted != null && Number.isFinite(Number(quoted)) ? Number(quoted) : null
+      if (nUsd == null) (priceLoading ? pending : unpriced).push(symbol)
+      else usd += nUsd
+      rows.push({ symbol, amount: nativeAmt, usdValue: nUsd })
     }
     // Stablecoin balance (par $1) read directly from the token contract — the
     // wallet context only tracks native, so this is the wager-staking balance.
@@ -347,8 +365,15 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
       usd += stableAmt
       rows.push({ symbol: tokens.stable || 'STABLE', amount: stableAmt, usdValue: stableAmt })
     }
-    return { walletBalanceUsd: usd, walletBalances: rows }
-  }, [balances, convertToUsd, stableBalance, actingNativeBalance, isActingOverride, tokens.native, tokens.stable])
+    const total = unpriced.length + pending.length + unread.length > 0 && usd === 0 ? null : usd
+    return {
+      walletBalanceUsd: total,
+      walletBalances: rows,
+      walletUnpriced: unpriced,
+      walletPricePending: pending,
+      walletUnread: unread,
+    }
+  }, [balances, chainId, convertToUsd, priceLoading, stableBalance, actingNativeBalance, isActingOverride, tokens.native, tokens.stable])
 
   // ---- Derived view models ----
   // Keyed by chain AND id (spec 092 FR-007): wager #12 on Polygon and wager
@@ -366,8 +391,18 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
   const tokenMetaByAddress = useMemo(() => tokenMetaFromLedger(ledgerEntries), [ledgerEntries])
 
   const summary = useMemo(
-    () => computeSummary({ wagers, transfers: valuedTransfers, address, walletBalanceUsd, walletBalances }),
-    [wagers, valuedTransfers, address, walletBalanceUsd, walletBalances],
+    () =>
+      computeSummary({
+        wagers,
+        transfers: valuedTransfers,
+        address,
+        walletBalanceUsd,
+        walletBalances,
+        walletUnpriced,
+        walletPricePending,
+        walletUnread,
+      }),
+    [wagers, valuedTransfers, address, walletBalanceUsd, walletBalances, walletUnpriced, walletPricePending, walletUnread],
   )
 
   const settledTransfers = useMemo(
