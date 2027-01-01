@@ -101,7 +101,7 @@ describe('RegistrySource (RPC reads for un-indexed networks)', () => {
     expect(byId['1'].needsIpfsFetch).toBe(true)
   })
 
-  it('marks terms carried in the reference as encrypted, and a bad one as unreadable (spec 128)', async () => {
+  it('marks terms carried in the reference as encrypted, and a bad one as unreadable', async () => {
     const mod = await import('../data/wagers/RegistrySource')
     const { encodeInlineEnvelope } = await import('../utils/crypto/inlineEnvelope')
     const { encryptEnvelopeCode } = await import('../utils/crypto/envelopeEncryption')

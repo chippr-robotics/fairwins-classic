@@ -65,7 +65,7 @@ describe('SubgraphSource v2 migration (FR-018)', () => {
     expect(w.needsRehydration).toBe(true) // R5: chain fills timing + description
   })
 
-  it('marks terms carried in the reference as encrypted, and a bad one as unreadable (spec 128)', async () => {
+  it('marks terms carried in the reference as encrypted, and a bad one as unreadable', async () => {
     const { encodeInlineEnvelope } = await import('../utils/crypto/inlineEnvelope')
     const { encryptEnvelopeCode } = await import('../utils/crypto/envelopeEncryption')
     const reference = encodeInlineEnvelope(encryptEnvelopeCode({ description: 'x' }, new Uint8Array(32).fill(1)))

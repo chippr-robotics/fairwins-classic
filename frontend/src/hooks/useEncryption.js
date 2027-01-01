@@ -1170,6 +1170,11 @@ export function useLazyMarketDecryption(markets) {
     })
   }, [])
 
+  // The same for an envelope that opened out of band and holds no terms.
+  const markTermsUnreadable = useCallback((marketId) => {
+    setDecryptionErrors(prev => new Map(prev).set(String(marketId), TERMS_UNREADABLE_TEXT))
+  }, [])
+
   // Check if a specific market is currently decrypting
   const isMarketDecrypting = useCallback((marketId) => {
     return decryptingIds.has(String(marketId))
@@ -1235,6 +1240,7 @@ export function useLazyMarketDecryption(markets) {
 
     // Inject an out-of-band decryption (open challenges — code-keyed terms)
     setDecryptedMetadata,
+    markTermsUnreadable,
 
     // Check if a specific market is currently decrypting
     isMarketDecrypting,

@@ -1,4 +1,4 @@
-// Spec 128 — terms carried in the on-chain reference. The bytes are permanent, so the layout is
+// Terms carried in the on-chain reference. The bytes are permanent, so the layout is
 // pinned by fixed vectors as well as by round trips.
 import { describe, expect, it } from 'vitest'
 import { x25519 } from '@noble/curves/ed25519.js'

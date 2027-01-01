@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { randomBytes } from '@noble/ciphers/utils.js'
-import { encryptEnvelopeCode, encryptMarketMetadata } from '../../utils/crypto/envelopeEncryption'
+import { encryptEnvelopeCode, encryptMarketMetadata, encryptMarketMetadataXWing } from '../../utils/crypto/envelopeEncryption'
 import { encodeInlineEnvelope } from '../../utils/crypto/inlineEnvelope'
 import { SHORTENED_MARK, TERMS_UNREADABLE_TEXT } from '../../utils/termsBody'
 import { deriveFromCode } from '../../utils/claimCode/deriveFromCode'
@@ -49,6 +49,7 @@ vi.mock('../../lib/chains/readContract', async (importOriginal) => ({
 }))
 
 import MarketAcceptancePage from '../../pages/MarketAcceptancePage'
+import MarketAcceptanceModal from '../../components/fairwins/MarketAcceptanceModal'
 import TakeChallengePanel from '../../components/fairwins/TakeChallengePanel'
 import OpenChallengeDecryptModal from '../../components/fairwins/OpenChallengeDecryptModal'
 import { WalletContext } from '../../contexts/WalletContext'
@@ -128,6 +129,38 @@ it('shortens a 2 MB description from IPFS and says so', async () => {
   const shown = await screen.findByText((text) => text.endsWith(SHORTENED_MARK))
   expect(shown.textContent.length).toBeLessThan(2100)
 }, 30_000)
+
+// The signature an old invitation link carries opens the terms with the creator's key.
+describe.each([['X-Wing', encryptMarketMetadataXWing], ['X25519', encryptMarketMetadata]])('terms opened with a shared signature, %s', (_label, encrypt) => {
+  const open = (body) => {
+    sessionStorage.clear()
+    h.file = encrypt(body, [{ address: CREATOR, signature: THEIRS }], 2)
+    const marketData = {
+      description: 'Encrypted Wager', rawDescription: `encrypted:ipfs://${CID}`, ipfsCid: CID, isEncrypted: true,
+      creator: CREATOR, participants: [CREATOR, ACCOUNT], acceptances: {}, acceptanceDeadline: Date.now() + 3600_000,
+      stakePerParticipant: '10', stakeTokenSymbol: 'USDC', sharedSignature: THEIRS,
+    }
+    render(<MemoryRouter><MarketAcceptanceModal isOpen onClose={() => {}} marketId="7" marketData={marketData} onAccepted={() => {}} contractAddress={CREATOR} contractABI={[]} /></MemoryRouter>)
+  }
+
+  it('shows the description, asking for no signature', async () => {
+    open({ description: 'Rain on Friday' })
+    expect(await screen.findByText('Rain on Friday')).toBeInTheDocument()
+    expect(h.signMessage).not.toHaveBeenCalled()
+  })
+
+  it('says so when the description is an object, and accepting stays off', async () => {
+    open({ description: { a: 1 } })
+    expect(await screen.findByText(TERMS_UNREADABLE_TEXT)).toBeInTheDocument()
+    expect(acceptButton()).toBeNull()
+  })
+
+  it('shortens a 2 MB description and says so', async () => {
+    open({ description: 'a'.repeat(2 * 1024 * 1024) })
+    const shown = await screen.findByText((text) => text.endsWith(SHORTENED_MARK))
+    expect(shown.textContent.length).toBeLessThan(2100)
+  }, 30_000)
+})
 
 it.each([
   JSON.stringify({ ...seal({ description: 'x' }), algorithm: 'mlkem1024-aes' }), 'encrypted:inline:v2:AAAA', 'encrypted:somethingelse',

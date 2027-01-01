@@ -1,10 +1,15 @@
 /**
- * Encrypted wager terms carried in the on-chain reference itself (spec 128).
+ * Encrypted wager terms carried in the on-chain reference itself.
  *
  * A deployment with no IPFS upload endpoint has nowhere to put the sealed envelope, so the envelope
  * IS the reference: `encrypted:inline:v1:` followed by unpadded base64url of the packed bytes. The
  * keys, ciphers and associated data are envelopeEncryption.js's own; only where the bytes live
- * differs. Byte layout: specs/128-etc-network-edition/contracts/inline-terms.md in fairwins-classic.
+ * differs. The bytes, in order, integers big-endian:
+ *
+ *   kind 1 (1 = four-word code, 2 = X25519) | flags 1 (bit 0: terms hash follows) | terms hash 32?
+ *   X25519 only: signing version 1 | reader count 1 | per reader: address 20, ephemeral key 32,
+ *                nonce 12, wrapped key 48
+ *   content nonce (24 for a code, 12 for X25519) | ciphertext length 2 | ciphertext with its tag
  *
  * Wagers already created depend on this layout. Changing it means a new version prefix, never an
  * edit to v1.
