@@ -139,7 +139,10 @@ const isOtherOrigin = (url) => /^\s*(?!data:|blob:)([a-z][a-z0-9+.-]*:|[/\\]{2})
 
 /** index.html loads nothing from another origin, and carries the one policy the headers state. */
 function assertIndexHtml(indexHtml, headers) {
-  const html = indexHtml.replace(/<!--[\s\S]*?-->/g, "");
+  // Comments are NOT removed first. A browser ends `<!-->` at once, so removing "<!-- … -->" as
+  // text would hide a tag the browser loads. A tag inside a real comment is refused too: that is
+  // the safe direction, and the built page has none.
+  const html = indexHtml;
   for (const [tag] of html.matchAll(/<link\b[^>]*>/gi)) {
     const rels = (attribute(tag, "rel") || "").toLowerCase().split(/\s+/);
     const href = attribute(tag, "href");

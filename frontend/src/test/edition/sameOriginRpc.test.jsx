@@ -17,6 +17,8 @@ vi.unmock('wagmi/connectors')
 const CLASSIC = readManifest('classic')
 const ORIGIN = 'http://localhost:8546'
 const MEMBER = 'https://my-node.example'
+// By origin, not by prefix: a prefix also matches https://my-node.example.other
+const isMember = (url) => new URL(url).origin === MEMBER
 const ETC = 61
 const MORDOR = 63
 
@@ -166,7 +168,7 @@ describe.each(Object.keys(RAILS))('the %s rail', (rail) => {
 
   it('a member endpoint still wins', async () => {
     // The origin answers another chain: if anything were read from it the answer would show.
-    node = (url, method) => nodeOn(url.startsWith(MEMBER) ? ETC : MORDOR)(url, method)
+    node = (url, method) => nodeOn(isMember(url) ? ETC : MORDOR)(url, method)
     const app = await load()
     app.store.saveEndpointSettings(ETC, { url: MEMBER })
     await RAILS[rail](app, ETC)
@@ -195,7 +197,7 @@ describe.each(Object.keys(RAILS))('the %s rail', (rail) => {
 })
 
 it('a member endpoint that fails falls back to the origin only through the same check', async () => {
-  node = (url, method) => (url.startsWith(MEMBER) ? new Response('', { status: 500 }) : nodeOn(MORDOR)(url, method))
+  node = (url, method) => (isMember(url) ? new Response('', { status: 500 }) : nodeOn(MORDOR)(url, method))
   const app = await load(ETC)
   app.store.saveEndpointSettings(ETC, { url: MEMBER })
   await expect(RAILS.viem(app, ETC)).rejects.toThrow()

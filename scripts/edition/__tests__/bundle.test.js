@@ -217,6 +217,15 @@ test("exactly one CSP meta tag, equal to the header", () => {
   const good = meta(headers.all["Content-Security-Policy"].replace(/;$/, ""));
   assertIndexHtml(`<link rel="canonical" href="https://a.example">${good}`, headers);
   assert.throws(() => assertIndexHtml("<html></html>", headers), /0 CSP meta tags/);
+  // What a browser reads as an empty comment followed by a live tag is not hidden by comment syntax.
+  assert.throws(
+    () => assertIndexHtml(`<!--> <script src="https://a.example/x.js"></script> -->${good}`, headers),
+    /reaches another origin/,
+  );
+  assert.throws(
+    () => assertIndexHtml(`<!-<!-- x -->- <link rel="stylesheet" href="//a.example/x.css">${good}`, headers),
+    /reaches another origin/,
+  );
   assert.throws(() => assertIndexHtml(good + good, headers), /2 CSP meta tags/);
   assert.throws(() => assertIndexHtml(meta("default-src *"), headers), /is not the Content-Security-Policy/);
 });
