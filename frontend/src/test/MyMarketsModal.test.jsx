@@ -27,10 +27,22 @@ vi.mock('../hooks/useWagerActivity', () => ({
 
 // The acceptance flow has its own tests; here only what My Wagers does once it succeeds matters.
 vi.mock('../components/fairwins/MarketAcceptanceModal', () => ({
-  default: ({ marketId, onAccepted }) => (
-    <button type="button" onClick={() => onAccepted(marketId)}>Accept lands</button>
+  default: ({ marketId, marketData, onAccepted }) => (
+    <button type="button" data-terms={marketData?.rawDescription} onClick={() => onAccepted(marketId)}>Accept lands</button>
   ),
 }))
+
+// The member's saved codes, when a test gives them some.
+const vault = vi.hoisted(() => ({ codes: null }))
+vi.mock('../hooks/useOpenChallengeCodeVault', async (importOriginal) => {
+  const { useOpenChallengeCodeVault } = await importOriginal()
+  return {
+    useOpenChallengeCodeVault: () => {
+      const real = useOpenChallengeCodeVault()
+      return vault.codes ? { ...real, hasBackup: true, recoverCodes: async () => vault.codes } : real
+    },
+  }
+})
 
 // Mock hooks
 vi.mock('../hooks', () => ({
@@ -81,6 +93,9 @@ vi.mock('../hooks/useEncryption', () => ({
 }))
 
 import { useWallet, useWeb3 } from '../hooks'
+import { encryptEnvelopeCode } from '../utils/crypto/envelopeEncryption'
+import { encodeInlineEnvelope } from '../utils/crypto/inlineEnvelope'
+import { deriveFromCode } from '../utils/claimCode/deriveFromCode'
 import { useLazyMarketDecryption } from '../hooks/useEncryption'
 import { incompleteError, INCOMPLETE_SENTENCE } from './fixtures/frameTransactions'
 
@@ -871,6 +886,53 @@ describe('MyMarketsModal', () => {
       return user
     }
 
+    it('offers no retry for terms stored on the network that cannot be read', async () => {
+      await openFailedEncryptedDetail({ termsUnreadable: true })
+      expect(await screen.findByText(/these terms could not be read/i)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /try again|decrypt wager details/i })).not.toBeInTheDocument()
+    })
+
+    describe('an open challenge with a saved code', () => {
+      const CODE = 'river tiger kite zoo'
+      afterEach(() => { vault.codes = null })
+
+      const decrypt = async (body, savedCode) => {
+        const { useLazyMarketDecryption: real } = await vi.importActual('../hooks/useEncryption')
+        useLazyMarketDecryption.mockImplementation(real)
+        vault.codes = [{ code: savedCode, wagerId: '46' }]
+        const wager = {
+          id: '46', description: 'Encrypted Wager', creator: me, participants: [me], status: 'active',
+          tradingEndTime: BigInt(Math.floor(Date.now() / 1000) + 86400), isEncrypted: true,
+          termsReference: encodeInlineEnvelope(encryptEnvelopeCode(body, deriveFromCode(CODE).symKey)),
+        }
+        const user = userEvent.setup()
+        await act(async () => {
+          renderWithProviders(<MyMarketsModal isOpen onClose={mockOnClose} friendMarkets={[wager]} initialSelectedMarketId="46" />)
+        })
+        await user.click(await screen.findByRole('button', { name: /decrypt wager details/i }))
+      }
+      const prompt = () => screen.queryByRole('dialog', { name: /read this open challenge/i })
+
+      it('shows the terms it opens', async () => {
+        await decrypt({ description: 'Rain on Friday' }, CODE)
+        expect((await screen.findAllByText('Rain on Friday')).length).toBeGreaterThan(0)
+        expect(prompt()).toBeNull()
+      })
+
+      it('says so when what it opens is not terms, and does not ask for the code', async () => {
+        await decrypt({ description: { a: 1 } }, CODE)
+        expect(await screen.findByText(/these terms could not be read/i)).toBeInTheDocument()
+        expect(prompt()).toBeNull()
+        expect(screen.queryByRole('button', { name: /try again|decrypt wager details/i })).toBeNull()
+      })
+
+      it('asks for the code when the saved one does not open them', async () => {
+        await decrypt({ description: 'Rain on Friday' }, 'zoo kite tiger river')
+        await waitFor(() => expect(prompt()).toBeInTheDocument())
+        expect(screen.queryByText(/these terms could not be read/i)).toBeNull()
+      })
+    })
+
     it('shows a "terms unavailable" state with a retry when decryption fails', async () => {
       await openFailedEncryptedDetail({ decryptionError: 'Signature rejected' })
       expect(await screen.findByText(/terms unavailable/i)).toBeInTheDocument()
@@ -1513,6 +1575,13 @@ describe('MyMarketsModal', () => {
         expect(refresh).not.toHaveBeenCalled()
         await user.click(await screen.findByRole('button', { name: 'Accept lands' }))
         expect(refresh).toHaveBeenCalledTimes(1)
+      })
+
+      it('an offer whose terms are on the network is handed over with them', async () => {
+        const termsReference = 'encrypted:inline:v1:AQ'
+        const { user } = await openRow({ ...offer, creator: other, opponent: me, isEncrypted: true, termsReference }, /participating/i)
+        await user.click(await screen.findByRole('button', { name: /^view offer$/i }))
+        expect(await screen.findByRole('button', { name: 'Accept lands' })).toHaveAttribute('data-terms', termsReference)
       })
 
       it('an offer is withdrawn', async () => {

@@ -265,6 +265,8 @@ Encrypted envelopes are stored on IPFS via Pinata, with only a CID reference sto
 encrypted:ipfs://bafybeic5dplry3twzpb3l5byo5tqyj7vfk3vxl7skrn6kzqd7p6ey3mmze
 ```
 
+A reference can also be the envelope itself. See [Terms carried in the reference](#terms-carried-in-the-reference).
+
 ### Storage Architecture
 
 | Layer | Content | Size |
@@ -297,17 +299,80 @@ const reference = buildEncryptedIpfsReference(cid)
 
 ### Backward Compatibility
 
-The system auto-detects envelope storage format:
+The system auto-detects envelope storage format (`readTermsReference` in `utils/termsReference.js`):
 
 1. **IPFS reference** (`encrypted:ipfs://...`): Fetch from IPFS, then decrypt
-2. **Inline JSON**: Parse directly from description field (legacy)
+2. **Packed reference** (`encrypted:inline:v1:...`): Unpack from the reference, then decrypt
+3. **Inline JSON**: Parse directly from description field (legacy)
+4. **Anything else that says it is sealed**: unreadable, and never shown as plain text
 
-Both v1.0 (X25519) and v2.0 (X-Wing) envelopes work with either storage method.
+Both v1.0 (X25519) and v2.0 (X-Wing) envelopes work on IPFS and as inline JSON. The packed form
+carries X25519 and four-word-code envelopes only.
+
+## Terms carried in the reference
+
+A deployment with no IPFS upload endpoint can put the encrypted terms in `metadataUri` itself. A
+registry can be shared by several deployments, so this app reads that form. **It never writes it.**
+The keys, ciphers and associated data are those described above, and `metadataHash` is still
+`keccak256` of the whole string.
+
+```
+encrypted:inline:v1:<body>
+```
+
+`<body>` is base64url without padding, and unused bits in its last character are zero. The bytes, in
+order, integers big-endian:
+
+| Field | Bytes | Present | Value |
+|-------|-------|---------|-------|
+| kind | 1 | always | 1 = `code-xchacha20poly1305`, 2 = `x25519-chacha20poly1305` |
+| flags | 1 | always | bit 0: a terms version follows. Other bits are 0 |
+| terms hash | 32 | flag bit 0 | `termsVersion.hash`. The id is `terms@` and its first 16 hex digits |
+| signing version | 1 | kind 2 | 1 to 255 |
+| reader count | 1 | kind 2 | 1 to 255 |
+| readers | 112 each | kind 2 | address 20, ephemeral public key 32, nonce 12, wrapped key 48 |
+| content nonce | 24 or 12 | always | 24 for kind 1, 12 for kind 2 |
+| ciphertext length | 2 | always | at least 16 |
+| ciphertext | as stated | always | includes the 16-byte tag |
+
+The body ends exactly there. Any other version, kind or flag, a wrong length, a non-canonical body
+and a reference over 1,400 characters are refused. Wagers on chain depend on version 1, so it never
+changes. A new layout is `v2`.
+
+### What decrypted terms may hold
+
+Decryption proves which key sealed the bytes, not that they are terms: whoever created the wager
+chose every one. Each place that decrypts passes the result through `readTermsBody`
+(`utils/termsBody.js`) before a screen reads it. This applies to every storage form:
+
+- **Cut at 2,000 characters.** Longer text is shortened, and says so.
+- **Five fields survive**: `description`, `name`, `question`, `terms`, `oracle`. Others, such as
+  `createdAt` and `attributes`, are dropped. No screen showed them.
+- **Plaintext that is not JSON is the description.** The acceptance screen used to say "Wager
+  Details" in its place, and let the member accept without having seen the text.
+- **No description, or one that is not text, is unreadable.** It used to crash the screen or show
+  "Wager Details". A named opponent then cannot accept in the app. Older terms may name the
+  description `text`, `title`, `name`, `question` or `terms`.
+- **A saved four-word code that opens such terms** shows that they could not be read and does not
+  ask for the code again. A code that does not open them still brings up the prompt.
+- **The market block is checked field by field.** One of the wrong type is dropped. So is a `slug`
+  with anything but letters, digits, `-` and `_`, because it goes into a link.
+
+Three related rules for what is not sealed, or not known:
+
+- Titles taken from unencrypted metadata must be text and have the same length bound.
+- A wager carrying its own envelope, packed or JSON, ignores a link's `cid`. A link cannot point a
+  member at other terms for it.
+- A sealed form this app does not know is listed as encrypted and unreadable. Its raw string used
+  to be shown as the description.
 
 ## File Locations
 
 ```
 frontend/src/utils/crypto/envelopeEncryption.js  # Core cryptographic functions
+frontend/src/utils/crypto/inlineEnvelope.js      # Terms packed into the on-chain reference
+frontend/src/utils/termsReference.js             # What an on-chain reference is
+frontend/src/utils/termsBody.js                  # What decrypted terms may hold
 frontend/src/utils/ipfsService.js                # IPFS upload/fetch functions
 frontend/src/hooks/useEncryption.js              # React hook with session management
 ```

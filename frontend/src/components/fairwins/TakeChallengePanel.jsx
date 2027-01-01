@@ -12,6 +12,7 @@ import SensitiveValue from '../common/SensitiveValue'
 import './FriendMarketsModal.css'
 import './OpenChallengeModal.css'
 import './TakeChallengePanel.css'
+import { TERMS_UNREADABLE_TEXT } from '../../utils/termsBody'
 
 /**
  * Take-a-challenge presentation (spec 037, US1) — extracted verbatim from the former open-challenge modal's
@@ -117,8 +118,8 @@ export default function TakeChallengePanel({ code, match, onClose, onBuyMembersh
         <label>The challenge</label>
         {found.termsUnavailable ? (
           <div className="oc-notice oc-notice--warn" role="alert">
-            Terms unavailable — the encrypted details couldn&apos;t be retrieved. You can still accept; the
-            on-chain wager is unaffected. Keep your code to read the terms later.
+            {found.termsUnreadable ? TERMS_UNREADABLE_TEXT : <>Terms unavailable — the encrypted details couldn&apos;t be retrieved.</>} You can
+            still accept; the on-chain wager is unaffected.{found.termsUnreadable ? '' : ' Keep your code to read the terms later.'}
           </div>
         ) : (
           <ChallengeText terms={found.terms} />

@@ -32,6 +32,7 @@ import { useOpponentName } from '../../hooks/useOpponentName'
 import './MyMarketsModal.css'
 import './WagerRow.css'
 import { incompleteOutcomeMessage } from '../../lib/chains/receiptOutcome'
+import { TERMS_UNREADABLE_TEXT, TermsUnreadableError } from '../../utils/termsBody'
 
 /**
  * Passkey rail for a single WagerRegistry write (spec 041/050): a passkey smart-account session has
@@ -131,7 +132,7 @@ function MyMarketsModal({
   const { dismissedIds, dismissMarket, dismissMarkets, refresh: refreshFriendMarkets } = useFriendMarkets()
 
   const { markets: marketsWithEnvelopes, fetchEnvelope } = useLazyIpfsEnvelope(friendMarkets)
-  const { markets: decryptableMarkets, decryptMarket, setDecryptedMetadata, isMarketDecrypting } = useLazyMarketDecryption(marketsWithEnvelopes)
+  const { markets: decryptableMarkets, decryptMarket, setDecryptedMetadata, markTermsUnreadable, isMarketDecrypting } = useLazyMarketDecryption(marketsWithEnvelopes)
 
   // Open-challenge code-decrypt prompt (feature 024). Code-keyed terms can't be
   // read with the wallet-key path, so a click on a code-keyed wager routes here
@@ -273,9 +274,9 @@ function MyMarketsModal({
   }, [isOpen, account, chainId, drawScanKey])
 
   // Auto-unlock an open challenge from a saved code (spec 040 US3). Returns true
-  // when it decrypted without prompting. Only attempts when the member has a
-  // vault (avoids a needless signature for takers with nothing saved), and any
-  // failure falls back to the manual prompt.
+  // when the saved code opened it, so there is nothing to ask for. Only attempts
+  // when the member has a vault (avoids a needless signature for takers with
+  // nothing saved). A code that does not open it falls back to the manual prompt.
   const tryAutoUnlockCode = useCallback(async (marketId, envelope) => {
     if (!hasBackup) return false
     try {
@@ -284,10 +285,13 @@ function MyMarketsModal({
       if (!saved) return false
       setDecryptedMetadata(marketId, decryptWithCode(envelope, saved.code))
       return true
-    } catch {
-      return false
+    } catch (err) {
+      if (!(err instanceof TermsUnreadableError)) return false
+      // The code is right and what it opened is not terms. Typing it again would change nothing.
+      markTermsUnreadable(marketId)
+      return true
     }
-  }, [hasBackup, recoverCodes, setDecryptedMetadata])
+  }, [hasBackup, recoverCodes, setDecryptedMetadata, markTermsUnreadable])
 
   const handleDecryptMarket = useCallback(async (marketId) => {
     try {
@@ -790,7 +794,7 @@ function MyMarketsModal({
       ? market.metadataCipher
       : market.metadataCipher
         ? JSON.stringify(market.metadataCipher)
-        : undefined
+        : market.termsReference
 
     // Transform market data to match what MarketAcceptanceModal expects
     const marketData = {
@@ -2079,7 +2083,9 @@ function MarketDetailView({
           plaintext (resolution is on-chain by winner address). */}
       {market.isEncrypted && !market.decryptedMetadata && (
         <div className="mm-detail-description">
-          {isDecrypting ? (
+          {market.termsUnreadable ? (
+            <p className="mm-decrypt-error-message" role="note">{TERMS_UNREADABLE_TEXT}</p>
+          ) : isDecrypting ? (
             <p style={{ opacity: 0.7 }}>Decrypting...</p>
           ) : (market.decryptionError || market.ipfsEnvelopeError) ? (
             <div className="mm-decrypt-error" role="alert">

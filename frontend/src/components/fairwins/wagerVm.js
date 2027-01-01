@@ -70,7 +70,7 @@ export function buildWagerVm(market, ctx) {
       ? 'revealed'
       : (isDecrypting && isDecrypting(market.id))
         ? 'decrypting'
-        : (market.decryptionError || market.ipfsEnvelopeError)
+        : (market.decryptionError || market.ipfsEnvelopeError || market.termsUnreadable)
           ? 'unavailable'
           : 'locked'
 

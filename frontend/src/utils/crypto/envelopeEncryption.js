@@ -701,7 +701,8 @@ export function decryptEnvelopeUnified(envelope, myAddress, keys) {
 export function canDecrypt(envelope, address) {
   if (!envelope?.keys) return false
   const normalized = address?.toLowerCase()
-  return envelope.keys.some(k => k.address === normalized)
+  // A fetched envelope can hold anything here, and this is asked while rendering.
+  return envelope.keys.some(k => k?.address === normalized)
 }
 
 /**
