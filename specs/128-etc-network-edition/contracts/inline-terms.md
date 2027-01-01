@@ -71,6 +71,33 @@ before any text. The writer refuses it by name and does not re-encrypt under a w
 wager in use has one: the key registry holds 32-byte X25519 keys only, so terms for a named
 opponent are X25519 on IPFS too.
 
+## What changes for a build that never writes inline
+
+The reader is shared, so these reach the default tenant too. Each is intended: decrypted bytes are
+the other party's, and what a screen may receive is now stated in one place.
+
+- **Cut at 2,000 characters.** Longer decrypted text is shortened, and says so.
+- **Five fields survive decryption**: `description`, `name`, `question`, `terms`, `oracle`. Others,
+  such as `createdAt` and `attributes`, are dropped. No screen showed them.
+- **Plaintext that is not JSON is shown.** The acceptance screen used to say "Wager Details" in its
+  place, and let the member accept without having seen the text.
+- **No description, or one that is not text, is unreadable.** It used to crash the screen or show
+  "Wager Details". A named opponent can then not accept in the app.
+- **A saved four-word code that opens such terms** shows that sentence and no longer asks for the
+  code again. A code that does not open them still brings up the prompt.
+- **The market block is checked field by field.** One of the wrong type is dropped. So is a `slug`
+  with anything but letters, digits, `-` and `_`, because it goes into a link.
+- **Titles of unencrypted metadata** must be text and have the same length bound (`recordTitle`).
+- **A wager carrying its own envelope ignores a link's `cid`.** This includes the JSON envelope of
+  older wagers. A link can no longer point a member at other terms for such a wager.
+- **A sealed form this app does not know** is listed as encrypted and unreadable. Its raw string
+  used to be shown as the description.
+- **Key order of new open challenges settled by an oracle**: `oracle` now comes before `createdAt`
+  in the sealed JSON. This one is in the writer, not the reader. Nothing depends on the order:
+  the JSON is serialised once, to seal it, and every reader parses it and reads fields by name.
+  `metadataHash` covers the reference string, the cipher's tag covers the bytes as sealed, and the
+  terms hash is that of the legal document. No code signs the plaintext or hashes it again.
+
 ## Limits
 
 - A description a member types is at most **280 bytes** of UTF-8. Checked in the form and again
