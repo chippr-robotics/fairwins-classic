@@ -17,6 +17,8 @@ concurrency:
 
 jobs:
   build:
+    # Runs only in the platform repository: it publishes the platform's GitHub Pages site.
+    if: github.repository == 'chippr-robotics/fairwins-platform'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -47,6 +49,8 @@ jobs:
           path: ./site
 
   deploy:
+    # Runs only in the platform repository: it publishes the platform's GitHub Pages site.
+    if: github.repository == 'chippr-robotics/fairwins-platform'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

@@ -53,7 +53,9 @@ jobs:
     #   · a PR closed WITHOUT merging delivered nothing and closes nothing;
     #   · a PR merged into `main` (a promotion, or a declared hotfix) is closed by GITHUB, because
     #     `main` is the default branch — doing it here as well would double-close and double-comment.
+    # Runs only in the platform repository: it closes issues on the platform's tracker.
     if: >-
+      github.repository == 'chippr-robotics/fairwins-platform' &&
       github.event.pull_request.merged == true &&
       github.event.pull_request.base.ref == 'staging'
     runs-on: ubuntu-latest

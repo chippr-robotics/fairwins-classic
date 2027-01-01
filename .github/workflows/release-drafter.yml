@@ -10,6 +10,8 @@ on:
 jobs:
   update_release_draft:
     name: Draft Release Notes
+    # Runs only in the platform repository: it writes the platform's draft release and PR labels.
+    if: github.repository == 'chippr-robotics/fairwins-platform'
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -31,6 +31,8 @@ permissions:
 jobs:
   candidate:
     name: Tag a release candidate
+    # Runs only in the platform repository: it tags candidates of the platform's release train.
+    if: github.repository == 'chippr-robotics/fairwins-platform'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

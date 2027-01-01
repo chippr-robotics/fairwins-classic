@@ -313,7 +313,8 @@ jobs:
     needs: [guardrails, bootstrap-status]
     # Until bootstrap has been run there is no identity to plan as. The job is skipped rather than
     # failed — but bootstrap-status above says so out loud, so nobody reads the absence as a pass.
-    if: needs.bootstrap-status.outputs.configured == 'true'
+    # Runs only in the platform repository: it plans against the platform's cloud estate.
+    if: github.repository == 'chippr-robotics/fairwins-platform' && needs.bootstrap-status.outputs.configured == 'true'
     strategy:
       fail-fast: false
       matrix:

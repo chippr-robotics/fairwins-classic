@@ -41,6 +41,8 @@ permissions:
 jobs:
   fork-tests:
     name: Amoy Fork Tests
+    # The scheduled run needs the platform's AMOY_RPC_URL secret; pull requests and manual runs are not guarded.
+    if: github.event_name != 'schedule' || github.repository == 'chippr-robotics/fairwins-platform'
     runs-on: ubuntu-latest
     # 30-minute cap so a misconfigured RPC can't hang CI
     timeout-minutes: 30

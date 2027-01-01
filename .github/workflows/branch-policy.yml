@@ -40,7 +40,8 @@ jobs:
   source-branch:
     name: PRs into main come from staging or a hotfix
     # The base-branch condition lives HERE rather than in the trigger (see the note at the top).
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    # Runs only in the platform repository: a fork's trunk does not take promotions from `staging`.
+    if: github.repository == 'chippr-robotics/fairwins-platform' && github.event_name == 'pull_request' && github.base_ref == 'main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -122,7 +123,9 @@ jobs:
     name: staging must mirror production
     # Only a promotion needs this: a hotfix bypasses staging by definition, so comparing the two
     # would be asking a question that has no meaning for it.
-    if: github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.head.ref == 'staging'
+    # Runs only in the platform repository: it compares the platform's staging and production build
+    # configs, and the network cohorts of the two builds.
+    if: github.repository == 'chippr-robotics/fairwins-platform' && github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.head.ref == 'staging'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -145,7 +148,8 @@ jobs:
 
   hotfix-drift:
     name: main must not hold a release staging lacks
-    if: github.event_name != 'pull_request'
+    # Runs only in the platform repository: it writes issues, branches and back-merge PRs for its release train.
+    if: github.repository == 'chippr-robotics/fairwins-platform' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     # Job-scoped, so the other jobs in this file keep the workflow's read-only default. This job
     # needs to point a branch at main's tip (`contents: write`) and open the back-merge PR
