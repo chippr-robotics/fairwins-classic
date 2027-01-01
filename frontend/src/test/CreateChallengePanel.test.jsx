@@ -8,6 +8,13 @@ vi.mock('../hooks/useOpenChallengeCreate', async (importOriginal) => {
   return { ...actual, useOpenChallengeCreate: () => ({ createOpenChallenge, busy: false, error: null }) }
 })
 
+// Spec 128: where new terms go. 'ipfs' for the default tenant, as the suite has always run.
+const termsStorage = vi.hoisted(() => ({ current: 'ipfs' }))
+vi.mock('../config/externalServices', async (importOriginal) => ({
+  ...(await importOriginal()),
+  wagerTermsStorage: () => termsStorage.current,
+}))
+
 // Chain capability gate — flip per-test via this holder (drives the oracle pill).
 const capsHolder = { capabilities: { polymarketSidebets: true }, chainId: 137 }
 vi.mock('../hooks/useChainTokens', () => ({ useChainTokens: () => capsHolder }))
@@ -102,6 +109,25 @@ describe('CreateChallengePanel (spec 053 + spec 064 US3)', () => {
     expect(payload.resolutionType).toBe(OPEN_RESOLUTION_TYPES.Either)
     expect(payload.token).toBe(USDC) // stake token denomination (spec 064)
     expect(await screen.findByText('river tiger kite zoo')).toBeInTheDocument()
+  })
+
+  it('counts bytes where terms are stored on the network, and cannot create over the limit (spec 128)', () => {
+    termsStorage.current = 'inline'
+    try {
+      render(<CreateChallengePanel embedded onClose={() => {}} />)
+      const field = screen.getByLabelText(/what's the wager/i, { selector: 'input' })
+      expect(field).not.toHaveAttribute('maxlength')
+      tapAmount('10')
+      const write = (value) => fireEvent.change(field, { target: { value } })
+      write('é'.repeat(140))
+      expect(field).toHaveAccessibleDescription(/280 of 280 bytes used.*stored permanently on the network/)
+      expect(screen.getByRole('button', { name: /create wager/i })).toBeEnabled()
+      write('é'.repeat(141))
+      expect(field).toHaveAccessibleDescription(/Shorten this by 2 bytes/)
+      expect(screen.getByRole('button', { name: /create wager/i })).toBeDisabled()
+    } finally {
+      termsStorage.current = 'ipfs'
+    }
   })
 
   it('passes the selected stake token to the create hook (spec 064 US3)', async () => {

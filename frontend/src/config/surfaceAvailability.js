@@ -28,7 +28,7 @@ import { isPasskeySupported } from './passkeySupport'
 import { hashPerpAvailableFor } from './hashPerp'
 import { perpsCohortSupported } from './perps'
 import { isBackupAvailable } from '../lib/backup/backupRegistry'
-import { ipfsReadGateway, ipfsReadsOff, ipfsUploadEndpoint } from './externalServices'
+import { ipfsReadGateway, ipfsReadsOff, ipfsUploadEndpoint, wagerTermsStorage } from './externalServices'
 
 /** Why a surface is absent. `null` from `whyAbsent` means it is available. */
 export const ABSENT = Object.freeze({
@@ -61,6 +61,7 @@ const gateway = () => (gatewayConfigured() ? null : ABSENT.NO_GATEWAY)
 const service = (configured) => () => (configured() ? null : ABSENT.NO_SERVICE)
 const ipfsRead = service(() => ipfsReadGateway() !== null)
 const ipfsUpload = service(() => ipfsUploadEndpoint() !== null)
+const termsStorage = service(() => wagerTermsStorage() !== null)
 const surface = (id) => (chainId) => whyAbsent(id, chainId)
 const feature = (id) => () => (isFeatureEnabled(id) ? null : ABSENT.NOT_IN_EDITION)
 const anyOf = (...needs) => (chainId) => {
@@ -74,9 +75,9 @@ const anyOf = (...needs) => (chainId) => {
  */
 export const SURFACE_NEEDS = Object.freeze({
   wagers: { feature: 'wagers', needs: [contract('wagerRegistry')] },
-  // A 1v1 wager or an open challenge uploads its encrypted terms, and the other side reads them.
-  // Accepting, resolving and claiming need neither, so they stay with `wagers`.
-  'wager-create': { feature: 'wagers', needs: [ipfsRead, ipfsUpload, contract('wagerRegistry')] },
+  // A 1v1 wager or an open challenge needs somewhere to put its encrypted terms: IPFS, or the
+  // on-chain reference itself. Accepting, resolving and claiming do not, so they stay with `wagers`.
+  'wager-create': { feature: 'wagers', needs: [termsStorage, contract('wagerRegistry')] },
   pools: { feature: 'pools', needs: [contract('wagerPoolFactory')] },
   'funding-pools': { feature: 'pools', needs: [contract('fundingPoolFactory')] },
   // Membership lives on ONE network per cohort (spec 071), so the question is asked of that

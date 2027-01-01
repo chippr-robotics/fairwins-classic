@@ -10,7 +10,7 @@ import { ResolutionType, isOracleModelExposed } from '../../constants/wagerDefau
 import { ASSET_ACTIVITIES } from '../../lib/assets/assetActivity'
 import { getNetwork } from '../../config/networks'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
-import { hasIpfsStorage, NO_IPFS_STORAGE_TEXT } from '../../config/externalServices'
+import { wagerTermsStorage, NO_IPFS_STORAGE_TEXT } from '../../config/externalServices'
 import AddressInput from '../ui/AddressInput'
 import AddressBookButton from '../ui/AddressBookButton'
 import QRScanner from '../ui/QRScanner'
@@ -18,6 +18,8 @@ import AmountKeypad from '../ui/AmountKeypad'
 import UniversalAssetSelect from '../ui/UniversalAssetSelect'
 import PolymarketBrowser from './PolymarketBrowser'
 import ClaimCodeResultPanel from './ClaimCodeResultPanel'
+import InlineTermsNote from './InlineTermsNote'
+import { inlineTermsProblem } from '../../utils/wagerTerms'
 import { toDatetimeLocal, fromDatetimeLocal, HOUR_MS } from './wagerTimeline'
 import { deriveOracleChallengeTimeline } from '../../lib/openChallenge/oracleTimeline'
 import PillSelect from '../ui/PillSelect'
@@ -46,11 +48,11 @@ const BackIcon = () => (
  *   - initialMarket: a Polymarket market to pre-select on the oracle path (e.g. a ticker click),
  *     skipping the market-search step.
  */
-// Spec 128: an open challenge uploads its sealed terms before it is created. With nowhere to put
+// Spec 128: an open challenge stores its sealed terms before it is created. With nowhere to put
 // them the form could only fail at the end, so the reason is stated instead. (A build that hides
 // what it lacks does not mount this at all.)
 function CreateChallengePanel(props) {
-  if (!hasIpfsStorage()) return <p className="fm-hint" role="note">{NO_IPFS_STORAGE_TEXT}</p>
+  if (!wagerTermsStorage()) return <p className="fm-hint" role="note">{NO_IPFS_STORAGE_TEXT}</p>
   return <CreateChallengeForm {...props} />
 }
 
@@ -184,10 +186,14 @@ function CreateChallengeForm({
     JSON.stringify([description, stake, selectedAssetKey, resolutionType, arbitrator, market?.conditionId ?? null, side]),
   )
 
+  // Terms carried on the network have a byte limit; the field then takes any text and says so.
+  const inlineTerms = wagerTermsStorage() === 'inline'
+  const termsProblem = inlineTerms && !isOracle ? inlineTermsProblem(description.trim()) : null
+
   const canCreate = !incompleteLock.locked && Number(stake) > 0 && !busy && Boolean(stakeAsset) && !chainGateActive && (
     isOracle
       ? Boolean(market && oracleTimeline?.eligible && side !== '')
-      : (description.trim().length > 0 && arbitratorValid && deadlinesValid)
+      : (description.trim().length > 0 && !termsProblem && arbitratorValid && deadlinesValid)
   )
 
   // The accept/resolve windows use sensible defaults (48h to take · +7d to settle) and are no
@@ -474,10 +480,13 @@ function CreateChallengeForm({
         <div className="fm-form-group fm-form-full fm-pay-memo">
           <label htmlFor="oc-desc" className="sr-only">What&apos;s the wager?</label>
           <input
-            id="oc-desc" type="text" maxLength={200} className="fm-pay-memo-input" required
+            id="oc-desc" type="text" maxLength={inlineTerms ? undefined : 200} className="fm-pay-memo-input" required
             placeholder="What are you wagering on?"
             value={description} onChange={(e) => setDescription(e.target.value)} disabled={busy}
+            aria-invalid={termsProblem ? true : undefined}
+            aria-describedby={inlineTerms ? 'oc-desc-note' : undefined}
           />
+          {inlineTerms && <InlineTermsNote id="oc-desc-note" text={description.trim()} />}
         </div>
       )}
 

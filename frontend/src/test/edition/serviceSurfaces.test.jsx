@@ -1,5 +1,6 @@
 // Spec 128 (FR-017) — what needs an IPFS upload is not on screen in an edition with no endpoint,
-// and is where it was once one is configured. Asserted on the controls and on the request.
+// and is where it was once one is configured. Creating a wager is not one of those: with no
+// endpoint its sealed terms are stored on the network. Asserted on the controls and on the request.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -68,34 +69,23 @@ async function renderBackup() {
 }
 
 describe('wager creation', () => {
-  it('is not offered with nothing configured; accepting and viewing are', async () => {
-    build(CLASSIC)
-    await renderWagerActions()
-    for (const title of CREATE_ROWS) expect(row(title), title).toBeNull()
-    expect(row('Accept a challenge')).toBeInTheDocument()
-    expect(row('Group Pool')).toBeInTheDocument()
-    expect(document.body.textContent).not.toMatch(/Creating an open challenge|IPFS/)
-    expect(fetchSpy).not.toHaveBeenCalled()
-  })
-
-  it('is not offered where IPFS reading is off, endpoint or not', async () => {
-    build(CLASSIC, { ...SERVICE_ENV, VITE_IPFS_GATEWAY: 'off' })
-    await renderWagerActions()
-    for (const title of CREATE_ROWS) expect(row(title), title).toBeNull()
-  })
-
   it.each([
+    ['classic with nothing configured', CLASSIC, {}, 63],
+    ['classic with IPFS reading off', CLASSIC, { VITE_IPFS_GATEWAY: 'off' }, 63],
     ['classic with storage configured', CLASSIC, SERVICE_ENV, 63],
     ['the default tenant with nothing set', FAIRWINS, {}, 80002],
   ])('is offered: %s', async (_label, manifest, services, chainId) => {
     build(manifest, services, chainId)
     await renderWagerActions()
     for (const title of CREATE_ROWS) expect(row(title), title).toBeInTheDocument()
+    expect(row('Accept a challenge')).toBeInTheDocument()
     expect(document.body.textContent).toMatch(/Creating an open/)
+    expect(document.body.textContent).not.toContain('IPFS')
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('states the reason in place for a tenant that discloses', async () => {
-    build({ ...CLASSIC, settings: { ...CLASSIC.settings, unavailableSurfaces: 'disclose' } })
+  it('states the reason in place for the default tenant with IPFS reading off', async () => {
+    build(FAIRWINS, { VITE_IPFS_GATEWAY: 'off' }, 80002)
     const { default: CreateChallengePanel } = await import('../../components/fairwins/CreateChallengePanel')
     render(<MemoryRouter><CreateChallengePanel /></MemoryRouter>)
     expect(screen.getByRole('note')).toHaveTextContent('no IPFS storage service')
