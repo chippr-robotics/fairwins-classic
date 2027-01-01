@@ -39,6 +39,7 @@ const {
   listFiles,
   fileDigests,
   assertNoReservedFiles,
+  assertBundle,
 } = require("./hostContract.js");
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -244,6 +245,23 @@ function repositoryFacts(cwd = ROOT) {
   };
 }
 
+/**
+ * Everything done to Vite's output to make it an edition bundle, ending with the checks and the
+ * digests. Separate from main() so it is tested without a Vite build.
+ */
+function finishBundle(outDir, { policy, editionConf, info }) {
+  const indexPath = path.join(outDir, "index.html");
+  const html = removePreconnects(fs.readFileSync(indexPath, "utf8"));
+  fs.writeFileSync(indexPath, injectMetaCsp(html, buildNativePolicy(policy)));
+  fs.writeFileSync(path.join(outDir, "nginx-edition.conf"), editionConf);
+  fs.writeFileSync(path.join(outDir, "HEADERS.json"), `${JSON.stringify(hostHeaders(editionConf), null, 2)}\n`);
+  fs.writeFileSync(path.join(outDir, "EDITION.json"), `${JSON.stringify(info, null, 2)}\n`);
+  assertNoReservedFiles(listFiles(outDir));
+  assertBundle(outDir);
+  // Last: it covers every other file in the bundle.
+  fs.writeFileSync(path.join(outDir, DIGEST_FILE), fileDigests(outDir));
+}
+
 async function main(argv) {
   const { tenantId, chainId, base, version, rpc, release } = parseArgs(argv);
   const manifest = loadEdition(tenantId, chainId);
@@ -296,12 +314,7 @@ async function main(argv) {
     );
     if (result.status !== 0) fail(`vite build failed (${result.signal || `exit ${result.status}`})`);
 
-    const indexPath = path.join(outDir, "index.html");
-    const html = removePreconnects(fs.readFileSync(indexPath, "utf8"));
-    fs.writeFileSync(indexPath, injectMetaCsp(html, buildNativePolicy(policy)));
     const editionConf = editionNginxConf(nginxConf, policy);
-    fs.writeFileSync(path.join(outDir, "nginx-edition.conf"), editionConf);
-    fs.writeFileSync(path.join(outDir, "HEADERS.json"), `${JSON.stringify(hostHeaders(editionConf), null, 2)}\n`);
     const info = {
       hostContract: HOST_CONTRACT,
       tenantId,
@@ -322,10 +335,7 @@ async function main(argv) {
       gatewayConfigured,
       connectSrc: parsePolicy(policy).get("connect-src").split(" "),
     };
-    fs.writeFileSync(path.join(outDir, "EDITION.json"), `${JSON.stringify(info, null, 2)}\n`);
-    assertNoReservedFiles(listFiles(outDir));
-    // Last: it covers every other file in the bundle.
-    fs.writeFileSync(path.join(outDir, DIGEST_FILE), fileDigests(outDir));
+    finishBundle(outDir, { policy, editionConf, info });
   } catch (error) {
     // A half-written edition (no policy, no EDITION.json) must not be left to be shipped.
     fs.rmSync(outDir, { recursive: true, force: true });
@@ -352,4 +362,5 @@ module.exports = {
   loadEdition,
   buildModeFor,
   removePreconnects,
+  finishBundle,
 };

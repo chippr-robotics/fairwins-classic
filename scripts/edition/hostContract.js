@@ -9,11 +9,18 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { buildNativePolicy } = require("../native/nativeCsp.js");
 
 const HOST_CONTRACT = 1;
 
 /** Paths that belong to the host serving the bundle. The app defines no route under them. */
 const RESERVED_PATHS = Object.freeze(["/health", "/readiness", "/healthcheck", "/buildinfo", "/graphql", "/mcp"]);
+
+/**
+ * The literal the app's same-origin resolver (frontend/src/config/sameOriginRpc.js) must leave in
+ * the built JavaScript. Without it the app takes the word "same-origin" for a URL and reads no chain.
+ */
+const SAME_ORIGIN_RPC_MARKER = "fairwins:same-origin-rpc:v1";
 
 const HTTPS_ONLY_HEADERS = ["Strict-Transport-Security"];
 const CACHE_VARIABLE = "$fw_cache_control";
@@ -119,8 +126,63 @@ function assertNoReservedFiles(files) {
   }
 }
 
+/** The value of one attribute of an HTML start tag, or null. */
+function attribute(tag, name) {
+  const match = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag);
+  return match ? (match[1] ?? match[2] ?? match[3]) : null;
+}
+
+const FETCHING_RELS = ["preconnect", "dns-prefetch", "preload", "stylesheet", "modulepreload"];
+// A scheme other than data:/blob:, or protocol-relative. The host's own origin is not known at
+// build time, so any absolute URL is somebody else's.
+const isOtherOrigin = (url) => /^\s*(?!data:|blob:)([a-z][a-z0-9+.-]*:|[/\\]{2})/i.test(url);
+
+/** index.html loads nothing from another origin, and carries the one policy the headers state. */
+function assertIndexHtml(indexHtml, headers) {
+  const html = indexHtml.replace(/<!--[\s\S]*?-->/g, "");
+  for (const [tag] of html.matchAll(/<link\b[^>]*>/gi)) {
+    const rels = (attribute(tag, "rel") || "").toLowerCase().split(/\s+/);
+    const href = attribute(tag, "href");
+    if (href && rels.some((rel) => FETCHING_RELS.includes(rel)) && isOtherOrigin(href)) {
+      fail(`index.html reaches another origin: ${tag}`);
+    }
+  }
+  for (const [tag] of html.matchAll(/<script\b[^>]*>/gi)) {
+    const source = attribute(tag, "src");
+    if (source && isOtherOrigin(source)) fail(`index.html reaches another origin: ${tag}`);
+  }
+  const policies = [...html.matchAll(/<meta\b[^>]*>/gi)]
+    .map(([tag]) => tag)
+    .filter((tag) => (attribute(tag, "http-equiv") || "").toLowerCase() === "content-security-policy");
+  if (policies.length !== 1) fail(`index.html has ${policies.length} CSP meta tags; it needs exactly one`);
+  const header = headers.all?.["Content-Security-Policy"];
+  // The same policy as a <meta> can state it: no trailing ";", none of the header-only directives.
+  if (!header || attribute(policies[0], "content") !== buildNativePolicy(header)) {
+    fail("the CSP meta tag of index.html is not the Content-Security-Policy of HEADERS.json");
+  }
+}
+
+/** What must be true of a finished bundle, checked on the built one and again on the packaged one. */
+function assertBundle(dir) {
+  const read = (file) => fs.readFileSync(path.join(dir, file), "utf8");
+  assertIndexHtml(read("index.html"), JSON.parse(read("HEADERS.json")));
+  if (JSON.parse(read("EDITION.json")).rpc === "same-origin") {
+    const resolves = listFiles(dir).some((file) => /^assets\/.*\.m?js$/.test(file) && read(file).includes(SAME_ORIGIN_RPC_MARKER));
+    if (!resolves) {
+      fail(
+        `the built app has no same-origin RPC resolver ("${SAME_ORIGIN_RPC_MARKER}" is in no assets/*.js), ` +
+          `so it would treat "same-origin" as a URL and reach no chain; build with --rpc default or a URL ` +
+          `until the resolver is merged.`,
+      );
+    }
+  }
+}
+
 module.exports = {
   HOST_CONTRACT,
+  SAME_ORIGIN_RPC_MARKER,
+  assertIndexHtml,
+  assertBundle,
   RESERVED_PATHS,
   DIGEST_FILE,
   hostHeaders,

@@ -3,10 +3,12 @@
  * Check packaged edition tarballs the way a host would, before they are uploaded or published.
  *
  *   node scripts/edition/verify-packages.js --commit <sha> --version X.Y.Z --release false \
- *     --chains 61,63 [--dir dist/edition/packages]
+ *     --chains 61,63 [--dir dist/edition/packages] [--rpc same-origin]
  *
  * SHA256SUMS matches the tarballs; each unpacks to one directory named like the file; FILES.sha256
- * holds for exactly the files inside (`sha256sum -c`); EDITION.json says what was asked for.
+ * holds for exactly the files inside (`sha256sum -c`); EDITION.json says what was asked for (--rpc
+ * defaults to same-origin, which is what a release is); index.html and the RPC resolver pass the
+ * same checks the build runs on its own output.
  * Uses the system tar and sha256sum on purpose: our own writer is not checked by our own reader.
  */
 const assert = require("node:assert");
@@ -14,12 +16,12 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const { HOST_CONTRACT, RESERVED_PATHS, DIGEST_FILE, listFiles } = require("./hostContract.js");
+const { HOST_CONTRACT, RESERVED_PATHS, DIGEST_FILE, listFiles, assertBundle } = require("./hostContract.js");
 const { packageName } = require("./package-edition.js");
 
 const ROOT = path.resolve(__dirname, "..", "..");
 
-function verifyPackages({ dir, commit, version, release, chains, tenantId = "classic" }) {
+function verifyPackages({ dir, commit, version, release, chains, rpc = "same-origin", tenantId = "classic" }) {
   const expected = chains
     .map((networkId) => `${packageName({ tenantId, version, networkId, release })}.tar.gz`)
     .sort();
@@ -51,13 +53,14 @@ function verifyPackages({ dir, commit, version, release, chains, tenantId = "cla
         commit,
         uncommittedChanges: false,
         base: "/",
-        rpc: "same-origin",
+        rpc,
         reservedPaths: [...RESERVED_PATHS],
         ...(release ? { buildMode: "production" } : {}),
       };
       for (const [key, value] of Object.entries(want)) {
         assert.deepStrictEqual(info[key], value, `${name} EDITION.json ${key}`);
       }
+      assertBundle(bundle);
       console.log(`[verify-packages] ${name}: ${named.length} files, platform ${info.platformVersion}`);
     } finally {
       fs.rmSync(work, { recursive: true, force: true });
@@ -68,7 +71,7 @@ function verifyPackages({ dir, commit, version, release, chains, tenantId = "cla
 function main(argv) {
   const options = {};
   for (let i = 0; i < argv.length; i += 2) {
-    const match = /^--(dir|commit|version|release|chains)$/.exec(argv[i]);
+    const match = /^--(dir|commit|version|release|chains|rpc)$/.exec(argv[i]);
     if (!match || argv[i + 1] === undefined) throw new Error(`[verify-packages] bad argument "${argv[i]}"`);
     options[match[1]] = argv[i + 1];
   }
@@ -82,6 +85,7 @@ function main(argv) {
     version,
     release: release === "true",
     chains: chains.split(",").map(Number),
+    rpc: options.rpc,
   });
 }
 
