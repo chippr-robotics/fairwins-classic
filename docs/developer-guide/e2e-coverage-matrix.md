@@ -26,12 +26,12 @@ See [the tiering policy](./e2e-testing-policy.md) for what belongs in which tier
 
 | Metric | Count |
 |---|---|
-| Spec directories | 130 |
-| With a member-facing flow | 104 |
-| Member-facing flows | 266 |
+| Spec directories | 131 |
+| With a member-facing flow | 105 |
+| Member-facing flows | 270 |
 | 🟢 covered | 213 |
 | 🟡 partial | 5 |
-| 🔴 absent | 39 |
+| 🔴 absent | 43 |
 | ⚪ out of scope | 9 |
 | **Covered but not proven** (status `covered`, depth below `flow`) | **13** |
 
@@ -40,7 +40,7 @@ establish the outcome. They are listed in full at the end of this document.
 
 ## Custody — member funds are escrowed, moved, bridged, swept or sent
 
-105 flows — 🟢 78 · 🟡 5 · 🔴 14 · ⚪ 8 · covered-but-not-proven 0
+106 flows — 🟢 78 · 🟡 5 · 🔴 15 · ⚪ 8 · covered-but-not-proven 0
 
 ### `001-cypress-e2e-flows` — Core wager lifecycle (create → accept → resolve → claim/refund)
 
@@ -397,9 +397,15 @@ establish the outcome. They are listed in full at the end of this document.
 |---|---|---|---|---|---|---|
 | `money.bridge-in-trade` | Bridge is a Trade tab, and its in-progress list shows even when new bridges are unavailable | 🟢 covered | flow | `no-chain` | `40-account-add-wrap-move.cy.js` (TRADE-BRIDGE-01) |  |
 
+### `128-etc-network-edition` — ETC network edition
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `etc-edition.membership-home` | A member buys a membership on the edition's own network and its wager and pool contracts accept it | 🔴 absent | none | — (proposed: on-chain) | #1815 |  |
+
 ## Disclosure — a member consents to a cost
 
-27 flows — 🟢 22 · 🟡 0 · 🔴 4 · ⚪ 1 · covered-but-not-proven 0
+28 flows — 🟢 22 · 🟡 0 · 🔴 5 · ⚪ 1 · covered-but-not-proven 0
 
 ### `050-sponsored-paymaster` — Sponsored paymaster
 
@@ -523,9 +529,15 @@ establish the outcome. They are listed in full at the end of this document.
 |---|---|---|---|---|---|---|
 | `money.send-any-account` | A member picks the account to send from on Payments, and the balances, assets and button wording follow it | 🟢 covered | settled | `on-chain` | `29-protect-custody.cy.js` (CV-08); `33-account-surfaces.cy.js` (AA-01) |  |
 
+### `128-etc-network-edition` — ETC network edition
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `etc-edition.network-bound` | In the edition, Ethereum Classic (or Mordor on the testnet build) is the only network named, selectable or read on every surface that lists networks | 🔴 absent | none | — (proposed: no-chain) | #1815 |  |
+
 ## Access — gating, identity and permission
 
-69 flows — 🟢 52 · 🟡 0 · 🔴 17 · ⚪ 0 · covered-but-not-proven 1
+71 flows — 🟢 52 · 🟡 0 · 🔴 19 · ⚪ 0 · covered-but-not-proven 1
 
 ### `003-polymarket-only-oracle-ui` — Polymarket-only oracle UI
 
@@ -775,6 +787,13 @@ establish the outcome. They are listed in full at the end of this document.
 |---|---|---|---|---|---|---|
 | `money.transfer-redirects` | Old Transfer, Bridge, Wrap and Wagers links open the new locations and keep their query and router state | 🟢 covered | flow | `no-chain` | `40-account-add-wrap-move.cy.js` (TRADE-WRAP-03, TRADE-WRAP-04); `23-home-modes.cy.js` (HMM-03) |  |
 | `money.wager-entry` | Every wager type, join, accept and My Wagers is reachable from Payments ▸ Wager | 🟢 covered | flow | `no-chain` | `13-dashboard.cy.js` (DSH-01); `23-home-modes.cy.js` (HMM-06) |  |
+
+### `128-etc-network-edition` — ETC network edition
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `etc-edition.absent-features` | A feature whose contracts or venue are not recorded on the edition's network is absent from the menu, search, its route and its deep link | 🔴 absent | none | — (proposed: no-chain) | #1815 |  |
+| `etc-edition.in-app-only` | Every offered action is completed in the app with outbound navigation blocked | 🔴 absent | none | — (proposed: no-chain) | #1815 |  |
 
 ## Information — read-only surfaces
 

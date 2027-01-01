@@ -4194,6 +4194,57 @@
           ]
         }
       ]
+    },
+    {
+      "id": "128-etc-network-edition",
+      "title": "ETC network edition",
+      "memberFacing": true,
+      "flows": [
+        {
+          "id": "etc-edition.network-bound",
+          "name": "In the edition, Ethereum Classic (or Mordor on the testnet build) is the only network named, selectable or read on every surface that lists networks",
+          "status": "absent",
+          "tier": "none",
+          "proposedTier": "no-chain",
+          "depth": "none",
+          "risk": "disclosure",
+          "tests": [],
+          "issue": "#1815"
+        },
+        {
+          "id": "etc-edition.absent-features",
+          "name": "A feature whose contracts or venue are not recorded on the edition's network is absent from the menu, search, its route and its deep link",
+          "status": "absent",
+          "tier": "none",
+          "proposedTier": "no-chain",
+          "depth": "none",
+          "risk": "access",
+          "tests": [],
+          "issue": "#1815"
+        },
+        {
+          "id": "etc-edition.membership-home",
+          "name": "A member buys a membership on the edition's own network and its wager and pool contracts accept it",
+          "status": "absent",
+          "tier": "none",
+          "proposedTier": "on-chain",
+          "depth": "none",
+          "risk": "custody",
+          "tests": [],
+          "issue": "#1815"
+        },
+        {
+          "id": "etc-edition.in-app-only",
+          "name": "Every offered action is completed in the app with outbound navigation blocked",
+          "status": "absent",
+          "tier": "none",
+          "proposedTier": "no-chain",
+          "depth": "none",
+          "risk": "access",
+          "tests": [],
+          "issue": "#1815"
+        }
+      ]
     }
   ]
 }
