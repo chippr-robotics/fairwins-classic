@@ -16,6 +16,7 @@ import {
   executeTool,
   findInApp,
 } from '../../lib/assistant/tools/executor'
+import { getCurrentChainId } from '../../config/networks'
 import { hangingFetch, response } from './helpers/http'
 
 const BASE = 'https://relay.example'
@@ -97,6 +98,12 @@ describe('public tools (no auth)', () => {
     const fetchImpl = vi.fn().mockResolvedValue(response(200, {}))
     await run('get_prediction_markets', { chainId: 137, next: 'abc' }, { fetchImpl })
     expect(fetchImpl.mock.calls[0][0]).toBe(`${BASE}/v1/polymarket/137/markets?next=abc`)
+  })
+
+  it('defaults an omitted chain on a non-Polymarket read to the build network', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(response(200, {}))
+    await run('get_token_news', { asset: 'native', slug: 'ethereum-classic' }, { fetchImpl })
+    expect(fetchImpl.mock.calls[0][0]).toBe(`${BASE}/v1/news/${getCurrentChainId()}/native?slug=ethereum-classic`)
   })
 
   it('refuses a path parameter that is not a single safe segment', async () => {

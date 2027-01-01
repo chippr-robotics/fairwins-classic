@@ -37,6 +37,7 @@ import {
 } from '../../../config/navSearchIndex'
 import { destinationAvailable } from '../../nav/destinationAvailability'
 import { readSession } from '../../../connectors/passkey'
+import { getCurrentChainId } from '../../../config/networks'
 import { HOME_ITEM, NAV_GROUPS, PORTFOLIO_ITEM, pathForNavItem } from '../../../config/appNav'
 
 /**
@@ -51,8 +52,16 @@ export const ROUTE_PATHS = Object.freeze({
   fees: '/v1/member/fees',
 })
 
-/** Defaults for path parameters the model left out. Polygon is where Predict lives (spec 057). */
+/**
+ * Defaults for path parameters the model left out of a POLYMARKET read: Polygon is where Predict
+ * lives (spec 057). Every other read defaults `chainId` to the build's network.
+ */
 export const PATH_PARAM_DEFAULTS = Object.freeze({ chainId: 137 })
+
+const defaultPathParam = (path, name) => {
+  if (path.startsWith('/v1/polymarket/')) return PATH_PARAM_DEFAULTS[name]
+  return name === 'chainId' ? getCurrentChainId() : undefined
+}
 
 /** Most hits `find_in_app` returns — enough to choose from, few enough to fit a tool result. */
 export const FIND_IN_APP_LIMIT = 8
@@ -85,7 +94,7 @@ function queryString(allowed, input) {
 
 /**
  * Substitute `{name}` (or `:name`) placeholders. `pathParams` may be a list of names or a
- * `{ name: default }` map; the value comes from the input, then that map, then `PATH_PARAM_DEFAULTS`.
+ * `{ name: default }` map; the value comes from the input, then that map, then `defaultPathParam`.
  * Returns `{ path }` or `{ error }` — a bad value is refused, never encoded into a request.
  */
 function substitutePath(path, pathParams, input) {
@@ -93,7 +102,7 @@ function substitutePath(path, pathParams, input) {
   const defaults = Array.isArray(pathParams) ? {} : pathParams || {}
   let out = path
   for (const name of names) {
-    const raw = input?.[name] ?? defaults[name] ?? PATH_PARAM_DEFAULTS[name]
+    const raw = input?.[name] ?? defaults[name] ?? defaultPathParam(path, name)
     if (raw === undefined || raw === null) {
       return { error: fail('missing_input', `the "${name}" value is required and has no default`) }
     }
