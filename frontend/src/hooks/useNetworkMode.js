@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { useDisclosedSwitchChain } from '../lib/network/useDisclosedSwitchChain'
 import { NETWORKS, TESTNET_MAINNET_PAIR, getCurrentChainId } from '../config/networks'
 import { useWalletChainId } from './useWalletChainId'
+import { isOutsideBundle } from '../config/bundle'
 
 /**
  * Testnet ↔ Mainnet toggle. The default network is Polygon Mainnet; the user
@@ -44,7 +45,8 @@ export function useNetworkMode() {
     const targetChainId = next === 'mainnet'
       ? TESTNET_MAINNET_PAIR.mainnet
       : TESTNET_MAINNET_PAIR.testnet
-    if (targetChainId === chainId) return
+    // A single-network bundle has no other side to toggle to (spec 128).
+    if (targetChainId === chainId || isOutsideBundle(targetChainId)) return
     switchChain({ chainId: targetChainId })
   }, [mode, chainId, switchChain])
 

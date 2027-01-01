@@ -20,7 +20,6 @@ describe.each([
   ['as the edition ships', { features }],
   ['with every conditional source on', {
     features: [...features, 'collect'],
-    challenge: true,
     gatewayUrls: ['https://ipfs.io', 'https://ipfs.fairwins.app', 'https://cloudflare-ipfs.com'],
   }],
 ])('edition CSP, %s', (_label, options) => {

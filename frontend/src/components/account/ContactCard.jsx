@@ -9,6 +9,7 @@
 
 import { useState } from 'react'
 import { addressKey } from '../../lib/addressBook/addressBookStore'
+import { isOutsideBundle } from '../../config/bundle'
 import { NO_SOURCE } from '../../hooks/useEstateScreening'
 import { worstVerdict } from '../../lib/screening/verdict'
 import RestrictionTag from './RestrictionTag'
@@ -73,10 +74,13 @@ export default function ContactCard({
 }) {
   const [copiedKey, setCopiedKey] = useState(null)
   const [expanded, setExpanded] = useState(false)
-  const rowVerdicts = contact.addresses.map((a) => getVerdictOn(a.address, a.chainId))
-  const flag = worstVerdict(contact.addresses.map((a) => getVerdict(a.address))) || 'loading'
-  const primary = contact.addresses[0]
-  const netCount = contact.addresses.length
+  // Spec 128 (FR-016): an address saved for a network this build is not for is kept and not
+  // shown. `onEdit` still gets the whole contact, so saving it drops nothing.
+  const addresses = contact.addresses.filter((a) => !isOutsideBundle(a.chainId))
+  const rowVerdicts = addresses.map((a) => getVerdictOn(a.address, a.chainId))
+  const flag = worstVerdict(addresses.map((a) => getVerdict(a.address))) || 'loading'
+  const primary = addresses[0]
+  const netCount = addresses.length
   const detailsId = `ab-details-${contact.id}`
 
   function handleCopy(addr, key) {
@@ -100,6 +104,8 @@ export default function ContactCard({
       </button>
     )
   }
+
+  if (contact.addresses.length && !netCount) return null
 
   return (
     <div className="ab-contact-card">
@@ -150,7 +156,7 @@ export default function ContactCard({
       {expanded && (
         <div className="ab-contact-details" id={detailsId}>
           <ul className="ab-address-list">
-            {contact.addresses.map((a, i) => {
+            {addresses.map((a, i) => {
               const key = addressKey(a.address, a.chainId)
               return (
                 <li key={key} className="ab-address-row">

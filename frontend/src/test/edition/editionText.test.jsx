@@ -75,8 +75,11 @@ const FOREIGN = [
   'Polygon', 'Amoy', 'POL', 'MATIC', 'Arbitrum', 'Base', 'Optimism', 'Sepolia', 'Hoodi',
   'Polymarket', 'OpenSea', 'Hyperliquid', 'GMX', 'Gains', 'Bitcoin', 'Solana',
 ]
-const foreignIn = (text) =>
-  FOREIGN.filter((word) => new RegExp(`(?<![A-Za-z])${word}(?![A-Za-z])`).test(text))
+const wordsIn = (words, text) =>
+  words.filter((word) => new RegExp(`(?<![A-Za-z])${word}(?![A-Za-z])`).test(text))
+const foreignIn = (text) => wordsIn(FOREIGN, text)
+// A bundle is one network's: its sibling's name is foreign too.
+const SIBLING = { 61: ['Mordor', 'METC'], 63: [] }
 
 /** Text a member reads or a screen reader says: text nodes and naming attributes. */
 const spoken = (root) =>
@@ -120,6 +123,7 @@ describe.each([61, 63])('classic on chain %i', (chainId) => {
     )
     expect(document.querySelector('a[href*="polymarket"]')).toBeNull()
     expect(foreignIn(text)).toEqual([])
+    expect(wordsIn(SIBLING[chainId], text)).toEqual([])
   })
 
   it('menu and search: labels, summaries and keywords', async () => {
@@ -157,7 +161,10 @@ describe.each([61, 63])('classic on chain %i', (chainId) => {
       seen.push(spoken(document.body))
     }
     const text = seen.join(' \n ')
-    expect(text).toContain('Show testnet tokens')
+    // No other cohort, so no switch between cohorts.
+    expect(text).not.toContain('Show testnet tokens')
+    expect(text).toContain('Show zero-balance assets')
+    expect(wordsIn(SIBLING[chainId], text)).toEqual([])
     expect(text).toContain('Ethereum Classic')
     expect(text).not.toContain('Markets')
     expect(foreignIn(text)).toEqual([])

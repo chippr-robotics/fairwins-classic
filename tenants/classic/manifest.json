@@ -102,6 +102,7 @@
     ],
     "unavailableSurfaces": "hide",
     "serviceAccounts": "deployment",
+    "bundle": "per-network",
     "venueLinks": "hide",
     "trezor": "opt-in",
     "chains": {

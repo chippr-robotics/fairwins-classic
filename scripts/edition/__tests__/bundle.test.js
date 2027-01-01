@@ -76,6 +76,7 @@ function fixture(root, networkId, overrides = {}) {
     hostContract: HOST_CONTRACT,
     tenantId: "classic",
     networkId,
+    networks: [networkId],
     version: "0.1.0",
     release: false,
     platformVersion: "v1.0.0",

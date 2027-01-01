@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatUnits } from '../lib/evm/units'
 import { readContract } from '../lib/chains/readContract'
 import { NETWORKS } from '../config/networks'
-import { hasNoBuildEndpoint } from '../config/sameOriginRpc'
 import { useEndpointsRevision } from './useRpcEndpoints'
 import logger from '../utils/logger'
 
@@ -52,7 +51,7 @@ export function useSwapBalances({ chainId, address, tokens = [] } = {}) {
 
   const load = useCallback(async () => {
     if (import.meta.env.VITE_SKIP_BLOCKCHAIN_CALLS === 'true') return
-    if (!address || (!rpcUrl && !hasNoBuildEndpoint(numericChainId)) || targets.length === 0) return
+    if (!address || !rpcUrl || targets.length === 0) return
 
     const reqId = ++reqIdRef.current
     setLoading(true)

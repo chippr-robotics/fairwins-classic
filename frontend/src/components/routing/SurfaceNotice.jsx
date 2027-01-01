@@ -4,7 +4,8 @@ import '../fairwins/MembershipBanner.css'
 
 /** The one notice on the home screen after a link to something this build does not offer. */
 export default function SurfaceNotice({ reason, onDismiss }) {
-  const text = SURFACE_NOTICE_TEXT[reason]
+  // A listed reason id, or a sentence written for this link (spec 128: another network's).
+  const text = reason?.message ?? SURFACE_NOTICE_TEXT[reason]
   if (!text) return null
   return (
     <div className="dashboard-cta-banner" role="status" data-testid="surface-notice">
@@ -20,6 +21,6 @@ export default function SurfaceNotice({ reason, onDismiss }) {
 }
 
 SurfaceNotice.propTypes = {
-  reason: PropTypes.string,
+  reason: PropTypes.oneOfType([PropTypes.string, PropTypes.shape({ message: PropTypes.string })]),
   onDismiss: PropTypes.func.isRequired,
 }

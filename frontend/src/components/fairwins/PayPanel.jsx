@@ -24,6 +24,7 @@ import { getNetwork } from '../../config/networks'
 import { ASSET_ACTIVITIES } from '../../lib/assets/assetActivity'
 import { getDefaultCurrencyKind } from '../../utils/homePreference'
 import { parsePaymentRequest, NOTE_MAX_LENGTH } from '../../lib/payments/paymentRequest'
+import { otherNetworkRefusal } from '../../config/bundle'
 import { GROUP_RAIL, validateRecipients } from '../../lib/payments/groupPay'
 import { exceedsBalance, maxAmountString } from '../../lib/format/amount'
 import { isIncompleteOutcome } from '../../lib/chains/receiptOutcome'
@@ -294,6 +295,13 @@ function PayPanel({ onSuccess, initialChainId = null, initialToken = null }) {
     const parsed = parsePaymentRequest(decodedText)
     if (!parsed) {
       setScanNotice("That code isn't a payment request or address, so nothing was filled in.")
+      return
+    }
+
+    // Spec 128: a request for another network is refused by name, never re-aimed at this one.
+    const refusal = otherNetworkRefusal(parsed.chainId, 'This payment request')
+    if (refusal) {
+      setScanNotice(`${refusal} Nothing was filled in.`)
       return
     }
 

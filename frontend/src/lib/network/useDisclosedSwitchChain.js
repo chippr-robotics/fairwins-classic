@@ -10,6 +10,7 @@
  */
 import { useCallback } from 'react'
 import { useSwitchChain } from 'wagmi'
+import { isOutsideBundle, otherNetworkRefusal } from '../../config/bundle'
 import { walletHostFor } from '../../config/sameOriginRpc'
 import { askSwitchConsent, needsSwitchConsent } from './switchConsent'
 import { usePasskeySession } from './usePasskeySession'
@@ -29,6 +30,9 @@ function cancelled() {
 
 function joinSwitch(chainId, send) {
   const id = Number(chainId)
+  // Spec 128: a single-network bundle never moves a wallet anywhere but its own network.
+  const refusal = otherNetworkRefusal(id, 'This network switch')
+  if (refusal) return Promise.reject(Object.assign(new Error(refusal), { shortMessage: refusal }))
   const pending = inFlight.get(id)
   if (pending) return pending
   const flight = needsSwitchConsent(id)
@@ -49,7 +53,7 @@ export function useDisclosedSwitchChain() {
   const passkey = usePasskeySession()
 
   const disclosed = useCallback(
-    (chainId) => !passkey && walletHostFor(chainId) !== null,
+    (chainId) => isOutsideBundle(chainId) || (!passkey && walletHostFor(chainId) !== null),
     [passkey],
   )
 

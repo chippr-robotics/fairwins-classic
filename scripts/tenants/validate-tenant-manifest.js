@@ -70,6 +70,7 @@ const UNAVAILABLE_SURFACE_POLICIES = ["disclose", "hide"];
 const SERVICE_ACCOUNT_POLICIES = ["built-in", "deployment"];
 const VENUE_LINK_POLICIES = ["show", "hide"];
 const TREZOR_POLICIES = ["listed", "opt-in"];
+const BUNDLE_POLICIES = ["per-network"];
 
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, "utf8"));
@@ -231,6 +232,11 @@ function validateManifest(id, manifest, knownFeatures) {
       !UNAVAILABLE_SURFACE_POLICIES.includes(settings.unavailableSurfaces)
     ) {
       err(`settings.unavailableSurfaces must be one of ${UNAVAILABLE_SURFACE_POLICIES.join(", ")}`);
+    }
+
+    // Spec 128: one build carrying every listed network, or one build per network.
+    if (settings.bundle !== undefined && !BUNDLE_POLICIES.includes(settings.bundle)) {
+      err(`settings.bundle must be one of ${BUNDLE_POLICIES.join(", ")}`);
     }
 
     // Spec 128: whether the app links out to other apps and sites.
