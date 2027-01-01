@@ -58,6 +58,9 @@ function MyAccountView() {
   // snapshot cache warms — the moment My Account opens, whichever view shows.
   const portfolio = usePortfolio(isActingAccount ? { accountAddress: actingAddress } : undefined)
   const activeTotalUsd = portfolio.status === 'ready' ? portfolio.totalUsd : null
+  // A $0 total over holdings that have no price is not a total of zero.
+  const activeTotalUnpriced =
+    activeTotalUsd === 0 && (portfolio.holdings || []).some((h) => h.balance > 0 && h.usd == null)
   /*
    * FR-021 moment 2 of 3 — FIRST FUNDING (spec 041 US5, issue #1405).
    *
@@ -232,7 +235,7 @@ function MyAccountView() {
       )}
 
       <div className="my-account-sticky" ref={stickyRef}>
-        <AccountCardsCarousel activeTotalUsd={activeTotalUsd} withoutBitcoin={Boolean(portfolio.bitcoinLocked)} />
+        <AccountCardsCarousel activeTotalUsd={activeTotalUsd} totalUnpriced={activeTotalUnpriced} withoutBitcoin={Boolean(portfolio.bitcoinLocked)} />
 
         {/* Desktop view switcher (the shared section tabs); hidden ≤768px where
             WalletPage's bottom icon bar carries the same three views. */}

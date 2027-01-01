@@ -1,6 +1,8 @@
 import { useUserPreferences } from '../../hooks/useUserPreferences'
 import AccordionSection from './AccordionSection'
 import NavIcon from '../nav/NavIcon'
+import { NETWORKS } from '../../config/networks'
+import { getPortfolioChainIds } from '../../config/assetTaxonomy'
 import './PortfolioPreferencesPanel.css'
 
 /**
@@ -32,6 +34,24 @@ function PrefSwitch({ id, label, sub, on, onToggle }) {
   )
 }
 
+// The networks the card gives as examples, in the order it names them.
+const NAMED_TESTNETS = [11155111, 80002, 63]
+const NAMED_MAINNETS = [1, 61, 137]
+
+/**
+ * Their names, from the networks this build's portfolio scan covers (spec 128), so the card
+ * cannot name one the build does not have. A test network is said by its last word ("Amoy").
+ */
+function networkNames(testnet) {
+  const scanned = getPortfolioChainIds({ includeTestnets: true }).filter(
+    (id) => Boolean(NETWORKS[id].isTestnet) === testnet,
+  )
+  const named = (testnet ? NAMED_TESTNETS : NAMED_MAINNETS).filter((id) => scanned.includes(id))
+  return (named.length ? named : scanned)
+    .map((id) => (testnet ? NETWORKS[id].name.split(' ').at(-1) : NETWORKS[id].name))
+    .join(', ')
+}
+
 function PortfolioPreferencesPanel() {
   const { preferences, setShowTestnetAssets, setShowZeroBalances } = useUserPreferences()
   const testnetsOn = Boolean(preferences?.showTestnetAssets)
@@ -56,8 +76,8 @@ function PortfolioPreferencesPanel() {
         label="Show testnet tokens"
         sub={
           testnetsOn
-            ? 'On — the portfolio also lists assets on test networks (Sepolia, Amoy, Mordor).'
-            : 'Off — the portfolio lists mainnet assets only (Ethereum, Ethereum Classic, Polygon).'
+            ? `On — the portfolio also lists assets on test networks (${networkNames(true)}).`
+            : `Off — the portfolio lists mainnet assets only (${networkNames(false)}).`
         }
         on={testnetsOn}
         onToggle={() => setShowTestnetAssets(!testnetsOn)}

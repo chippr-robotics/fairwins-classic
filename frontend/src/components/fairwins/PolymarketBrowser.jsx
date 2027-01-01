@@ -5,6 +5,7 @@ import {
   usePolymarketSearch,
   usePolymarketTopMarkets,
 } from '../../hooks/usePolymarketSearch'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import './PolymarketBrowser.css'
 
 // Canonical filter chips. Slugs map to Polymarket numeric tag ids inside the
@@ -46,7 +47,8 @@ function PolymarketBrowser({
   className = '',
 }) {
   const { capabilities } = useChainTokens()
-  const polymarketSidebetsEnabled = Boolean(capabilities?.polymarketSidebets)
+  const polymarketSidebetsEnabled =
+    isSurfaceOffered('predict') && Boolean(capabilities?.polymarketSidebets)
 
   const { preferences } = useUserPreferences()
 

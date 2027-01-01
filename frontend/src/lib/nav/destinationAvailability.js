@@ -26,6 +26,8 @@ const DESTINATION_SURFACES = Object.freeze({
   'home-request-pool': 'funding-pools',
   backup: 'backup',
   'guttertoken-key': 'assistant-byok',
+  // The Settings card of Predict's market categories (spec 128).
+  markets: 'predict',
 })
 
 // What a destination asks of the session, on top of the build offering it.

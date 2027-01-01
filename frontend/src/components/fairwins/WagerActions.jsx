@@ -82,9 +82,11 @@ const OTHER_TYPES = [
   {
     id: 'create-1v1-oracle',
     title: 'Oracle Settles (1v1)',
-    description: SHOW_ALL_ORACLE_MODELS
-      ? 'Auto-settles from Polymarket, Chainlink or UMA'
-      : 'Auto-settles from a linked Polymarket market',
+    description: !isSurfaceOffered('predict')
+      ? 'Auto-settles from Chainlink or UMA'
+      : SHOW_ALL_ORACLE_MODELS
+        ? 'Auto-settles from Polymarket, Chainlink or UMA'
+        : 'Auto-settles from a linked Polymarket market',
     icon: icon(
       <>
         <circle cx="12" cy="12" r="10" />
@@ -110,7 +112,12 @@ const OTHER_TYPES = [
     description: 'Share four words so friends can join',
     icon: icon(PEOPLE),
   },
-].filter((action) => action.id !== 'create-pool' || isSurfaceOffered('pools'))
+].filter((action) => {
+  if (action.id === 'create-pool') return isSurfaceOffered('pools')
+  // Spec 128: with no Predict and no other model exposed there is no oracle to settle from.
+  if (action.id === 'create-1v1-oracle') return isSurfaceOffered('predict') || SHOW_ALL_ORACLE_MODELS
+  return true
+})
 
 /** The 1v1 modal's type and settlement choices for each entry that opens it. */
 const CREATE_ACTIONS = {

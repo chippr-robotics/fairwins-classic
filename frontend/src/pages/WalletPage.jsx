@@ -175,7 +175,8 @@ function WalletPage() {
   const collectiblesEnabled = Boolean(capabilities?.collectibles) && collectiblesGatewayUrl() !== ''
   // Predict (spec 057): tab exists only on Polygon (capability) AND with a gateway proxy configured —
   // everywhere else it hides and deep links fall back (FR-018).
-  const predictEnabled = Boolean(capabilities?.predict) && predictGatewayUrl() !== ''
+  const predictEnabled =
+    isSurfaceOffered('predict') && Boolean(capabilities?.predict) && predictGatewayUrl() !== ''
   // Apps (spec 073 FR-009): the mini-app catalog is a tenant feature ('miniapps'), not a chain
   // capability — a tenant that has not enabled it has no Apps nav item, so the `?tab=apps` deep
   // link must not render a section that tenant does not have. Gated the same way as the two
@@ -707,52 +708,55 @@ function WalletPage() {
                           Tools (spec 104): they are agent controls, not appearance. Their old
                           `#assistant-prefs` / `#api-access` hashes on this tab redirect there. */}
 
-                      <AccordionSection
-                        id="markets"
-                        title="Markets"
-                        summary={
-                          selectedPolymarketCategories.length
-                            ? `${selectedPolymarketCategories.length} categor${selectedPolymarketCategories.length === 1 ? 'y' : 'ies'} followed`
-                            : 'All categories'
-                        }
-                        icon={<NavIcon name="trending" size={18} />}
-                      >
-                        <p className="section-description">
-                          Categories you pick surface first in your feed and preselect the market browser&apos;s filter.
-                        </p>
+                      {/* Spec 128: market categories only where Predict is offered. */}
+                      {isSurfaceOffered('predict') && (
+                        <AccordionSection
+                          id="markets"
+                          title="Markets"
+                          summary={
+                            selectedPolymarketCategories.length
+                              ? `${selectedPolymarketCategories.length} categor${selectedPolymarketCategories.length === 1 ? 'y' : 'ies'} followed`
+                              : 'All categories'
+                          }
+                          icon={<NavIcon name="trending" size={18} />}
+                        >
+                          <p className="section-description">
+                            Categories you pick surface first in your feed and preselect the market browser&apos;s filter.
+                          </p>
 
-                        {!polymarketSidebetsEnabled && (
-                          <div className="key-error" role="note">
-                            Polymarket is only available on Polygon. Switch networks to use these.
+                          {!polymarketSidebetsEnabled && (
+                            <div className="key-error" role="note">
+                              Polymarket is only available on Polygon. Switch networks to use these.
+                            </div>
+                          )}
+
+                          <div className="polymarket-category-grid">
+                            {POLYMARKET_CATEGORY_OPTIONS.map(({ slug, label }) => {
+                              const checked = selectedPolymarketCategories.includes(slug)
+                              return (
+                                <label key={slug} className={`polymarket-category-option ${checked ? 'checked' : ''}`}>
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => togglePolymarketCategory(slug)}
+                                  />
+                                  <span>{label}</span>
+                                </label>
+                              )
+                            })}
                           </div>
-                        )}
 
-                        <div className="polymarket-category-grid">
-                          {POLYMARKET_CATEGORY_OPTIONS.map(({ slug, label }) => {
-                            const checked = selectedPolymarketCategories.includes(slug)
-                            return (
-                              <label key={slug} className={`polymarket-category-option ${checked ? 'checked' : ''}`}>
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() => togglePolymarketCategory(slug)}
-                                />
-                                <span>{label}</span>
-                              </label>
-                            )
-                          })}
-                        </div>
-
-                        {selectedPolymarketCategories.length > 0 && (
-                          <button
-                            type="button"
-                            className="key-action-btn secondary"
-                            onClick={() => setPolymarketCategories([])}
-                          >
-                            Clear all
-                          </button>
-                        )}
-                      </AccordionSection>
+                          {selectedPolymarketCategories.length > 0 && (
+                            <button
+                              type="button"
+                              className="key-action-btn secondary"
+                              onClick={() => setPolymarketCategories([])}
+                            >
+                              Clear all
+                            </button>
+                          )}
+                        </AccordionSection>
+                      )}
 
                       <AccordionSection
                         id="install-app"

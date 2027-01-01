@@ -1,3 +1,4 @@
+import { NETWORKS, MAINNET_CHAIN_ID, TESTNET_CHAIN_ID } from '../../config/networks'
 import './StagingBanner.css'
 
 /**
@@ -19,15 +20,26 @@ import './StagingBanner.css'
  * both and useful for neither.
  */
 
+// Network names come from the build's own networks (spec 128). "Polygon Amoy" is said as "Amoy".
+const MORDOR_CHAIN_ID = 63
+const liveNetwork = () => NETWORKS[MAINNET_CHAIN_ID]?.name ?? 'mainnet'
+const testNetworks = () => {
+  const names = [...new Set([TESTNET_CHAIN_ID, MORDOR_CHAIN_ID])]
+    .filter((id) => NETWORKS[id])
+    .map((id) => NETWORKS[id].name.split(' ').at(-1))
+  return `test network${names.length === 1 ? '' : 's'} (${names.join(' / ')})`
+}
+
 const COPY = {
   mainnet: {
     label: 'STAGING · MAINNET',
-    detail: 'Pre-production build on the live Polygon estate. Transactions here are REAL and spend real funds.',
+    detail: () =>
+      `Pre-production build on the live ${liveNetwork()} estate. Transactions here are REAL and spend real funds.`,
     tone: 'danger',
   },
   testnet: {
     label: 'STAGING · TESTNET',
-    detail: 'Pre-production build on test networks (Amoy / Mordor). No real funds are at risk.',
+    detail: () => `Pre-production build on ${testNetworks()}. No real funds are at risk.`,
     tone: 'info',
   },
 }
@@ -53,7 +65,7 @@ function StagingBanner() {
       data-mode={mode}
     >
       <strong className="staging-banner__label">{label}</strong>
-      <span className="staging-banner__detail">{detail}</span>
+      <span className="staging-banner__detail">{detail()}</span>
     </div>
   )
 }

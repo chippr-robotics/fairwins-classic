@@ -137,7 +137,8 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
     connectedAddress &&
     String(accountAddress).toLowerCase() !== String(connectedAddress).toLowerCase(),
   )
-  const { convertToUsd } = usePriceConversion()
+  // Priced for the chain the balance is read on, never for the build's home.
+  const { convertToUsd } = usePriceConversion({ chainId })
   const tokens = useChainTokens()
 
   const [range, setRange] = useState(initialRange)
@@ -327,8 +328,11 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
   }, [refreshBalances, load])
 
   // ---- Wallet balance (USD) ----
-  const { walletBalanceUsd, walletBalances } = useMemo(() => {
+  // A row with no price carries `usdValue: null`, is left out of the total and is named in
+  // `walletUnpriced`. A total with nothing priced in it is `null`, never $0.
+  const { walletBalanceUsd, walletBalances, walletUnpriced } = useMemo(() => {
     const rows = []
+    const unpriced = []
     let usd = 0
     // Acting override: the context's native balance belongs to the CONNECTED
     // wallet, so the acting account's directly-read balance replaces it.
@@ -336,9 +340,12 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
       ? Number(actingNativeBalance) || 0
       : Number(balances?.native) || 0
     if (nativeAmt > 0 || tokens.native) {
-      const nUsd = Number(convertToUsd(nativeAmt)) || 0
-      usd += nUsd
-      rows.push({ symbol: tokens.native || 'NATIVE', amount: nativeAmt, usdValue: nUsd })
+      const quoted = convertToUsd(nativeAmt)
+      const nUsd = quoted != null && Number.isFinite(Number(quoted)) ? Number(quoted) : null
+      const symbol = tokens.native || 'NATIVE'
+      if (nUsd == null) unpriced.push(symbol)
+      else usd += nUsd
+      rows.push({ symbol, amount: nativeAmt, usdValue: nUsd })
     }
     // Stablecoin balance (par $1) read directly from the token contract — the
     // wallet context only tracks native, so this is the wager-staking balance.
@@ -347,7 +354,8 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
       usd += stableAmt
       rows.push({ symbol: tokens.stable || 'STABLE', amount: stableAmt, usdValue: stableAmt })
     }
-    return { walletBalanceUsd: usd, walletBalances: rows }
+    const total = unpriced.length > 0 && usd === 0 ? null : usd
+    return { walletBalanceUsd: total, walletBalances: rows, walletUnpriced: unpriced }
   }, [balances, convertToUsd, stableBalance, actingNativeBalance, isActingOverride, tokens.native, tokens.stable])
 
   // ---- Derived view models ----
@@ -366,8 +374,16 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
   const tokenMetaByAddress = useMemo(() => tokenMetaFromLedger(ledgerEntries), [ledgerEntries])
 
   const summary = useMemo(
-    () => computeSummary({ wagers, transfers: valuedTransfers, address, walletBalanceUsd, walletBalances }),
-    [wagers, valuedTransfers, address, walletBalanceUsd, walletBalances],
+    () =>
+      computeSummary({
+        wagers,
+        transfers: valuedTransfers,
+        address,
+        walletBalanceUsd,
+        walletBalances,
+        walletUnpriced,
+      }),
+    [wagers, valuedTransfers, address, walletBalanceUsd, walletBalances, walletUnpriced],
   )
 
   const settledTransfers = useMemo(

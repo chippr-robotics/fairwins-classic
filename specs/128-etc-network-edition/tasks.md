@@ -153,7 +153,7 @@ Owner: `glass` (routes, nav), `satchel` (non-EVM gates).
       `LegacyKeyRecoveryPanel.jsx`.
 - [x] T032 [US2] Passkey sign-up entry points render only where `isPasskeySupported(home)` is true.
       Existing passkey sign-in is untouched.
-- [ ] T033 [US2] Correct `capabilities.friendMarkets` on chain 61 in `config/networks.js` to agree
+- [x] T033 [US2] Correct `capabilities.friendMarkets` on chain 61 in `config/networks.js` to agree
       with the record, and add a test that no capability flag claims a contract the record lacks.
 - [ ] T034 [US2] Gates: scoped vitest for nav, routes, the seven gated areas; frontend lint;
       `packageBoundary.test.js`.
@@ -165,23 +165,30 @@ recovery, and nothing else.
 
 Owner: `glass`, `teller` (price).
 
-- [ ] T035 [US1] `frontend/src/hooks/usePriceConversion.js`: native price by chain. 61 and 63 use
+- [x] T035 [US1] `frontend/src/hooks/usePriceConversion.js`: native price by chain. 61 and 63 use
       the pool read in `config/priceFeeds.js`; no pool ⇒ value unavailable, never the POL price.
       Test: an ETC balance is never multiplied by a POL quote.
-- [ ] T036 [P] [US1] `components/LandingPage.jsx`: the network sentence and `MODULES` come from the
+- [x] T036 [P] [US1] `components/LandingPage.jsx`: the network sentence and `MODULES` come from the
       bound and the availability table. `Footer.jsx`: the Polymarket link renders with `predict`.
-- [ ] T036a [US1] `components/ui/PremiumPurchaseModal.jsx` (`chainId || 80002`) and
+- [x] T036a [US1] `components/ui/PremiumPurchaseModal.jsx` (`chainId || 80002`) and
       `hooks/usePredictTrade.js`, `hooks/usePredictPortfolio.js` (literal 137): replace the
       literal fallbacks with the home or the build's network.
-- [ ] T037 [P] [US1] `pages/WalletPage.jsx` Markets settings card renders with `predict`.
+- [x] T037 [P] [US1] `pages/WalletPage.jsx` Markets settings card renders with `predict`.
       `components/account/PortfolioPreferencesPanel.jsx`, `ui/StagingBanner.jsx`,
       `fairwins/FriendMarketsModal.jsx`: network names from `NETWORKS`.
-- [ ] T038 [P] [US1] `lib/assistant/tools/executor.js#PATH_PARAM_DEFAULTS` and
+- [x] T038 [P] [US1] `lib/assistant/tools/executor.js#PATH_PARAM_DEFAULTS` and
       `packages/assistant-contract/src/tools.js`: the default chain is the membership home; regenerate
       `services/mcp-server/src/toolDefs.snapshot.json`; `mcpToolParity.test.js` passes.
-- [ ] T039 [US1] A test that fails on a network or venue name in rendered edition text that the
+- [x] T039 [US1] A test that fails on a network or venue name in rendered edition text that the
       edition does not have (`frontend/src/test/edition/noForeignNames.test.jsx`), over the landing
       page, footer, network panel, settings and the purchase modal (SC-002).
+- [ ] T039a [US1] Left by the text pass: `EncryptionPhrasePanel` and `PasskeyKeyQuestion` say
+      "Bitcoin wallet" to passkey members (`latch`); the landing page claims sanctions-oracle
+      screening, on-chain fee caps, sponsored fees and an API, which chain 61 and a build with no
+      gateway do not have (`teller`); the POL quote keeps an invented 0.5 fallback when CoinGecko
+      fails (`teller`, default tenant); `packages/assistant-contract` still states a default chain
+      of 137 and the gateway attaches `get_prediction_markets` server-side (`relay`); the text
+      test stubs Pay, Request, the membership banner and the wager modals.
 - [ ] T040 [US1] Legal texts: list what the edition's terms, privacy and risk pages must not claim
       (other networks, venues, Bitcoin) and open a `legal` backlog item. No legal text is rewritten
       in this slice.

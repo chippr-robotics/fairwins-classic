@@ -33,9 +33,10 @@ let walletState
 vi.mock('../../hooks/useWalletManagement', () => ({
   useWallet: () => walletState,
 }))
+let priceOf = (n) => Number(n) || 0
 vi.mock('../../hooks/usePriceConversion', () => ({
-  default: () => ({ convertToUsd: (n) => Number(n) || 0 }),
-  usePriceConversion: () => ({ convertToUsd: (n) => Number(n) || 0 }),
+  default: () => ({ convertToUsd: (n) => priceOf(n) }),
+  usePriceConversion: () => ({ convertToUsd: (n) => priceOf(n) }),
 }))
 vi.mock('../../hooks/useChainTokens', () => ({
   useChainTokens: () => ({
@@ -67,6 +68,7 @@ const { useAccountStats } = await import('../../hooks/useAccountStats')
 
 beforeEach(() => {
   vi.clearAllMocks()
+  priceOf = (n) => Number(n) || 0
   walletState = {
     address: CONNECTED,
     chainId: 137,
@@ -294,5 +296,18 @@ describe('useAccountStats — freshness never asserts a read that did not happen
     })
     await waitFor(() => expect(result.current.freshness.activity.status).toBe('fresh'))
     expect(result.current.partialChains).toEqual([])
+  })
+})
+
+describe('useAccountStats — a native coin with no price (spec 128)', () => {
+  beforeEach(() => {
+    priceOf = () => null
+  })
+
+  it('carries null on the row and the total, and names the coin', async () => {
+    const { result } = renderHook(() => useAccountStats())
+    await waitFor(() => expect(result.current.summary.walletBalanceUsd).toBeNull())
+    expect(result.current.summary.walletBalances).toEqual([{ symbol: 'MATIC', amount: 5, usdValue: null }])
+    expect(result.current.summary.walletUnpriced).toEqual(['MATIC'])
   })
 })

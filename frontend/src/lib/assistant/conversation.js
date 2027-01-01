@@ -78,7 +78,11 @@ export function buildBaseMessages(thread, surface, { maxMessages = MAX_MESSAGES 
 }
 
 /** Tool name -> the surface it reads. */
-const TOOL_SURFACES = Object.freeze({ get_perps_pairs: 'perps', get_token_news: 'news' })
+const TOOL_SURFACES = Object.freeze({
+  get_perps_pairs: 'perps',
+  get_prediction_markets: 'predict',
+  get_token_news: 'news',
+})
 
 /**
  * Run one turn.

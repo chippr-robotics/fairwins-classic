@@ -245,7 +245,8 @@ function HomeScreen() {
         <WagerActions onOpenLookup={openAccept} onOpenMyWagers={() => setShowMyWagers(true)} />
       )}
 
-      {wagerActive && (
+      {/* Gated here, not inside the ticker: mounting it is what asks Polymarket for markets. */}
+      {wagerActive && isSurfaceOffered('predict') && (
         <section className="home-ticker">
           <PolymarketTickerCrawler onSelectMarket={handleTicker} />
         </section>

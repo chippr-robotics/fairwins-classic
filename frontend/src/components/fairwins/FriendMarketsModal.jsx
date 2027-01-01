@@ -34,6 +34,8 @@ import { usePolymarketSearch } from '../../hooks/usePolymarketSearch'
 import PolymarketBrowser from './PolymarketBrowser'
 import OracleConditionPicker from './OracleConditionPicker'
 import { getContractAddressForChain } from '../../config/contracts'
+import { NETWORKS } from '../../config/networks'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import { formatUSD, getMarketUrl } from './marketHelpers'
 import { formatTimelineSpan, fromDatetimeLocal } from './wagerTimeline'
 import DeadlineTimeline from './DeadlineTimeline'
@@ -127,6 +129,15 @@ const RESOLUTION_TAB_LABELS = {
   [ResolutionType.UMA]: 'UMA',
 }
 
+/** The networks with Polymarket side bets, as the locked-source messages name them. */
+const sidebetNetworkNames = () => {
+  const nets = Object.values(NETWORKS).filter((net) => net.capabilities?.polymarketSidebets)
+  const main = nets.find((net) => !net.isTestnet)
+  const test = nets.find((net) => net.isTestnet)
+  if (main && test) return `${main.name} (${test.name.replace(`${main.name} `, '')} or Mainnet)`
+  return nets.map((net) => net.name).join(' or ')
+}
+
 // End-date timeline formatters (compact-chips redesign) live in
 // wagerTimeline.js so the open-challenge deadline timeline reuses them.
 
@@ -189,12 +200,20 @@ function FriendMarketsModal({
   // Only adapters that are reachable AND exposed by the current VITE_ORACLE_MODELS
   // setting are offered (default: Polymarket only). This drives the selectable
   // options and the auto-selected default in both the 1v1 and Offer flows.
+  // Spec 128: a build without Predict offers no Polymarket source, locked or otherwise. This
+  // decides only what is offered here; how an existing wager settles is untouched.
+  const polymarketOffered = isSurfaceOffered('predict')
+  const oracleTabTypes = useMemo(
+    () => ORACLE_TAB_TYPES.filter((t) => t !== ResolutionType.Polymarket || polymarketOffered),
+    [polymarketOffered],
+  )
+
   const availableOracleResolutionTypes = useMemo(() => [
-    ...(polymarketSidebetsEnabled && isOracleModelExposed(ResolutionType.Polymarket) ? [ResolutionType.Polymarket] : []),
+    ...(polymarketOffered && polymarketSidebetsEnabled && isOracleModelExposed(ResolutionType.Polymarket) ? [ResolutionType.Polymarket] : []),
     ...(chainlinkDataFeedAdapter && isOracleModelExposed(ResolutionType.ChainlinkDataFeed) ? [ResolutionType.ChainlinkDataFeed] : []),
     ...(chainlinkFunctionsAdapter && isOracleModelExposed(ResolutionType.ChainlinkFunctions) ? [ResolutionType.ChainlinkFunctions] : []),
     ...(umaAdapter && isOracleModelExposed(ResolutionType.UMA) ? [ResolutionType.UMA] : []),
-  ], [polymarketSidebetsEnabled, chainlinkDataFeedAdapter, chainlinkFunctionsAdapter, umaAdapter])
+  ], [polymarketOffered, polymarketSidebetsEnabled, chainlinkDataFeedAdapter, chainlinkFunctionsAdapter, umaAdapter])
 
   // Participant settlers offered for the current market type. "Either of us"
   // (Either) is only sound on equal-stakes wagers, so it's dropped for Offers
@@ -216,10 +235,10 @@ function FriendMarketsModal({
   const defaultResolutionType = useMemo(() => {
     if (resolutionCategory === 'participant') return ResolutionType.Creator
     if (resolutionCategory === 'oracle') {
-      return availableOracleResolutionTypes[0] ?? ResolutionType.Polymarket
+      return availableOracleResolutionTypes[0] ?? oracleTabTypes[0] ?? ResolutionType.Polymarket
     }
     return WAGER_DEFAULTS.RESOLUTION_TYPE
-  }, [resolutionCategory, availableOracleResolutionTypes])
+  }, [resolutionCategory, availableOracleResolutionTypes, oracleTabTypes])
 
   // The oracle ('oracle') and Offer ('all') flows present the settlement
   // source as a tab strip at the top of the form (with the market/condition
@@ -233,7 +252,7 @@ function FriendMarketsModal({
   const oracleAvailability = useMemo(() => ({
     [ResolutionType.Polymarket]: {
       enabled: polymarketSidebetsEnabled,
-      lockedReason: 'Requires the Polymarket CTF. Switch to Polygon (Amoy or Mainnet) to use it.',
+      lockedReason: `Requires the Polymarket CTF. Switch to ${sidebetNetworkNames()} to use it.`,
     },
     [ResolutionType.ChainlinkDataFeed]: {
       enabled: Boolean(chainlinkDataFeedAdapter),
@@ -253,16 +272,16 @@ function FriendMarketsModal({
   // when unavailable). The Offer ('all') flow also lists the participant
   // settlement choices first.
   const resolutionTabTypes = useMemo(() => {
-    if (resolutionCategory === 'oracle') return ORACLE_TAB_TYPES
-    return [...participantResolutionTypes, ...ORACLE_TAB_TYPES]
-  }, [resolutionCategory, participantResolutionTypes])
+    if (resolutionCategory === 'oracle') return oracleTabTypes
+    return [...participantResolutionTypes, ...oracleTabTypes]
+  }, [resolutionCategory, participantResolutionTypes, oracleTabTypes])
 
   // A tab is locked only for oracle types whose adapter/CTF isn't reachable.
   const isTabLocked = useCallback(
     (t) => Boolean(oracleAvailability[t]) && !oracleAvailability[t].enabled,
     [oracleAvailability]
   )
-  const anyOracleEnabled = ORACLE_TAB_TYPES.some((t) => oracleAvailability[t]?.enabled)
+  const anyOracleEnabled = oracleTabTypes.some((t) => oracleAvailability[t]?.enabled)
 
   // Chain-aware token metadata for the Stake Token dropdown. Recomputed
   // whenever the user switches Testnet/Mainnet so the right addresses are
@@ -1192,9 +1211,11 @@ function FriendMarketsModal({
                               : null}
                             {resolutionCategory === 'oracle' && !anyOracleEnabled && (
                               <em style={{ display: 'block', marginTop: '0.25rem', opacity: 0.75 }}>
-                                {isOracleModelExposed(ResolutionType.ChainlinkDataFeed)
-                                  ? 'No oracle is available on this network. Switch to a chain with the Polymarket CTF (Polygon Amoy or Mainnet) or a deployed Chainlink/UMA adapter, or create a wager that your friends settle instead.'
-                                  : 'No oracle is available on this network. Switch to a chain with the Polymarket CTF (Polygon Amoy or Mainnet), or create a wager that your friends settle instead.'}
+                                {!polymarketOffered
+                                  ? 'No oracle is available on this network. Create a wager that your friends settle instead.'
+                                  : isOracleModelExposed(ResolutionType.ChainlinkDataFeed)
+                                    ? `No oracle is available on this network. Switch to a chain with the Polymarket CTF (${sidebetNetworkNames()}) or a deployed Chainlink/UMA adapter, or create a wager that your friends settle instead.`
+                                    : `No oracle is available on this network. Switch to a chain with the Polymarket CTF (${sidebetNetworkNames()}), or create a wager that your friends settle instead.`}
                               </em>
                             )}
                           </span>

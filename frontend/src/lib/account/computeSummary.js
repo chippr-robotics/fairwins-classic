@@ -16,7 +16,9 @@
  * @param {Array}  params.wagers   - rich wagers (status, winner, creator, opponent, …)
  * @param {Array}  params.transfers - valued transfers ({ wagerId, direction, usdValue, … })
  * @param {string} params.address  - the member's wallet address
- * @param {number} params.walletBalanceUsd - USD value of current wallet balances
+ * @param {number|null} params.walletBalanceUsd - USD value of the priced wallet balances;
+ *   null when nothing held has a price
+ * @param {string[]} [params.walletUnpriced] - symbols left out of that value
  * @param {Array}  [params.walletBalances] - per-token balance rows (passthrough)
  * @returns {import('./types').AccountSummary}
  */
@@ -28,6 +30,7 @@ export function computeSummary({
   address,
   walletBalanceUsd = 0,
   walletBalances = [],
+  walletUnpriced = [],
 } = {}) {
   const statusById = new Map()
   for (const w of wagers) statusById.set(String(w.id), normalizeStatus(w.status))
@@ -74,8 +77,9 @@ export function computeSummary({
     totalWageredUsd,
     activeWagers,
     atStakeUsd,
-    walletBalanceUsd: Number(walletBalanceUsd) || 0,
+    walletBalanceUsd: walletBalanceUsd === null ? null : Number(walletBalanceUsd) || 0,
     walletBalances,
+    walletUnpriced,
     totalWagers: wagers.length,
   }
 }

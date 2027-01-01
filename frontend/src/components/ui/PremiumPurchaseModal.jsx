@@ -1299,7 +1299,7 @@ function PremiumPurchaseModal({ isOpen = true, onClose, action }) {
                 </p>
                 {purchaseResult?.txHash && (
                   <a
-                    href={getTransactionUrl(chainId || 80002, purchaseResult.txHash)}
+                    href={getTransactionUrl(chainId || membershipChainId(), purchaseResult.txHash)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="ppm-tx-link"
