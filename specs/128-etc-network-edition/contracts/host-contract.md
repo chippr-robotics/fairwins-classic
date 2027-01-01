@@ -59,11 +59,14 @@ chain it runs, and refuses to serve any other.
   "rpc": "same-origin",
   "reservedPaths": ["/health", "/readiness", "/healthcheck", "/buildinfo", "/graphql", "/mcp"],
   "gatewayConfigured": false,
+  "inputs": ["VITE_IPFS_GATEWAY"],
   "connectSrc": ["'self'", "https:", "http://localhost:*", "http://127.0.0.1:*"]
 }
 ```
 
 - `rpc: "same-origin"` means the app's default endpoint is the origin that served the page.
+- `inputs` lists, by name only, the build settings that were set. The build passes on a fixed
+  list of settings and ignores every other `VITE_` variable; a release refuses one instead.
 - `release` is true only for a bundle built by the release workflow from `main`.
 - `platformVersion` is the newest final platform release the commit contains. When none can be
   found it is `null` and `platformVersionReason` says why.
@@ -131,6 +134,7 @@ bundle's `networkId`.
 - A different chain id stops all reads until the member asks again or the tab is shown again.
 - After a pass, the node is asked again only when the tab is shown again. A node moved to another
   chain while the tab stays in front is not noticed until then.
+- While the node is being asked again, requests wait for the answer.
 
 **Methods.** Established from the code. Only `eth_chainId`, `eth_call` and `eth_getBalance` were
 seen on the wire.
@@ -159,6 +163,10 @@ seen on the wire.
 
 `eth_subscribe`, `eth_getProof`, `eth_feeHistory`, `debug_*` and `trace_*` are not used.
 
+The node check does not cover WalletConnect. Where a deployment sets a WalletConnect project id,
+the connector reads through its own client from the same endpoint without asking for
+`eth_chainId` first.
+
 A host should test `eth_getLogs` over 1,000,000 blocks and from block 0, since a node may cap the
 range or the result size.
 
@@ -172,7 +180,7 @@ With nothing configured at build time:
 | A public IPFS gateway | Mordor only: loading a mini-app package, or the terms of a wager that keeps them on IPFS. Wagers made by this build without an upload endpoint do not. Bytes are checked against the chain. | Build setting; or point it at a local gateway |
 | An endpoint the member saves | If the member sets their own RPC endpoint | The member's setting |
 | `connect.trezor.io` | Only after the member turns Trezor on, then on each connect or sign | Off by default |
-| The other network's public host | Never by the app. A bundle for one network has no default endpoint for the other and reads it only through an endpoint the member saves. A WALLET asked to add the other network is given its public host (`rpc.mordor.etccooperative.org` from a 61 bundle, `etc.etcdesktop.com` from a 63 bundle), and the app names that host before it asks. | The member does not switch |
+| The other network's public host | Never by the app. A bundle for one network has no default endpoint for the other and reads it only through an endpoint the member saves. A WALLET asked to add the other network is given its public host (`rpc.mordor.etccooperative.org` from a 61 bundle, `etc.etcdesktop.com` from a 63 bundle), and the app names that host and waits for the member to continue before it asks the wallet. | The member does not switch |
 
 Nothing else is contacted. IPFS uploads, WalletConnect and a FairWins gateway appear only when the
 build configures them.
