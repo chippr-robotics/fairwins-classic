@@ -51,3 +51,19 @@ describe('SummaryTiles (spec 020 US1)', () => {
     expect(screen.getByText('—')).toBeInTheDocument()
   })
 })
+
+describe('SummaryTiles — a balance with no price', () => {
+  const balanceTile = () => screen.getByText('Wallet Balance').closest('[role="listitem"]')
+
+  it('shows a dash, never $0, and names the coin', () => {
+    render(<SummaryTiles summary={{ ...summary, walletBalanceUsd: null, walletUnpriced: ['ETC'] }} />)
+    expect(balanceTile().textContent).toContain('—')
+    expect(balanceTile().textContent).not.toContain('$')
+    expect(balanceTile().textContent).toContain('not priced: ETC')
+  })
+
+  it('labels a partial total with what it leaves out', () => {
+    render(<SummaryTiles summary={{ ...summary, walletBalanceUsd: 25, walletUnpriced: ['ETC'] }} />)
+    expect(balanceTile().textContent).toContain('excludes ETC (not priced)')
+  })
+})

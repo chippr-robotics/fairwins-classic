@@ -33,9 +33,15 @@ let walletState
 vi.mock('../../hooks/useWalletManagement', () => ({
   useWallet: () => walletState,
 }))
+let priceOf = (n) => Number(n) || 0
+const priceHookArgs = []
+const priceHook = (options) => {
+  priceHookArgs.push(options)
+  return { convertToUsd: (n) => priceOf(n) }
+}
 vi.mock('../../hooks/usePriceConversion', () => ({
-  default: () => ({ convertToUsd: (n) => Number(n) || 0 }),
-  usePriceConversion: () => ({ convertToUsd: (n) => Number(n) || 0 }),
+  default: (options) => priceHook(options),
+  usePriceConversion: (options) => priceHook(options),
 }))
 vi.mock('../../hooks/useChainTokens', () => ({
   useChainTokens: () => ({
@@ -67,6 +73,8 @@ const { useAccountStats } = await import('../../hooks/useAccountStats')
 
 beforeEach(() => {
   vi.clearAllMocks()
+  priceOf = (n) => Number(n) || 0
+  priceHookArgs.length = 0
   walletState = {
     address: CONNECTED,
     chainId: 137,
@@ -294,5 +302,23 @@ describe('useAccountStats — freshness never asserts a read that did not happen
     })
     await waitFor(() => expect(result.current.freshness.activity.status).toBe('fresh'))
     expect(result.current.partialChains).toEqual([])
+  })
+})
+
+describe('useAccountStats — the native coin is priced by the wallet\'s chain', () => {
+  it('asks for the price of the chain the wallet is on', async () => {
+    walletState = { ...walletState, chainId: 1 }
+    renderHook(() => useAccountStats())
+    await waitFor(() => expect(listMyWagers).toHaveBeenCalled())
+    expect(priceHookArgs.length).toBeGreaterThan(0)
+    for (const options of priceHookArgs) expect(options).toEqual({ chainId: 1 })
+  })
+
+  it('a coin with no price carries null on the row and the total, and is named', async () => {
+    priceOf = () => null
+    const { result } = renderHook(() => useAccountStats())
+    await waitFor(() => expect(result.current.summary.walletBalanceUsd).toBeNull())
+    expect(result.current.summary.walletBalances).toEqual([{ symbol: 'MATIC', amount: 5, usdValue: null }])
+    expect(result.current.summary.walletUnpriced).toEqual(['MATIC'])
   })
 })

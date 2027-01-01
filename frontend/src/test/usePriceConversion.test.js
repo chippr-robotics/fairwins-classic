@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 import usePriceConversion from '../hooks/usePriceConversion'
 
+// The POL quote belongs to POL chains, so these ask about Polygon; the test build is on Mordor (ETC).
 describe('usePriceConversion hook', () => {
   let fetchMock
 
@@ -24,7 +25,7 @@ describe('usePriceConversion hook', () => {
       json: async () => ({ 'matic-network': { usd: 25.50 } })
     })
 
-    const { result } = renderHook(() => usePriceConversion())
+    const { result } = renderHook(() => usePriceConversion({ chainId: 137 }))
 
     // In test mode, price is set immediately, so loading might be false
     expect(result.current.etcUsdRate).not.toBeNull()
@@ -40,7 +41,7 @@ describe('usePriceConversion hook', () => {
       json: async () => ({ 'matic-network': { usd: 0.5 } })
     })
 
-    const { result } = renderHook(() => usePriceConversion())
+    const { result } = renderHook(() => usePriceConversion({ chainId: 137 }))
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false)
@@ -53,7 +54,7 @@ describe('usePriceConversion hook', () => {
   it('should handle fetch errors gracefully', async () => {
     fetchMock.mockRejectedValue(new Error('Network error'))
 
-    const { result } = renderHook(() => usePriceConversion())
+    const { result } = renderHook(() => usePriceConversion({ chainId: 137 }))
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false)
@@ -70,7 +71,7 @@ describe('usePriceConversion hook', () => {
       json: async () => ({ 'matic-network': { usd: 25.50 } })
     })
 
-    const { result } = renderHook(() => usePriceConversion())
+    const { result } = renderHook(() => usePriceConversion({ chainId: 137 }))
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false)
@@ -91,7 +92,7 @@ describe('usePriceConversion hook', () => {
       json: async () => ({ 'matic-network': { usd: 25.50 } })
     })
 
-    const { result } = renderHook(() => usePriceConversion())
+    const { result } = renderHook(() => usePriceConversion({ chainId: 137 }))
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false)
@@ -107,7 +108,7 @@ describe('usePriceConversion hook', () => {
       json: async () => ({ 'matic-network': { usd: 25.50 } })
     })
 
-    const { result } = renderHook(() => usePriceConversion())
+    const { result } = renderHook(() => usePriceConversion({ chainId: 137 }))
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false)
@@ -123,7 +124,7 @@ describe('usePriceConversion hook', () => {
       json: async () => ({ 'matic-network': { usd: 25.50 } })
     })
 
-    const { result } = renderHook(() => usePriceConversion())
+    const { result } = renderHook(() => usePriceConversion({ chainId: 137 }))
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false)
@@ -138,7 +139,7 @@ describe('usePriceConversion hook', () => {
       json: async () => ({ 'matic-network': { usd: 25.50 } })
     })
 
-    const { result } = renderHook(() => usePriceConversion())
+    const { result } = renderHook(() => usePriceConversion({ chainId: 137 }))
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false)
