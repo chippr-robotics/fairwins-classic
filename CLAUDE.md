@@ -590,7 +590,16 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   primary network (which in a testnet build is the other cohort). Edition tests load the real
   manifest through `src/test/edition/editionHarness.js`; the first bounded tenant is `classic`
   (Ethereum Classic 61 + Mordor 63). This work lives on the `128-etc-network-edition` branch
-  until it is forked into its own project. See `specs/128-etc-network-edition/`.
+  until it is forked into its own project. **What a build OFFERS is one question,
+  `config/surfaceAvailability.js#isSurfaceOffered(id)`**, asked by the menu, the search index, the
+  routes (`components/routing/SurfaceRoute.jsx`) and the tab and view guards: the tenant enables
+  the feature, and, where the manifest says `settings.unavailableSurfaces: "hide"`, the surface
+  exists on a network of the build's cohort. The default tenant says nothing and keeps explaining
+  in place, so for it every such condition is true. Put a new gate IN FRONT of an existing
+  per-network check, never in place of it; map a nav or view id to a surface only in
+  `NAV_FEATURE_IDS` / `VIEW_SURFACES` (`config/appNav.js`), read through `surfaceForNavItem` /
+  `surfaceForView` because the id comes from a URL; and never ask which tenant the build is. Since
+  this work, every Trade view is gated by its own surface, Bridge and Wrap included. See `specs/128-etc-network-edition/`.
 - **Mini-apps (spec 073) are UNTRUSTED third-party code, and the host object is the whole of what
   they get.** The Apps section serves packages published to IPFS and curated on-chain by the
   `MiniAppRegistry` (UUPS proxy, keys `miniAppRegistry` / `miniAppRegistryImpl`). Five rules:

@@ -53,6 +53,26 @@ selector, not registered with the wallet layer, has no contract addresses and is
 The `classic` tenant (FairWins Classic) is the first bounded tenant: Ethereum Classic (61) and
 Mordor (63), at home on both. See `specs/128-etc-network-edition/`.
 
+### What a build offers
+
+`frontend/src/config/surfaceAvailability.js` holds one row per surface: the tenant feature it needs
+and what it needs from a network (a recorded contract, a capability, a gateway).
+
+| Question | Function | Asked by |
+| :-- | :-- | :-- |
+| Does this build offer the surface at all? | `isSurfaceOffered(id)`, `whyNotOffered(id)` | menu, search, routes, tab and view guards |
+| Does it exist on this chain? | `isSurfaceAvailable(id, chainId)`, `whyAbsent(id, chainId)` | a surface explaining itself per network |
+
+`settings.unavailableSurfaces` decides the first question for a feature the tenant has enabled:
+
+- `disclose` (default): the surface is offered and says in place where it is missing.
+- `hide`: the surface is offered only if it exists on a network of the build's cohort. A link to a
+  hidden surface goes to the home screen with one sentence saying why.
+
+A nav or tab id maps to a surface in `NAV_FEATURE_IDS`, a `?view=` id in `VIEW_SURFACES`
+(`config/appNav.js`). Add a surface by adding its row and its id to `tenants/features.json`; a
+surface id with no row throws.
+
 ## Frontend
 
 - **Selection is build-time**: `VITE_TENANT_ID` picks the manifest (default

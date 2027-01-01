@@ -111,14 +111,14 @@ Owner: `glass` (routes, nav), `satchel` (non-EVM gates).
       in `tenants/features.json` has a row.
 - [x] T022 [US2] Create `frontend/src/config/surfaceAvailability.js` (`SURFACE_NEEDS`,
       `isSurfaceAvailable`, `whyAbsent`) to make T021 pass.
-- [ ] T023 [US2] `frontend/src/config/appNav.js`, `config/navSearchIndex.js` and
+- [x] T023 [US2] `frontend/src/config/appNav.js`, `config/navSearchIndex.js` and
       `lib/nav/destinationAvailability.js` read the table. Remove the per-file feature checks they
       replace. `src/test/nav/navSearchIndex.test.jsx` and `PortalNav.test.jsx` pass unchanged.
-- [ ] T024 [US2] Route guard component `frontend/src/components/routing/SurfaceRoute.jsx`: absent
+- [x] T024 [US2] Route guard component `frontend/src/components/routing/SurfaceRoute.jsx`: absent
       surface ⇒ redirect to the home screen with one notice from `whyAbsent`. Apply it in
       `frontend/src/App.jsx` and to the `tab` values in `frontend/src/pages/WalletPage.jsx` named in
       the contract. Test each guarded route.
-- [ ] T024a [US3] Membership purchase, the tier card and the upgrade prompts are offered only when
+- [x] T024a [US3] Membership purchase, the tier card and the upgrade prompts are offered only when
       `membershipManager` is recorded on the home (FR-006). Where it is not, the surface says
       membership is not available on this network. Test under `classic` on chain 61.
 - [ ] T024b [US2] Account-key evidence with nothing to check: on a network with neither
@@ -130,20 +130,28 @@ Owner: `glass` (routes, nav), `satchel` (non-EVM gates).
       from "isn't available on this network yet" where no registry is planned; and refuse a
       passkey backup BEFORE the upload where the pointer's network has no bundler (today the
       upload happens and the write then fails). Owner: `latch`.
-- [ ] T025 [P] [US2] `pools`: gate the pool create entry, `/pools/:address`, `/fund/:ref` and My
+- [x] T025 [P] [US2] `pools`: gate the pool create entry, `/pools/:address`, `/fund/:ref` and My
       Pools. Funding pools ask their own row.
-- [ ] T026 [P] [US2] `staking` and `earn`: gate the Stake view and `?tab=earn`; the Earn panel
+- [x] T026 [P] [US2] `staking` and `earn`: gate the Stake view and `?tab=earn`; the Earn panel
       lists vaults for chains in the bound only.
-- [ ] T027 [P] [US2] `bridge`: gate the Bridge tab in Trade and its in-progress list.
-- [ ] T028 [P] [US2] `callsigns`: gate `CallsignPanel` in the Membership tab and callsign
+- [x] T027 [P] [US2] `bridge`: gate the Bridge tab in Trade and its in-progress list.
+- [x] T028 [P] [US2] `callsigns`: gate `CallsignPanel` in the Membership tab and callsign
       resolution in address entry (falls through to address book and generated names).
-- [ ] T029 [P] [US2] `perps`: gate the Perps view, its admin fee rail and the assistant
-      `get_perps_pairs` tool offer.
-- [ ] T030 [P] [US2] `bitcoin`: gate `NetworkPanel` Bitcoin rows, `usePortfolio`, `PayPanel`,
+- [x] T029 [P] [US2] `perps`: gate the Perps view and the in-app assistant's `get_perps_pairs`
+      tool offer.
+- [ ] T029a [US2] Still open from the wiring: the admin perps fee rail; the in-app assistant still
+      offers `get_prediction_markets` where Predict is not offered; the FairWins assistant rail
+      attaches its tools on the gateway, which this app-side filter does not reach (`relay`);
+      `useBitcoinWallet` still mounts in Pay, Request and the asset pickers where Bitcoin is not
+      offered (`satchel`); the apps catalog lists Token Mint and ClearPath for a tenant that
+      switched them off (their routes redirect); on Mordor the Wager mode shows the Polymarket
+      ticker and oracle path, and Settings has a Markets card, though Predict is not in the
+      edition (T037 covers the card).
+- [x] T030 [P] [US2] `bitcoin`: gate `NetworkPanel` Bitcoin rows, `usePortfolio`, `PayPanel`,
       `RequestPanel`, `AddressQRModal`, `useSelectableAssets` and `BitcoinStampsSection`.
-- [ ] T031 [P] [US2] `cross-chain-recovery`: gate `CrossChainRecoveryPanel` in
+- [x] T031 [P] [US2] `cross-chain-recovery`: gate `CrossChainRecoveryPanel` in
       `LegacyKeyRecoveryPanel.jsx`.
-- [ ] T032 [US2] Passkey sign-up entry points render only where `isPasskeySupported(home)` is true.
+- [x] T032 [US2] Passkey sign-up entry points render only where `isPasskeySupported(home)` is true.
       Existing passkey sign-in is untouched.
 - [ ] T033 [US2] Correct `capabilities.friendMarkets` on chain 61 in `config/networks.js` to agree
       with the record, and add a test that no capability flag claims a contract the record lacks.
