@@ -32,6 +32,9 @@ import { useOpponentName } from '../../hooks/useOpponentName'
 import './MyMarketsModal.css'
 import './WagerRow.css'
 import { incompleteOutcomeMessage } from '../../lib/chains/receiptOutcome'
+import { hasIpfsStorage } from '../../config/externalServices'
+import { IPFS_GATEWAY } from '../../constants/ipfs'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 
 /**
  * Passkey rail for a single WagerRegistry write (spec 041/050): a passkey smart-account session has
@@ -1534,7 +1537,9 @@ function MyMarketsModal({
                       <div className="mm-empty-icon">&#128203;</div>
                       <h3>No Wagers Created</h3>
                       <p>You haven&apos;t created any wagers yet.</p>
-                      <p className="mm-hint">Use the quick actions on the dashboard to create your first wager.</p>
+                      {isSurfaceOffered('wager-create') && hasIpfsStorage() && (
+                        <p className="mm-hint">Use the quick actions on the dashboard to create your first wager.</p>
+                      )}
                     </div>
                   ) : (
                     <WagerTable
@@ -2079,7 +2084,12 @@ function MarketDetailView({
           plaintext (resolution is on-chain by winner address). */}
       {market.isEncrypted && !market.decryptedMetadata && (
         <div className="mm-detail-description">
-          {isDecrypting ? (
+          {market.ipfsCid && !IPFS_GATEWAY ? (
+            // Spec 128: nothing to retry, so no button.
+            <p className="mm-decrypt-error-message" role="note">
+              Terms unavailable — this deployment has no IPFS gateway, so the encrypted terms cannot be read here.
+            </p>
+          ) : isDecrypting ? (
             <p style={{ opacity: 0.7 }}>Decrypting...</p>
           ) : (market.decryptionError || market.ipfsEnvelopeError) ? (
             <div className="mm-decrypt-error" role="alert">

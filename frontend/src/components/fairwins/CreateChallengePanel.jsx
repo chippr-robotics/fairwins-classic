@@ -10,6 +10,7 @@ import { ResolutionType, isOracleModelExposed } from '../../constants/wagerDefau
 import { ASSET_ACTIVITIES } from '../../lib/assets/assetActivity'
 import { getNetwork } from '../../config/networks'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
+import { hasIpfsStorage, NO_IPFS_STORAGE_TEXT } from '../../config/externalServices'
 import AddressInput from '../ui/AddressInput'
 import AddressBookButton from '../ui/AddressBookButton'
 import QRScanner from '../ui/QRScanner'
@@ -45,7 +46,15 @@ const BackIcon = () => (
  *   - initialMarket: a Polymarket market to pre-select on the oracle path (e.g. a ticker click),
  *     skipping the market-search step.
  */
-function CreateChallengePanel({
+// Spec 128: an open challenge uploads its sealed terms before it is created. With nowhere to put
+// them the form could only fail at the end, so the reason is stated instead. (A build that hides
+// what it lacks does not mount this at all.)
+function CreateChallengePanel(props) {
+  if (!hasIpfsStorage()) return <p className="fm-hint" role="note">{NO_IPFS_STORAGE_TEXT}</p>
+  return <CreateChallengeForm {...props} />
+}
+
+function CreateChallengeForm({
   embedded = false,
   onClose,
   onDone,

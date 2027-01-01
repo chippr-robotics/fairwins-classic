@@ -12,6 +12,7 @@ import SensitiveValue from '../common/SensitiveValue'
 import './FriendMarketsModal.css'
 import './OpenChallengeModal.css'
 import './TakeChallengePanel.css'
+import { IPFS_GATEWAY } from '../../constants/ipfs'
 
 /**
  * Take-a-challenge presentation (spec 037, US1) — extracted verbatim from the former open-challenge modal's
@@ -117,8 +118,10 @@ export default function TakeChallengePanel({ code, match, onClose, onBuyMembersh
         <label>The challenge</label>
         {found.termsUnavailable ? (
           <div className="oc-notice oc-notice--warn" role="alert">
-            Terms unavailable — the encrypted details couldn&apos;t be retrieved. You can still accept; the
-            on-chain wager is unaffected. Keep your code to read the terms later.
+            Terms unavailable — {IPFS_GATEWAY
+              ? <>the encrypted details couldn&apos;t be retrieved.</>
+              : <>this deployment has no IPFS gateway, so the encrypted details cannot be read here.</>} You can
+            still accept; the on-chain wager is unaffected. Keep your code to read the terms later.
           </div>
         ) : (
           <ChallengeText terms={found.terms} />

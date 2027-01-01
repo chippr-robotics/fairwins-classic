@@ -21,6 +21,7 @@ describe.each([
   ['with every conditional source on', {
     features: [...features, 'collect'],
     challenge: true,
+    walletConnect: true,
     gatewayUrls: ['https://ipfs.io', 'https://ipfs.fairwins.app', 'https://cloudflare-ipfs.com'],
   }],
 ])('edition CSP, %s', (_label, options) => {
@@ -58,11 +59,18 @@ describe('edition CSP for classic', () => {
     )
   })
 
-  it('names only the WalletConnect relay beyond self, https: and loopback in connect-src', () => {
-    expect(sources(edition, 'connect-src')).toEqual([
-      "'self'", 'https:', 'http://localhost:*', 'http://127.0.0.1:*',
-      'wss://relay.walletconnect.com', 'wss://relay.walletconnect.org',
-    ])
+  it('names nothing beyond self, https: and loopback in connect-src when no service is configured', () => {
+    expect(sources(edition, 'connect-src')).toEqual(["'self'", 'https:', 'http://localhost:*', 'http://127.0.0.1:*'])
+    expect(edition).not.toMatch(/walletconnect|reown|pinata/)
+  })
+
+  it('names the WalletConnect hosts and the configured gateway when the build has them', () => {
+    const configured = buildEditionPolicy(web, { features, walletConnect: true, gatewayUrls: ['https://gateway.pinata.cloud'] })
+    expect(sources(configured, 'connect-src')).toEqual(
+      expect.arrayContaining(['wss://relay.walletconnect.com', 'wss://relay.walletconnect.org']),
+    )
+    expect(sources(configured, 'img-src')).toContain('https://gateway.pinata.cloud')
+    expect(sources(configured, 'frame-src')).toContain('https://verify.walletconnect.com')
   })
 
   it('throws on a web source or directive nobody has classified', () => {

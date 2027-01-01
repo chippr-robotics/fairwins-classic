@@ -6,7 +6,8 @@
  *
  *   1. the tenant enables its feature (the manifest),
  *   2. what it needs is RECORDED on the network (a deployed contract, a network capability),
- *   3. where it needs FairWins' gateway, this deployment has one.
+ *   3. where it needs FairWins' gateway, or a service such as an IPFS gateway, this deployment
+ *      has one (externalServices.js: a tenant with defaults always does).
  *
  * A need is met by the deployment record and by nothing else. A capability flag that disagrees
  * with the record is a bug in the flag, not a second opinion.
@@ -27,12 +28,14 @@ import { isPasskeySupported } from './passkeySupport'
 import { hashPerpAvailableFor } from './hashPerp'
 import { perpsCohortSupported } from './perps'
 import { isBackupAvailable } from '../lib/backup/backupRegistry'
+import { hasMiniAppGateway, ipfsReadGateway, ipfsUploadEndpoint } from './externalServices'
 
 /** Why a surface is absent. `null` from `whyAbsent` means it is available. */
 export const ABSENT = Object.freeze({
   NOT_IN_EDITION: 'not-in-edition',
   NOT_ON_NETWORK: 'not-on-network',
   NO_GATEWAY: 'no-gateway',
+  NO_SERVICE: 'no-service',
 })
 
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/
@@ -55,6 +58,9 @@ const capability = (name) => (chainId) =>
   NETWORKS[chainId]?.capabilities?.[name] ? null : ABSENT.NOT_ON_NETWORK
 const when = (predicate) => (chainId) => (predicate(chainId) ? null : ABSENT.NOT_ON_NETWORK)
 const gateway = () => (gatewayConfigured() ? null : ABSENT.NO_GATEWAY)
+const service = (configured) => () => (configured() ? null : ABSENT.NO_SERVICE)
+const ipfsRead = service(() => ipfsReadGateway() !== null)
+const ipfsUpload = service(() => ipfsUploadEndpoint() !== null)
 const surface = (id) => (chainId) => whyAbsent(id, chainId)
 const feature = (id) => () => (isFeatureEnabled(id) ? null : ABSENT.NOT_IN_EDITION)
 const anyOf = (...needs) => (chainId) => {
@@ -68,6 +74,9 @@ const anyOf = (...needs) => (chainId) => {
  */
 export const SURFACE_NEEDS = Object.freeze({
   wagers: { feature: 'wagers', needs: [contract('wagerRegistry')] },
+  // A 1v1 wager or an open challenge uploads its encrypted terms, and the other side reads them.
+  // Accepting, resolving and claiming need neither, so they stay with `wagers`.
+  'wager-create': { feature: 'wagers', needs: [ipfsRead, ipfsUpload, contract('wagerRegistry')] },
   pools: { feature: 'pools', needs: [contract('wagerPoolFactory')] },
   'funding-pools': { feature: 'pools', needs: [contract('fundingPoolFactory')] },
   // Membership lives on ONE network per cohort (spec 071), so the question is asked of that
@@ -80,7 +89,7 @@ export const SURFACE_NEEDS = Object.freeze({
   staking: { feature: 'staking', needs: [capability('staking')] },
   protect: { feature: 'protect', needs: [contract('safeProposalHub')] },
   // The catalog has one home per cohort too (spec 073), and decides which packages run.
-  miniapps: { feature: 'miniapps', needs: [contractOn('miniAppRegistry', miniAppChainId)] },
+  miniapps: { feature: 'miniapps', needs: [service(hasMiniAppGateway), contractOn('miniAppRegistry', miniAppChainId)] },
   'token-mint': { feature: 'token-mint', needs: [surface('miniapps'), contract('tokenFactory')] },
   clearpath: { feature: 'clearpath', needs: [surface('miniapps'), capability('clearpath')] },
   // Reached through Trade, so it needs `swap` enabled as well (tenants/features.json). The
@@ -93,7 +102,8 @@ export const SURFACE_NEEDS = Object.freeze({
   bitcoin: { feature: 'bitcoin', needs: [gateway] },
   'cross-chain-recovery': { feature: 'cross-chain-recovery', needs: [] },
   recovery: { feature: 'recovery', needs: [] },
-  backup: { feature: 'recovery', needs: [when(isBackupAvailable)] },
+  // The copy is pinned to IPFS and read back to check or restore it; the chain holds the pointer.
+  backup: { feature: 'recovery', needs: [ipfsRead, ipfsUpload, when(isBackupAvailable)] },
   // The membership rail needs the gateway; the bring-your-own-key rail calls its provider from
   // the browser and needs nothing of ours. Either is enough for the tab to exist.
   assistant: { feature: 'assistant', needs: [anyOf(gateway, feature('assistant-byok'))] },

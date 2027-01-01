@@ -46,3 +46,16 @@ export function restoreBuild() {
   vi.unstubAllEnvs()
   vi.resetModules()
 }
+
+// Spec 128 (FR-017): the variables that configure a service beyond the RPC endpoint.
+export const SERVICE_ENV = Object.freeze({
+  VITE_IPFS_GATEWAY: 'https://ipfs.example',
+  VITE_IPFS_UPLOAD_API: '/api/pinata',
+  VITE_WALLETCONNECT_PROJECT_ID: 'edition-project',
+})
+const OTHER_SERVICE_VARS = ['VITE_PINATA_GATEWAY', 'VITE_MINIAPP_GATEWAY', 'VITE_PINATA_JWT']
+
+/** Every service variable unset, except those given. Call after `buildAs`. */
+export function stubServices(set = {}) {
+  for (const name of [...Object.keys(SERVICE_ENV), ...OTHER_SERVICE_VARS]) vi.stubEnv(name, set[name] ?? '')
+}

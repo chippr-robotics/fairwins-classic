@@ -224,7 +224,7 @@ function HomeScreen() {
       {/* Wager — the spec-053 inline open-challenge create view, unchanged. No disconnected
           banner — tapping the panel's primary button opens the connect panel as part of the
           create flow (spec 053 feedback), then continues once the wallet connects. */}
-      {WAGERS_ENABLED && (
+      {WAGERS_ENABLED && isSurfaceOffered('wager-create') && (
         <section className="home-create home-mode-panel" aria-label="Create a challenge" hidden={!wagerActive}>
           <CreateChallengePanel
             key={createKey}

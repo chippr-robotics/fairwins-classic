@@ -137,6 +137,9 @@ async function main(argv) {
       .map((url) => (url || "").trim())
       .filter(Boolean),
     challenge: gatewayConfigured && (env.VITE_CHALLENGE_SITEKEY || "").trim() !== "",
+    // config/externalServices.js: with "configured", no project id means no connector.
+    walletConnect:
+      manifest.settings.externalServices !== "configured" || (env.VITE_WALLETCONNECT_PROJECT_ID || "").trim() !== "",
   });
 
   const outDir = path.join(OUT_ROOT, `${tenantId}-${chainId}`);

@@ -12,6 +12,7 @@ import { NATIVE_CAPABILITIES, passkeyKeyGap } from '../../lib/native/runtime'
 import NativeCapabilityNotice from '../native/NativeCapabilityNotice'
 import { useEncryption } from '../../hooks/useEncryption'
 import { fetchEncryptedEnvelope } from '../../utils/ipfsService'
+import { IPFS_GATEWAY } from '../../constants/ipfs'
 import {
   deriveXWingKeyPairFromSignature,
   decryptEnvelopeXWing,
@@ -794,6 +795,11 @@ function MarketAcceptanceModal({
                       <h3 className="ma-description">{decryptedDescription}</h3>
                     ) : passkeyKeyGap(loginMethod) ? (
                       <NativeCapabilityNotice capability={NATIVE_CAPABILITIES.PASSKEY_PRF} />
+                    ) : marketData?.ipfsCid && !IPFS_GATEWAY ? (
+                      // Spec 128: stated in place, with no button that could only fail.
+                      <p className="ma-encrypted-hint" role="note">
+                        This deployment has no IPFS gateway, so the wager&apos;s terms cannot be read here.
+                      </p>
                     ) : isDecrypting || encryptionInitializing || envelopeLoading ? (
                       <div className="ma-decrypting">
                         <span className="ma-spinner-small"></span>

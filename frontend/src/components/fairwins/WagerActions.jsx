@@ -5,6 +5,7 @@ import { useWagerActivityOptional } from '../../hooks/useWagerActivity'
 import { SHOW_ALL_ORACLE_MODELS } from '../../constants/wagerDefaults'
 import FriendMarketsModal from './FriendMarketsModal'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
+import { hasIpfsStorage, NO_IPFS_STORAGE_TEXT } from '../../config/externalServices'
 import GroupPoolModal from './GroupPoolModal'
 import QRScanner from '../ui/QRScanner'
 import Badge from '../ui/Badge'
@@ -72,6 +73,13 @@ const YOUR_WAGERS = [
   },
 ]
 
+/** The 1v1 modal's type and settlement choices for each entry that opens it. */
+const CREATE_ACTIONS = {
+  'create-1v1-friends': { type: 'oneVsOne', resolutionCategory: 'participant' },
+  'create-1v1-oracle': { type: 'oneVsOne', resolutionCategory: 'oracle' },
+  'create-offer': { type: 'offer', resolutionCategory: 'all' },
+}
+
 const OTHER_TYPES = [
   {
     id: 'create-1v1-friends',
@@ -113,18 +121,13 @@ const OTHER_TYPES = [
     icon: icon(PEOPLE),
   },
 ].filter((action) => {
+  // Spec 128: every 1v1 wager made here uploads its encrypted terms first.
+  if (CREATE_ACTIONS[action.id] && !(isSurfaceOffered('wager-create') && hasIpfsStorage())) return false
   if (action.id === 'create-pool') return isSurfaceOffered('pools')
   // Spec 128: with no Predict and no other model exposed there is no oracle to settle from.
   if (action.id === 'create-1v1-oracle') return isSurfaceOffered('predict') || SHOW_ALL_ORACLE_MODELS
   return true
 })
-
-/** The 1v1 modal's type and settlement choices for each entry that opens it. */
-const CREATE_ACTIONS = {
-  'create-1v1-friends': { type: 'oneVsOne', resolutionCategory: 'participant' },
-  'create-1v1-oracle': { type: 'oneVsOne', resolutionCategory: 'oracle' },
-  'create-offer': { type: 'offer', resolutionCategory: 'all' },
-}
 
 function ActionRow({ action, onSelect, badge = null }) {
   return (
@@ -192,11 +195,15 @@ export default function WagerActions({ onOpenLookup, onOpenMyWagers }) {
 
   return (
     <>
-      <p className="home-wager-note">
-        Anyone you give the four words to can take the other side, for an equal stake. The contract holds
-        both stakes, and you can reclaim yours if the wager is never accepted or resolved. Creating an open
-        challenge needs a Silver membership or above.
-      </p>
+      {isSurfaceOffered('wager-create') && (hasIpfsStorage() ? (
+        <p className="home-wager-note">
+          Anyone you give the four words to can take the other side, for an equal stake. The contract holds
+          both stakes, and you can reclaim yours if the wager is never accepted or resolved. Creating an open
+          challenge needs a Silver membership or above.
+        </p>
+      ) : (
+        <p className="home-wager-note">{NO_IPFS_STORAGE_TEXT}</p>
+      ))}
 
       <section className="home-wager-list" aria-labelledby="home-your-wagers">
         <h2 id="home-your-wagers" className="qa-group-title">Your wagers</h2>
@@ -212,14 +219,16 @@ export default function WagerActions({ onOpenLookup, onOpenMyWagers }) {
         </div>
       </section>
 
-      <section className="home-wager-list" aria-labelledby="home-other-wagers">
-        <h2 id="home-other-wagers" className="qa-group-title">Other ways to wager</h2>
-        <div className="home-wager-rows">
-          {OTHER_TYPES.map((action) => (
-            <ActionRow key={action.id} action={action} onSelect={handleSelect} />
-          ))}
-        </div>
-      </section>
+      {OTHER_TYPES.length > 0 && (
+        <section className="home-wager-list" aria-labelledby="home-other-wagers">
+          <h2 id="home-other-wagers" className="qa-group-title">Other ways to wager</h2>
+          <div className="home-wager-rows">
+            {OTHER_TYPES.map((action) => (
+              <ActionRow key={action.id} action={action} onSelect={handleSelect} />
+            ))}
+          </div>
+        </section>
+      )}
 
       <FriendMarketsModal
         isOpen={create !== null}

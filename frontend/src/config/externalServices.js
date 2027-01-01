@@ -67,6 +67,15 @@ export function ipfsUploadEndpoint() {
   return import.meta.env.PROD && !env('VITE_PINATA_JWT') ? '/api/pinata' : 'https://api.pinata.cloud/pinning'
 }
 
+/** Whether content can be both published to IPFS and read back: what a private wager or a backup needs. */
+export function hasIpfsStorage() {
+  return ipfsReadGateway() !== null && ipfsUploadEndpoint() !== null
+}
+
+/** The sentence a surface that discloses states in place of a control that needs that storage. */
+export const NO_IPFS_STORAGE_TEXT =
+  'This deployment has no IPFS storage service, so this cannot be done here.'
+
 /** The WalletConnect (Reown) project id, or `null`, in which case the connector does not exist. */
 export function walletConnectProjectId() {
   const set = env('VITE_WALLETCONNECT_PROJECT_ID')

@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { buildAs, readManifest, restoreBuild } from './editionHarness'
+import { buildAs, readManifest, restoreBuild, SERVICE_ENV, stubServices } from './editionHarness'
 
 vi.mock('../../hooks', () => ({
   useWallet: () => ({ address: '0x1111111111111111111111111111111111111111', isConnected: true, provider: null, signer: null, loginMethod: 'injected', openConnectModal: () => {} }),
@@ -77,8 +77,9 @@ afterEach(() => {
   restoreBuild()
 })
 
-async function load(manifest, chainId) {
+async function load(manifest, chainId, services = {}) {
   buildAs(manifest, chainId)
+  stubServices(services)
   const [surfaces, nav, index, availability] = await Promise.all([
     import('../../config/surfaceAvailability'),
     import('../../config/appNav'),
@@ -112,6 +113,7 @@ describe.each([137, 80002])('the default tenant on a chain %i build', (chainId) 
   it('has the menu and the search index it had before', async () => {
     vi.stubEnv('VITE_RELAYER_URL', 'https://gateway.example')
     const mods = await load(FAIRWINS, chainId)
+    expect(mods.surfaces.isSurfaceOffered('wager-create')).toBe(true)
     expect(menuIds(mods)).toEqual(DEFAULT_MENU)
     expect(offMenuIds(mods)).toEqual(DEFAULT_OFF_MENU)
     expect(destinationIds(mods)).toEqual(DEFAULT_DESTINATIONS)
@@ -121,7 +123,7 @@ describe.each([137, 80002])('the default tenant on a chain %i build', (chainId) 
   })
 })
 
-// The classic builds, with no gateway (the RPC-only edition).
+// The classic builds, with no gateway and no other service (the RPC-only edition).
 const CLASSIC_BUILDS = [
   {
     chainId: 61,
@@ -132,16 +134,24 @@ const CLASSIC_BUILDS = [
   },
   {
     chainId: 63,
+    menu: ['trade', 'custody', 'addressbook', 'security', 'reports'],
+    offMenu: ['settings', 'network', 'membership', 'account'],
+    present: ['home-wager', 'trade-wrap', 'trade-hashprice', 'custody-onchain'],
+    absent: ['backup', 'home-request-pool', 'earn-lend', 'trade-swap', 'trade-bridge', 'trade-perps', 'assistant-prefs'],
+  },
+  {
+    chainId: 63,
+    services: SERVICE_ENV,
     menu: ['trade', 'custody', 'addressbook', 'security', 'reports', 'apps'],
     offMenu: ['settings', 'network', 'membership', 'account'],
-    present: ['home-wager', 'trade-wrap', 'trade-hashprice', 'backup', 'custody-onchain'],
-    absent: ['home-request-pool', 'earn-lend', 'trade-swap', 'trade-bridge', 'trade-perps', 'assistant-prefs'],
+    present: ['home-wager', 'trade-hashprice', 'backup'],
+    absent: ['home-request-pool', 'trade-swap'],
   },
 ]
 
-describe.each(CLASSIC_BUILDS)('classic on chain $chainId', ({ chainId, menu, offMenu, present, absent }) => {
+describe.each(CLASSIC_BUILDS)('classic on chain $chainId', ({ chainId, services, menu, offMenu, present, absent }) => {
   it('lists only what the build offers, in the menu and in the search', async () => {
-    const mods = await load(CLASSIC, chainId)
+    const mods = await load(CLASSIC, chainId, services)
     expect(menuIds(mods)).toEqual(menu)
     expect(offMenuIds(mods)).toEqual(offMenu)
     const found = destinationIds(mods)
@@ -155,7 +165,7 @@ describe.each(CLASSIC_BUILDS)('classic on chain $chainId', ({ chainId, menu, off
   })
 
   it('does not teach the search a word for something the build lacks', async () => {
-    const mods = await load(CLASSIC, chainId)
+    const mods = await load(CLASSIC, chainId, services)
     expect(mods.index.destinationById('home-pay').keywords).not.toContain('bitcoin')
     expect(mods.index.NAV_ITEM_TERMS.addressbook).not.toContain('callsign')
   })
@@ -229,7 +239,7 @@ describe('section tabs and views', () => {
     ['predict', 'not-in-edition'],
     ['collectibles', 'not-in-edition'],
     ['assistant', 'no-gateway'],
-    ['apps', 'not-on-network'],
+    ['apps', 'no-service'],
     ['membership', 'not-on-network'],
   ])('classic on 61 sends ?tab=%s home (%s)', async (tab, reason) => {
     await renderAt(`/wallet?tab=${tab}`, walletPage)
