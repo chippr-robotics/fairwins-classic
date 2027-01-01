@@ -144,6 +144,22 @@ ships. Moving it to Secret Manager would change nothing about who can read it. T
 reports these as a **note**, not a failure, with that explanation: the correct fix is a scoped,
 rotatable, least-privilege credential that is safe to publish — not a hiding place.
 
+**Only what the app reads should ship, and that depends on how it reads.** Vite replaces a literal
+`import.meta.env.VITE_NAME` with that one value. A computed key (`import.meta.env[key]`) or any use of
+the object as a whole (passed, spread, destructured, aliased, enumerated) cannot be replaced that way,
+so Vite inlines the **entire** object: every `VITE_` name and value from the build's environment and
+from `.env*`, including a stale token in `.env.local` or a CI variable meant for another job. The
+platform build did this until backlog B-086. Two checks hold it:
+
+- `frontend/src/test/build/importMetaEnvStatic.test.js` parses shipped source and fails on anything
+  but a literal read. Contract address overrides are listed one by one in
+  `frontend/src/config/contractAddressEnv.js`; a new contract key needs an entry there.
+- The *Frontend Build* job builds with a canary variable nothing reads, and
+  `frontend/scripts/build/check-env-canary.mjs` fails if its value is in any output file.
+
+If a deployed bundle was built with something sensitive in a `VITE_` variable before this, treat that
+value as published and rotate it.
+
 ## Adding a secret
 
 1. Add an entry to `SECRETS` in `scripts/secrets/registry.js` (id must start with `fairwins-`, or
