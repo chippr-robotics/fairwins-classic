@@ -220,9 +220,22 @@
               "items": {
                 "type": "integer"
               }
+            },
+            "home": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "mainnet": {
+                  "type": "integer"
+                },
+                "testnet": {
+                  "type": "integer"
+                }
+              },
+              "description": "Spec 128: the one chain per cohort that holds membership, the apps catalog and backup pointers for this tenant. Each must be listed in its own cohort. Absent means Polygon (137) and Amoy (80002), which the lists must then contain. Membership purchases settle here, so it is immutable once any deployment record exists for the tenant."
             }
           },
-          "description": "Cohorts never mix (constitution III); validator refuses a chain listed in the wrong cohort."
+          "description": "Spec 128: the networks this tenant's build may use. A chain that is not listed is not registered, selectable or read. Cohorts never mix (constitution III); validator refuses a chain listed in the wrong cohort."
         },
         "membership": {
           "type": "object",

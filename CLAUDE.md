@@ -571,6 +571,26 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   absence stays absence, no fallback to the shared estate. Manifests never contain secrets;
   `npm run tenants:validate` gates in CI. See `docs/developer-guide/white-label-tenants.md`
   + `specs/072-white-label-tenants/`.
+- **A tenant's network list is a BOUND, applied once (spec 128).** `settings.chains` was
+  validated and read by nothing: spec 072 asked each caller to intersect with it and no caller
+  did, so a tenant listing two networks still showed and read all eleven. Now
+  `config/networks.js` deletes every unlisted network from `NETWORKS` straight after the literal
+  (`config/networkBound.js#applyNetworkBound`), and every roster derived from that map is bounded
+  with it. **Never intersect with the tenant's list at a call site.** Four rules: (1) the
+  `const NETWORKS = {` and `const NETWORK_CONTRACTS = {` literals keep their name and shape — the
+  promotion, FinOps and local-address gates read them as text and fail closed; (2) the default
+  tenant must list EVERY declared network, so adding one to `networks.js` without adding it to
+  `tenants/fairwins/manifest.json` removes it from the product
+  (`src/test/edition/defaultTenantUnchanged.test.js`); (3) `settings.chains.home` replaces the
+  literals behind `PRIMARY_CHAIN_ID`/`MAINNET_CHAIN_ID`/`TESTNET_CHAIN_ID` — it is where
+  membership is bought and backup pointers are written, so changing a stated home is a migration,
+  and the backup pointer's network is keyed on whether a home is STATED, never on whether the
+  list happens to contain 137; (4) a build whose `VITE_NETWORK_ID` is outside its tenant's bound
+  throws at module load, and the wallet auto-switch targets `getCurrentChainId()`, not the
+  primary network (which in a testnet build is the other cohort). Edition tests load the real
+  manifest through `src/test/edition/editionHarness.js`; the first bounded tenant is `classic`
+  (Ethereum Classic 61 + Mordor 63). This work lives on the `128-etc-network-edition` branch
+  until it is forked into its own project. See `specs/128-etc-network-edition/`.
 - **Mini-apps (spec 073) are UNTRUSTED third-party code, and the host object is the whole of what
   they get.** The Apps section serves packages published to IPFS and curated on-chain by the
   `MiniAppRegistry` (UUPS proxy, keys `miniAppRegistry` / `miniAppRegistryImpl`). Five rules:

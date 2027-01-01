@@ -59,6 +59,12 @@ const REQUIRED_MODE_TOKENS = [
 const MAINNET_CHAINS = new Set([1, 10, 137, 8453, 42161, 61]);
 const TESTNET_CHAINS = new Set([80002, 63, 11155111, 560048, 1337]);
 
+// Spec 128: the chain per cohort that holds membership, the apps catalog and
+// backup pointers when a tenant states no home of its own. Mirrors the
+// fallbacks in frontend/src/config/networks.js.
+const COHORTS = ["mainnet", "testnet"];
+const DEFAULT_HOME = { mainnet: 137, testnet: 80002 };
+
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, "utf8"));
 }
@@ -225,6 +231,46 @@ function validateManifest(id, manifest, knownFeatures) {
       for (const chainId of chains.testnet) {
         if (!TESTNET_CHAINS.has(chainId)) {
           err(`settings.chains.testnet: ${chainId} is not a known testnet chain (cohorts never mix)`);
+        }
+      }
+
+      // Spec 128: the lists are the networks the build may use, so a tenant
+      // that lists nothing has no product. A single empty cohort is allowed
+      // (a testnet-only tenant); the BUILD refuses an empty list for the cohort
+      // it is building.
+      if (chains.mainnet.length === 0 && chains.testnet.length === 0) {
+        err("settings.chains: a tenant must list at least one network");
+      }
+
+      // Spec 128: the edition home. Membership is bought and read there, and
+      // the apps catalog decides which packages run, so a home outside the
+      // tenant's own list would send both to a chain the build cannot read.
+      const home = chains.home;
+      if (home !== undefined && !isPlainObject(home)) {
+        err("settings.chains.home must be an object when present");
+      } else {
+        for (const key of Object.keys(home || {})) {
+          if (!COHORTS.includes(key)) err(`settings.chains.home: unknown key "${key}"`);
+        }
+        for (const cohort of COHORTS) {
+          const list = chains[cohort];
+          const stated = home ? home[cohort] : undefined;
+          const known = cohort === "mainnet" ? MAINNET_CHAINS : TESTNET_CHAINS;
+          const other = cohort === "mainnet" ? TESTNET_CHAINS : MAINNET_CHAINS;
+          if (stated !== undefined) {
+            if (!Number.isInteger(stated)) {
+              err(`settings.chains.home.${cohort} must be an integer chain id`);
+            } else if (other.has(stated) && !known.has(stated)) {
+              err(`settings.chains.home.${cohort}: ${stated} is in the other cohort (cohorts never mix)`);
+            } else if (!list.includes(stated)) {
+              err(`settings.chains.home.${cohort}: ${stated} is not listed in settings.chains.${cohort}`);
+            }
+          } else if (list.length > 0 && !list.includes(DEFAULT_HOME[cohort])) {
+            err(
+              `settings.chains.${cohort} does not list ${DEFAULT_HOME[cohort]}, the default home, ` +
+                `so settings.chains.home.${cohort} must name one of its own networks`
+            );
+          }
         }
       }
     }

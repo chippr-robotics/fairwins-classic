@@ -22,6 +22,37 @@ and contract set (`shared` | `dedicated`). Rules:
   caps, cohort separation, and dedicated-mode record presence. CI gates on it
   (`tenant-manifests` job in `.github/workflows/test.yml`).
 
+## Networks: the bound and the home (spec 128)
+
+`settings.chains` is the list of networks a tenant's build may use. It is enforced, not
+advisory: `config/networks.js` declares every network the product knows and then removes, once,
+every one the tenant does not list (`config/networkBound.js#applyNetworkBound`). A removed
+network is indistinguishable from one the product never declared: it is not in the network
+selector, not registered with the wallet layer, has no contract addresses and is never read.
+
+- **Apply the bound in one place.** Every roster derives from `NETWORKS`, so narrowing that map
+  bounds all of them. Do not intersect with the tenant's list at a call site. Two tables list
+  chains without deriving from `NETWORKS` and take the same bound where they are enumerated:
+  `wagmi.js#chains` and `NETWORK_CONTRACTS` in `config/contracts.js`.
+- **The default tenant lists every declared network.** Adding a network to `config/networks.js`
+  means adding it to `tenants/fairwins/manifest.json` in the same change, or it vanishes from the
+  product. `frontend/src/test/edition/defaultTenantUnchanged.test.js` fails on the drift.
+- **`settings.chains.home`** names the one network per cohort that holds membership, the apps
+  catalog and backup pointers. It is optional: with none stated the home is Polygon (mainnet) and
+  Amoy (testnet), which the lists must then contain. A tenant without them must state its own.
+  It replaces the literals behind `PRIMARY_CHAIN_ID`, `MAINNET_CHAIN_ID` and `TESTNET_CHAIN_ID`;
+  the resolvers that read them (`membershipChainId()`, `miniAppChainId()`) are unchanged.
+- **A home is a payment destination.** Memberships are bought there and backup pointers are
+  written there. Changing a stated home after members have used it strands both, and is a
+  migration. No gate can see that a value changed, so this is a rule for review.
+- **A build for a network the tenant does not list does not start.** `VITE_NETWORK_ID=137` under
+  a tenant that lists only 61 and 63 throws at module load and names the tenant's networks.
+- **A wallet on a network outside the bound** is treated as on an unsupported network and is
+  asked to switch to the build's own network.
+
+The `classic` tenant (FairWins Classic) is the first bounded tenant: Ethereum Classic (61) and
+Mordor (63), at home on both. See `specs/128-etc-network-edition/`.
+
 ## Frontend
 
 - **Selection is build-time**: `VITE_TENANT_ID` picks the manifest (default

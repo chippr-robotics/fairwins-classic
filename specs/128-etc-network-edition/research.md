@@ -57,12 +57,20 @@ With `home = { mainnet: 61, testnet: 63 }`:
 | `getCurrentChainId()` (no `VITE_NETWORK_ID`) | 61 | n/a (the testnet build sets 63) |
 | `TESTNET_MAINNET_PAIR` | 61 | 63 |
 
-`BACKUP_CANONICAL_CHAIN_ID` (`abis/backupPointerRegistry.js`) takes the home when one is stated;
-the existing `VITE_BACKUP_CANONICAL_CHAIN_ID` override still wins.
+The backup pointer's network (`CANONICAL_CHAIN_ID`, now resolved in `lib/backup/backupRegistry.js`)
+is the home for the build's cohort when a home is STATED, and Polygon otherwise; the existing
+`VITE_BACKUP_CANONICAL_CHAIN_ID` override still wins. It is keyed on a stated home and not on
+whether the list contains 137, so editing a tenant's list cannot move where its members' backups
+are looked for (review by `latch`, 2027-01-01).
 
-Validator rules: each home must be in its own cohort list; a tenant whose lists do not contain 137
-and 80002 must state a home; a stated home is immutable once a deployment record exists (same rule
-as the tenant id, for the same reason: membership purchases settle there).
+Validator rules: each home must be in its own cohort list and in the right cohort; a tenant whose
+list does not contain the default home (137, 80002) must state one; a tenant must list at least one
+network. Each has a must-fail fixture in `scripts/tenants/__tests__/network-bound.test.js`.
+
+NOT enforced by a gate: a stated home must not change once members have bought membership or
+written a backup pointer there. The validator sees one manifest at one moment and cannot see that
+a value changed. It is stated in the schema's description and in the tenant documentation, and a
+change is a migration.
 
 **Rationale**: the comment on `membershipChainId()` says the value is "not runtime-configurable,
 deliberately", because it is a payment destination. It stays a build-time constant; only its source

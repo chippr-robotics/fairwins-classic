@@ -14,7 +14,7 @@ gives a build that shows two networks and reads its own membership. Owners follo
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm the install is healthy (`node scripts/deps/check-dependency-hygiene.js`). If
+- [x] T001 Confirm the install is healthy (`node scripts/deps/check-dependency-hygiene.js`). If
       `node_modules` is absent run `npm run deps:reinstall`, never plain `npm install` (spec 075).
       This feature adds no dependency; the lockfile ends byte-identical.
 - [ ] T002 Create the long-lived branch `128-etc-network-edition` from `origin/staging` once the
@@ -24,55 +24,64 @@ gives a build that shows two networks and reads its own membership. Owners follo
 
 Owner: `satchel` (cohort and estate read layer), `mark` (manifest, validator, Dockerfile).
 
-- [ ] T003 [P] [US1] Add `settings.chains.home` (`mainnet`, `testnet`, both optional integers) to
+- [x] T003 [P] [US1] Add `settings.chains.home` (`mainnet`, `testnet`, both optional integers) to
       `tenants/manifest.schema.json`. Keep `additionalProperties: false`.
-- [ ] T004 [US1] Validator rules in `scripts/tenants/validate-tenant-manifest.js`: home inside its
+- [x] T004 [US1] Validator rules in `scripts/tenants/validate-tenant-manifest.js`: home inside its
       cohort list; a tenant without 137 or 80002 must state the matching home; an empty cohort list
       on a `live` tenant is an error; home immutable once a deployment record exists. Add the five
       must-fail fixtures from contracts/network-bound.md to `scripts/tenants/__tests__/`.
-- [ ] T005 [P] [US1] Make the default manifest complete: `tenants/fairwins/manifest.json` testnet
+- [x] T005 [P] [US1] Make the default manifest complete: `tenants/fairwins/manifest.json` testnet
       becomes `[80002, 63, 11155111, 560048, 1337]`. No other field changes.
-- [ ] T006 [P] [US1] Write `frontend/src/test/edition/networkBound.test.js` first: `boundChainIds`,
+- [x] T006 [P] [US1] Write `frontend/src/test/edition/networkBound.test.js` first: `boundChainIds`,
       `applyNetworkBound` (keeps listed, deletes unlisted, throws on empty, returns the same
       object), `homeChainId`. Use injected manifests; no `virtual:tenant`.
-- [ ] T007 [US1] Create `frontend/src/config/networkBound.js` (pure, imports nothing from
+- [x] T007 [US1] Create `frontend/src/config/networkBound.js` (pure, imports nothing from
       `networks.js`) to make T006 pass.
-- [ ] T008 [US1] Add `tenantHomeChainId(cohort)` to `frontend/src/config/tenant.js`.
-- [ ] T009 [US1] In `frontend/src/config/networks.js`: derive `PRIMARY_CHAIN_ID`, `MAINNET_CHAIN_ID`
+- [x] T008 [US1] The home is read with `homeChainId(getActiveTenant(), cohort)`; no wrapper was
+      added to `frontend/src/config/tenant.js`, because a second name for the same read is a
+      second thing to keep in step.
+- [x] T009 [US1] In `frontend/src/config/networks.js`: derive `PRIMARY_CHAIN_ID`, `MAINNET_CHAIN_ID`
       and `TESTNET_CHAIN_ID` from the tenant home with the current literals as the fallback; call
       `applyNetworkBound(NETWORKS, manifest)` straight after the literal. Do not rename the literal
       and do not change any function named in `COHORT_FUNCTIONS` of
       `scripts/release/check-promotion-config.js`.
-- [ ] T010 [US1] Test `frontend/src/test/edition/defaultTenantUnchanged.test.js`: under the default
+- [x] T010 [US1] Test `frontend/src/test/edition/defaultTenantUnchanged.test.js`: under the default
       tenant the narrowed `NETWORKS` key set equals the declared set, and the three constants are
       137, 137, 80002.
-- [ ] T011 [US1] `frontend/src/wagmi.js`: filter `chains` through `isSupportedChainId`; the default
+- [x] T011 [US1] `frontend/src/wagmi.js`: filter `chains` through `isSupportedChainId`; the default
       chain is `getCurrentChainId()`; `getExpectedChain` falls back to the build's chain.
-- [ ] T012 [US1] `frontend/src/config/contracts.js`: build `NETWORK_CONFIG` from
+- [x] T012 [US1] `frontend/src/config/contracts.js`: build `NETWORK_CONFIG` from
       `NETWORKS[ACTIVE_CHAIN_ID]`; remove the fallbacks to chain 137, `POLYGON_CONTRACTS` and
       Polygon's network info; fail at module load when `VITE_NETWORK_ID` is outside the bound.
       `getDeployedNetworks()` and `DEPLOYED_CONTRACTS` intersect with the bound.
-- [ ] T013 [P] [US3] `frontend/src/abis/backupPointerRegistry.js` and
-      `frontend/src/lib/backup/backupRegistry.js`: the canonical chain is the env override, else the
-      mainnet home. Test both tenants.
-- [ ] T014 [P] [US1] Intersect the remaining independent chain tables with the bound:
-      `lib/portfolio/batchBalances.js#MULTICALL3_CHAIN_IDS`, `config/assetTaxonomy.js` curated
-      registry, `data/reports/reportDataSource.js#BLOCK_TIME_SEC` (add 61 and 63),
-      `lib/miniapps/hostContext.jsx#networks`.
-- [ ] T015 [US1] `frontend/src/contexts/WalletContext.jsx` and `hooks/useNetworkMode.js`: the
+- [x] T013 [P] [US3] `frontend/src/lib/backup/backupRegistry.js`: the pointer's network is the
+      build override, else Polygon for a tenant that states no home, else the tenant's home for
+      the build's cohort. Keyed on a STATED home, never on whether the list contains 137, so
+      editing a tenant's list cannot move where backups are looked for. The abis file is ABI
+      only. Test `frontend/src/test/edition/backupHome.test.js`.
+- [x] T014 [P] [US1] Independent chain tables. Only a table that is ENUMERATED needs the bound
+      (`wagmi.js` chains, `contracts.js` `NETWORK_CONTRACTS`: done in T011 and T012). A table that
+      is only looked up by a chain the caller already holds (`MULTICALL3_CHAIN_IDS`,
+      `BLOCK_TIME_SEC`) needs none. `BLOCK_TIME_SEC` gains chain 61.
+- [x] T015 [US1] `frontend/src/contexts/WalletContext.jsx` and `hooks/useNetworkMode.js`: the
       auto-switch and toggle targets come from `getCurrentChainId()` and `TESTNET_MAINNET_PAIR`;
       the notice names the build's network from `NETWORKS`, never a literal.
-- [ ] T016 [US3] Membership readers and the purchase modal already call `membershipChainId()`.
-      Add `frontend/src/test/edition/membershipHome.test.jsx`: under an injected `classic` home the
-      purchase chain, tier read, role read and API-grant chain are the home, and a purchase is not
-      offered when `membershipManager` is not recorded there (FR-006). Replace the "Switch to
-      Polygon" copy in `components/ui/PremiumPurchaseModal.jsx` and the three error strings in
-      `utils/blockchainService.js` with the home network's name.
-- [ ] T017 [US1] Create `tenants/classic/manifest.json` per data-model.md, `lifecycle: draft`.
+- [x] T016 [US3] The three purchase errors in `frontend/src/utils/blockchainService.js` name the
+      membership network from configuration (`membershipNetworkName()`), not "Polygon".
+      `classicResolution.test.js` holds `membershipChainId()` to the home on both builds and shows
+      that Ethereum Classic has no membership contract. Not offering a purchase there is a
+      surface-availability rule and is T024a in slice 2.
+- [x] T017 [US1] Create `tenants/classic/manifest.json` per data-model.md, `lifecycle: draft`.
       `npm run tenants:validate` passes.
-- [ ] T018 [US1] Test `frontend/src/test/edition/classicResolution.test.js`, run as its own vitest
-      invocation with `VITE_TENANT_ID=classic` and `VITE_NETWORK_ID` 61 then 63: the invariants
-      listed in contracts/network-bound.md. Add the invocation to the frontend unit job.
+- [x] T018 [US1] Test `frontend/src/test/edition/classicResolution.test.js`: the invariants listed
+      in contracts/network-bound.md, on chain 61 and on chain 63. It runs in the ordinary suite:
+      `editionHarness.js` replaces the injected manifest with the real `classic` manifest and
+      re-imports the configuration, which is what a `VITE_TENANT_ID=classic` build does. No
+      separate invocation, so it cannot be left out of a run.
+- [x] T018a [US1] Test `frontend/src/test/edition/unsupportedChainSwitch.test.jsx`: a wallet on a
+      chain the build does not have is asked to switch to the build's network (it was the
+      primary network, which in a testnet build is the other cohort), and the refusal text names
+      that network.
 - [ ] T019 [US1] Gates for the slice: `tenants:validate`, `check:specs`, `check:finops`, scoped
       vitest (`src/test/edition/`, `tenantConfig`, `networks.miniapps`, screening, estate reads),
       frontend lint. Record the three-constant report from
@@ -99,6 +108,18 @@ Owner: `glass` (routes, nav), `satchel` (non-EVM gates).
       surface ⇒ redirect to the home screen with one notice from `whyAbsent`. Apply it in
       `frontend/src/App.jsx` and to the `tab` values in `frontend/src/pages/WalletPage.jsx` named in
       the contract. Test each guarded route.
+- [ ] T024a [US3] Membership purchase, the tier card and the upgrade prompts are offered only when
+      `membershipManager` is recorded on the home (FR-006). Where it is not, the surface says
+      membership is not available on this network. Test under `classic` on chain 61.
+- [ ] T024b [US2] Account-key evidence with nothing to check: on a network with neither
+      `keyRegistry` nor a backup registry, `findSeedEvidence` has no source and answers
+      NOT_FOUND, and `PasskeyKeyQuestion.jsx` then says "We found no registered key and no
+      backup". Add a "nothing could be checked here" case (owner: `latch`).
+- [ ] T024c [US2] `hooks/useDataBackup.js`: name the pointer's network with a strict
+      `NETWORKS[id]` lookup (`getNetwork()` falls back to another network's name); drop "yet"
+      from "isn't available on this network yet" where no registry is planned; and refuse a
+      passkey backup BEFORE the upload where the pointer's network has no bundler (today the
+      upload happens and the write then fails). Owner: `latch`.
 - [ ] T025 [P] [US2] `pools`: gate the pool create entry, `/pools/:address`, `/fund/:ref` and My
       Pools. Funding pools ask their own row.
 - [ ] T026 [P] [US2] `staking` and `earn`: gate the Stake view and `?tab=earn`; the Earn panel

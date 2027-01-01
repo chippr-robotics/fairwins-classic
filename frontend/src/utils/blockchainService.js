@@ -24,6 +24,16 @@ import {
   parseEncryptedIpfsReference
 } from './ipfsService'
 
+/**
+ * The name of the network membership lives on in THIS build (spec 071: one home per cohort;
+ * spec 128: the home is the tenant's own). Used where a member is told which network to switch
+ * to. These messages said "Polygon", which is the wrong instruction in a testnet build and in
+ * any edition whose home is another network.
+ */
+function membershipNetworkName() {
+  return getNetwork(membershipChainId())?.name || 'the membership network'
+}
+
 // Constants for friend market detection
 const FRIEND_MARKET_PROPOSAL_MIN = 1_000_000
 const FRIEND_MARKET_PROPOSAL_MAX = 10_000_000_000 // 10 billion
@@ -1032,7 +1042,7 @@ export async function purchaseRoleWithStablecoin(signer, roleName, priceUSD, tie
     if (!code || code === '0x') {
       throw new Error(
         `No membership contract is deployed at ${mmAddress} on the connected network (chain ${walletChainId ?? 'unknown'}). ` +
-          `Please switch your wallet to Polygon and try again.`
+          `Please switch your wallet to ${membershipNetworkName()} and try again.`
       )
     } else {
       const roleHash = getRoleHash(roleName)
@@ -1140,7 +1150,7 @@ export async function purchaseRoleWithStablecoin(signer, roleName, priceUSD, tie
     if (!paymentProcessorAddress) {
       throw new Error(
         `Membership purchases aren't available on the connected network (chain ${walletChainId ?? 'unknown'}). ` +
-          `Please switch your wallet to Polygon and try again.`
+          `Please switch your wallet to ${membershipNetworkName()} and try again.`
       )
     }
 
@@ -1412,7 +1422,7 @@ export async function buildMembershipPurchaseCalls(provider, account, roleName, 
   if (!code || code === '0x') {
     throw new Error(
       `No membership contract is deployed at ${mmAddress} on the connected network (chain ${walletChainId ?? 'unknown'}). ` +
-        `Please switch to Polygon and try again.`
+        `Please switch to ${membershipNetworkName()} and try again.`
     )
   }
 

@@ -25,9 +25,11 @@ Rules:
    declared: `isSupportedChainId` is false and `NETWORKS[id]` is `undefined`.
 3. No function in `networks.js` listed in `COHORT_FUNCTIONS` of
    `scripts/release/check-promotion-config.js` changes its body.
-4. Any table that lists chains and does not derive from `NETWORKS` filters through
-   `isSupportedChainId`: `wagmi.js#chains`, the contract maps in `config/contracts.js`, the curated
-   asset registry, `MULTICALL3_CHAIN_IDS`, the gateway-facing chain lists in the client.
+4. A table that lists chains without deriving from `NETWORKS` takes the bound where it is
+   ENUMERATED: `wagmi.js#chains` and its transports, and `NETWORK_CONTRACTS` in
+   `config/contracts.js`. A table that is only looked up by a chain the caller already holds
+   (`MULTICALL3_CHAIN_IDS`, block times, deployment blocks) needs nothing: no caller holds a chain
+   outside the bound.
 5. `getNetwork(chainId)` keeps its fallback to the current chain. Custody code keeps using strict
    `NETWORKS[chainId]` lookups.
 

@@ -1,0 +1,102 @@
+// Spec 128 — `settings.chains` as the network bound, and `settings.chains.home`.
+//
+// Same convention as the other suites here: a rule is proven by a fixture the
+// validator must REJECT. A bound that accepts everything and a bound that
+// enforces its rules both print "valid" for the three manifests in the repo.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+
+const { validateManifest } = require("../validate-tenant-manifest.js");
+
+const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
+
+function features() {
+  const catalog = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "tenants", "features.json"), "utf8"));
+  return new Set(catalog.features);
+}
+
+function manifest(id) {
+  return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "tenants", id, "manifest.json"), "utf8"));
+}
+
+function classic(mutate) {
+  const m = manifest("classic");
+  mutate(m.settings.chains);
+  return validateManifest("classic", m, features());
+}
+
+function rejects(errors, pattern) {
+  assert.ok(errors.some((e) => pattern.test(e)), `expected ${pattern}, got:\n${errors.join("\n") || "(no errors)"}`);
+}
+
+test("the three manifests in the repo are valid", () => {
+  for (const id of ["fairwins", "example", "classic"]) {
+    assert.deepEqual(validateManifest(id, manifest(id), features()), [], id);
+  }
+});
+
+test("classic is bounded to Ethereum Classic and Mordor, and is at home on them", () => {
+  const { chains } = manifest("classic").settings;
+  assert.deepEqual(chains.mainnet, [61]);
+  assert.deepEqual(chains.testnet, [63]);
+  assert.deepEqual(chains.home, { mainnet: 61, testnet: 63 });
+});
+
+test("the default tenant lists every network the product declares, and states no home", () => {
+  // The bound applies to every tenant by one rule. The default build stays as
+  // it was only because its list is complete; frontend/src/test/edition/
+  // defaultTenantUnchanged.test.js holds the list to the declared networks.
+  const { chains } = manifest("fairwins").settings;
+  assert.deepEqual([...chains.mainnet].sort((a, b) => a - b), [1, 10, 61, 137, 8453, 42161]);
+  assert.deepEqual([...chains.testnet].sort((a, b) => a - b), [63, 1337, 80002, 560048, 11155111]);
+  assert.equal(chains.home, undefined);
+});
+
+test("MUST-FAIL: a tenant without Polygon that states no mainnet home", () => {
+  rejects(
+    classic((c) => { delete c.home.mainnet; }),
+    /settings\.chains\.mainnet does not list 137.*home\.mainnet must name one of its own networks/,
+  );
+});
+
+test("MUST-FAIL: a tenant without Amoy that states no home at all", () => {
+  const errors = classic((c) => { delete c.home; });
+  rejects(errors, /settings\.chains\.mainnet does not list 137/);
+  rejects(errors, /settings\.chains\.testnet does not list 80002/);
+});
+
+test("MUST-FAIL: a home that is not in the tenant's own list", () => {
+  rejects(classic((c) => { c.home.mainnet = 137; }), /home\.mainnet: 137 is not listed in settings\.chains\.mainnet/);
+});
+
+test("MUST-FAIL: a home in the other cohort", () => {
+  rejects(classic((c) => { c.home.testnet = 61; }), /home\.testnet: 61 is in the other cohort/);
+  rejects(classic((c) => { c.home.mainnet = 63; }), /home\.mainnet: 63 is in the other cohort/);
+});
+
+test("MUST-FAIL: a home that is not a chain id, or an unknown home key", () => {
+  rejects(classic((c) => { c.home.mainnet = "61"; }), /home\.mainnet must be an integer chain id/);
+  rejects(classic((c) => { c.home.staging = 63; }), /home: unknown key "staging"/);
+  rejects(classic((c) => { c.home = [61, 63]; }), /home must be an object when present/);
+});
+
+test("MUST-FAIL: a tenant that lists no network", () => {
+  rejects(
+    classic((c) => { c.mainnet = []; c.testnet = []; delete c.home; }),
+    /a tenant must list at least one network/,
+  );
+});
+
+test("MUST-FAIL: a home stated for a cohort the tenant does not list", () => {
+  rejects(classic((c) => { c.mainnet = []; }), /home\.mainnet: 61 is not listed in settings\.chains\.mainnet/);
+});
+
+test("a testnet-only tenant needs no mainnet home", () => {
+  assert.deepEqual(classic((c) => { c.mainnet = []; delete c.home.mainnet; }), []);
+});
+
+test("a tenant that keeps Polygon and Amoy needs no home", () => {
+  assert.deepEqual(validateManifest("example", manifest("example"), features()), []);
+});
