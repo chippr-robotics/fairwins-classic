@@ -8,6 +8,7 @@
  */
 import { useContext, useEffect, useState } from 'react'
 import { WalletContext } from '../contexts/WalletContext.js'
+import { isSurfaceOffered } from '../config/surfaceAvailability'
 import { resolveCallsign, statusMessage, CallsignStatus } from '../lib/callsigns/resolveCallsign'
 import { isCallsignLike, normalizeCallsign } from '../lib/callsigns/normalizeCallsign'
 import { isValidEthereumAddress, isEnsName } from '../utils/validation'
@@ -26,7 +27,7 @@ export function useCallsignResolution(input, { chainId: chainIdArg } = {}) {
   const raw = typeof input === 'string' ? input.trim() : ''
 
   // Callsign branch engages only for callsign-shaped input that is NOT an address or ENS name.
-  const looksLikeCallsign = isCallsignLike(raw) && !isValidEthereumAddress(raw) && !isEnsName(raw)
+  const looksLikeCallsign = isSurfaceOffered('callsigns') && isCallsignLike(raw) && !isValidEthereumAddress(raw) && !isEnsName(raw)
 
   const [state, setState] = useState(EMPTY)
 

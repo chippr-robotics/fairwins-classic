@@ -30,6 +30,10 @@
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { getEarnNetworks } from '../../config/networks'
+import { VIEW_SURFACES } from '../../config/appNav'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
+import { hiddenReason } from '../../lib/nav/surfaceNotice'
+import { SurfaceRedirect } from '../routing/SurfaceRoute'
 import InfoTip from '../ui/InfoTip'
 import EarnLendView from './EarnLendView'
 import EarnRewardsView from './EarnRewardsView'
@@ -53,7 +57,8 @@ export default function EarnPanel() {
   // View selection is derived from ?view= so nav/portfolio deep links land
   // directly and back/forward keep working — no duplicated state.
   const requestedView = searchParams.get('view')
-  const view = VIEWS.includes(requestedView) ? requestedView : 'home'
+  const stakingOffered = isSurfaceOffered(VIEW_SURFACES.earn.stake)
+  const view = VIEWS.includes(requestedView) && (requestedView !== 'stake' || stakingOffered) ? requestedView : 'home'
 
   const openView = (next) => {
     const params = new URLSearchParams(searchParams)
@@ -63,6 +68,10 @@ export default function EarnPanel() {
   }
 
   const tokenFilter = searchParams.get('token') || null
+
+  const requestedSurface = VIEW_SURFACES.earn[requestedView]
+  const hiddenView = requestedSurface ? hiddenReason(requestedSurface) : null
+  if (hiddenView) return <SurfaceRedirect reason={hiddenView} />
 
   return (
     <div className="earn-panel">
@@ -92,10 +101,12 @@ export default function EarnPanel() {
           </button>
 
           {/* Staking (spec 065) is now live. */}
-          <button type="button" className="earn-area-card" onClick={() => openView('stake')}>
-            <span className="earn-area-name">Stake</span>
-            <span className="earn-area-desc">{STAKING_AREA_DESC}</span>
-          </button>
+          {stakingOffered && (
+            <button type="button" className="earn-area-card" onClick={() => openView('stake')}>
+              <span className="earn-area-name">Stake</span>
+              <span className="earn-area-desc">{STAKING_AREA_DESC}</span>
+            </button>
+          )}
 
           {/* Supply (spec 067) replaced the disabled "Bridges" tile — a live
               area, not a placeholder. Availability is per-POOL, not per active

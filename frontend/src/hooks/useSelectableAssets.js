@@ -3,6 +3,7 @@ import { useTransfer, TRANSFER_KIND } from './useTransfer'
 import { useWallet } from './useWalletManagement'
 import { useChainTokens } from './useChainTokens'
 import { useBitcoinWallet } from './useBitcoinWallet'
+import { isSurfaceOffered } from '../config/surfaceAvailability'
 import usePortfolio from './usePortfolio'
 import { useAccountAssets } from './useAccountAssets'
 import { getBitcoinNetwork } from '../config/bitcoinNetworks'
@@ -98,7 +99,7 @@ export function useSelectableAssets({ activity, actingAddress = null, catalog = 
     }
 
     // Native Bitcoin — personal wallet only. Balance is the SPENDABLE amount.
-    if (!actingAddress && btc.status === 'ready') {
+    if (isSurfaceOffered('bitcoin') && !actingAddress && btc.status === 'ready') {
       put({
         key: 'bitcoin:native',
         chainId: btc.networkId,

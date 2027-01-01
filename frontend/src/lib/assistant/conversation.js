@@ -33,6 +33,7 @@ import {
   surfaceNote,
   toolsForMessages,
 } from '@fairwins/assistant-contract'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import { ASSISTANT_SESSION_SCOPES, AssistantError, sendChat } from './assistantClient'
 import { loadGutterTokenKey } from './guttertokenKeyStore'
 import { textOfContent, validateTurnMessages } from './messageShape'
@@ -75,6 +76,9 @@ export function buildBaseMessages(thread, surface, { maxMessages = MAX_MESSAGES 
   }
   return messages
 }
+
+/** Tool name -> the surface it reads. */
+const TOOL_SURFACES = Object.freeze({ get_perps_pairs: 'perps', get_token_news: 'news' })
 
 /**
  * Run one turn.
@@ -124,7 +128,11 @@ export async function runAssistantTurn({
   // executor answers `no_grant` with the sentence that tells the member what to do, and the panel
   // sees a `no_grant` tool event it can turn into the grant sheet. Answering `unknown_tool` there
   // would hide the one fact that unblocks the member.
-  const offered = selectTools({ hasGrant, scopes })
+  // Spec 128: a tool that reads a surface this build does not offer is not offered either.
+  const offered = selectTools({ hasGrant, scopes }).filter((tool) => {
+    const surfaceId = TOOL_SURFACES[tool.name]
+    return !surfaceId || isSurfaceOffered(surfaceId)
+  })
 
   let callModel
   if (provider === 'guttertoken') {

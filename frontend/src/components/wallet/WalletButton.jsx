@@ -21,6 +21,7 @@ import { useEffectiveAccount } from '../../hooks/useEffectiveAccount'
 import { useAccountSwitcher, ACCOUNT_KIND_TAG, shortAccountAddr } from '../../hooks/useAccountSwitcher'
 import walletIcon from '../../assets/wallet_no_text.svg'
 import './WalletButton.css'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import './RoleDetailsCard.css'
 
 /**
@@ -85,7 +86,9 @@ function WalletButton({ className = '' }) {
   const membership = roleDetails?.WAGER_PARTICIPANT
   const membershipUnknown = !membership || membership.readable === false
   const isMember = Boolean(membership?.isActive)
-  const offerMembershipUpsell = !isMember && !membershipUnknown
+  // Spec 128 (FR-006): where this build does not offer membership, nothing here names or sells it.
+  const membershipOffered = isSurfaceOffered('membership')
+  const offerMembershipUpsell = membershipOffered && !isMember && !membershipUnknown
 
   const dropdownRef = useRef(null)
   const buttonRef = useRef(null)
@@ -309,16 +312,18 @@ function WalletButton({ className = '' }) {
               </div>
 
               {/* Roles Section - Enhanced with details */}
-              <div className="dropdown-section">
-                <RoleDetailsSection
-                  roleDetails={roleDetails}
-                  loading={roleDetailsLoading || rolesLoading}
-                  onUpgrade={handleUpgradeRole}
-                  onExtend={handleExtendRole}
-                  onPurchase={() => handleOpenPurchaseModal()}
-                  onRefresh={handleRefreshRoles}
-                />
-              </div>
+              {membershipOffered && (
+                <div className="dropdown-section">
+                  <RoleDetailsSection
+                    roleDetails={roleDetails}
+                    loading={roleDetailsLoading || rolesLoading}
+                    onUpgrade={handleUpgradeRole}
+                    onExtend={handleExtendRole}
+                    onPurchase={() => handleOpenPurchaseModal()}
+                    onRefresh={handleRefreshRoles}
+                  />
+                </div>
+              )}
 
               {/* Wager creation & management now live on the Dashboard, so the
                   dropdown no longer carries "Create Wager" / "My Wagers". The
@@ -372,7 +377,7 @@ function WalletButton({ className = '' }) {
                 {/* Membership entry is mutually exclusive with the purchase
                     upsell: members manage their membership, non-members buy in.
                     Never show both at once. */}
-                {!offerMembershipUpsell ? (
+                {!membershipOffered ? null : !offerMembershipUpsell ? (
                   <button
                     onClick={() => { setIsOpen(false); navigate('/wallet?tab=membership') }}
                     className="action-button"

@@ -135,43 +135,52 @@ export function legacyTransferPath(search) {
   return pathKeepingQuery(LEGACY_TRANSFER_VIEWS[view] || PAY_PATH, search, ['tab', 'view'])
 }
 
-import { isFeatureEnabled } from './tenant'
+import { isSurfaceOffered } from './surfaceAvailability'
 
-// Tenant feature gating (spec 072 T019/FR-002): nav item id -> manifest feature id.
-// Items not listed are core platform surfaces every tenant gets (trade,
-// address book, reporting). A feature the tenant does not enable is ABSENT from
-// nav and groups — never present-but-broken. The default tenant enables every
-// feature, so its nav is unchanged.
+// Nav item / tab id -> surface id (config/surfaceAvailability.js). This is the ONE place that
+// mapping is written; menu, search, deep links and the tab guard read it. Ids not listed are core
+// platform surfaces every build gets (trade, address book, reporting, settings).
+//
+// A surface the BUILD does not offer is ABSENT from nav and groups — never present-but-broken. For
+// a tenant that discloses (the default) that means only "the feature is switched off" (spec 072);
+// for one that hides it also means "on no network of this build" (spec 128). The default tenant
+// enables every feature, so its nav is unchanged.
 const NAV_FEATURE_IDS = {
-  // Not a menu item, but the id → feature mapping stays in one place: Payments asks
-  // `isNavItemEnabledForTenant('wagers')` before it offers the Wager mode.
+  // Not a menu item: Payments asks `isNavItemEnabledForTenant('wagers')` before it offers the
+  // Wager mode.
   wagers: 'wagers',
   earn: 'earn',
-  // Trade itself is NOT gated: it holds Bridge and Wrap, which every tenant gets. TradeSection
-  // gates its Swap view on the `swap` feature.
+  // Trade itself is NOT gated: TradeSection gates each of its views (VIEW_SURFACES below).
   collectibles: 'collect',
   predict: 'predict',
   custody: 'protect',
   security: 'recovery',
-  // Apps (spec 073) — the mini-app catalog as a whole. A tenant that has not enabled
-  // 'miniapps' gets no Apps group, no `?tab=apps` panel, and no catalog: the platform
-  // is optional infrastructure, not a surface every tenant inherits.
+  // Apps (spec 073) — the mini-app catalog as a whole.
   apps: 'miniapps',
-  // ClearPath and Token Mint are no longer nav items (spec 073 FR-009 collapsed the Apps
-  // group to the catalog entry above), but their tab ids still resolve as deep links and
-  // their per-app feature ids still govern their first-party catalog entries once they are
-  // published as packages (research R9). Kept here so the id → feature mapping stays in
-  // one place rather than being re-derived at each conversion.
+  // ClearPath and Token Mint are no longer nav items (spec 073 FR-009), but their tab ids still
+  // resolve as deep links.
   clearpath: 'clearpath',
   tokens: 'token-mint',
-  // Assistant (spec 104) — the agent controls tab. Same feature id the launcher already gates on,
-  // so a tenant without the assistant has no tab, no launcher and no `?tab=assistant` panel.
+  // Assistant (spec 104) — the agent controls tab.
   assistant: 'assistant',
+  // Not in the drawer: reached from the account button and the menu search.
+  membership: 'membership',
+}
+
+/** Section views that are surfaces of their own: tab id -> `?view=` id -> surface id. */
+export const VIEW_SURFACES = Object.freeze({
+  trade: Object.freeze({ swap: 'swap', wrap: 'wrap', bridge: 'bridge', perps: 'perps', hashprice: 'hashperp' }),
+  earn: Object.freeze({ stake: 'staking' }),
+})
+
+/** The surface behind a nav item or tab id, or null for a core surface. */
+export function surfaceForNavItem(id) {
+  return NAV_FEATURE_IDS[id] ?? null
 }
 
 export function isNavItemEnabledForTenant(id) {
-  const featureId = NAV_FEATURE_IDS[id]
-  return featureId ? isFeatureEnabled(featureId) : true
+  const surfaceId = surfaceForNavItem(id)
+  return surfaceId ? isSurfaceOffered(surfaceId) : true
 }
 
 // Grouped section rail. `id` matches the WalletPage tab id; `icon` drives both

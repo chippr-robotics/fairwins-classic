@@ -45,6 +45,7 @@ import SectionIconNav from '../components/nav/SectionIconNav'
 import {
   groupForTab,
   isNavItemEnabledForTenant,
+  surfaceForNavItem,
   ACCOUNT_VIEWS,
   ACCOUNT_DEFAULT_VIEW,
   accountViewFromParam,
@@ -52,6 +53,9 @@ import {
   TAB_ALIASES,
 } from '../config/appNav'
 import { accordionSectionForHash } from '../config/navSearchIndex'
+import { isSurfaceOffered } from '../config/surfaceAvailability'
+import { hiddenReason } from '../lib/nav/surfaceNotice'
+import { SurfaceRedirect } from '../components/routing/SurfaceRoute'
 import { NATIVE_CAPABILITIES, passkeyKeyGap } from '../lib/native/runtime'
 import NativeCapabilityNotice from '../components/native/NativeCapabilityNotice'
 import { collectiblesGatewayUrl } from '../lib/collectibles/gatewayClient'
@@ -237,8 +241,7 @@ function WalletPage() {
     const resolved = TAB_ALIASES[requested] || requested
     if (resolved === 'collectibles' && !collectiblesEnabled) return 'account'
     if (resolved === 'predict' && !predictEnabled) return 'account'
-    if (resolved === 'apps' && !miniAppsEnabled) return 'account'
-    if (resolved === 'assistant' && !assistantEnabled) return 'account'
+    if (!isNavItemEnabledForTenant(resolved)) return 'account'
     return WALLET_TABS.some((t) => t.id === resolved) ? resolved : 'account'
   })
   const [keyRegistered, setKeyRegistered] = useState(null)
@@ -342,10 +345,9 @@ function WalletPage() {
     const available =
       (resolved !== 'collectibles' || collectiblesEnabled) &&
       (resolved !== 'predict' || predictEnabled) &&
-      (resolved !== 'apps' || miniAppsEnabled) &&
-      (resolved !== 'assistant' || assistantEnabled)
+      isNavItemEnabledForTenant(resolved)
     setActiveTab(known && available ? resolved : 'account')
-  }, [searchParams, collectiblesEnabled, predictEnabled, miniAppsEnabled, assistantEnabled])
+  }, [searchParams, collectiblesEnabled, predictEnabled])
 
   const handleCheckForUpdate = useCallback(async () => {
     setPwaChecking(true)
@@ -411,6 +413,12 @@ function WalletPage() {
         (item) =>
           (item.id !== 'collectibles' || collectiblesEnabled) && (item.id !== 'predict' || predictEnabled),
       )
+
+  // Spec 128: a build that hides what it lacks sends a link to such a tab home, with the reason.
+  // A tenant that discloses keeps the fallback above (the Account tab).
+  const requestedSurface = surfaceForNavItem(TAB_ALIASES[requestedTab] || requestedTab)
+  const hiddenTab = requestedSurface ? hiddenReason(requestedSurface) : null
+  if (hiddenTab) return <SurfaceRedirect reason={hiddenTab} />
 
   return (
     <div className="wallet-page-wrapper">
@@ -525,7 +533,7 @@ function WalletPage() {
                       </section>
                     )}
 
-                    <CallsignPanel onUpgrade={handleOpenPurchaseModal} />
+                    {isSurfaceOffered('callsigns') && <CallsignPanel onUpgrade={handleOpenPurchaseModal} />}
                   </div>
                 )}
 

@@ -38,7 +38,7 @@ import PropTypes from 'prop-types'
 import { useWallet } from '../../hooks/useWalletManagement'
 import { useNavDrawer } from '../../contexts/NavDrawerContext.js'
 import useRoleDetails from '../../hooks/useRoleDetails'
-import { isFeatureEnabled } from '../../config/tenant'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import NavIcon from '../nav/NavIcon'
 import { isAssistantEnabled, subscribeAssistantPrefs } from '../../lib/assistant/assistantPrefs'
 import { subscribeGutterTokenKey } from '../../lib/assistant/guttertokenKeyStore'
@@ -69,7 +69,7 @@ export default function AssistantLauncher() {
     return () => clearSession()
   }, [account])
 
-  if (!isFeatureEnabled('assistant')) return null
+  if (!isSurfaceOffered('assistant')) return null
   if (!isConnected || !account) return null
   if (!isAssistantEnabled(account)) return null
 

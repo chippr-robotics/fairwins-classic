@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import AddressQRModal from '../ui/AddressQRModal'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import WordListLanguageSelector from '../pools/WordListLanguageSelector'
 import AccordionSection from './AccordionSection'
 import NavIcon from '../nav/NavIcon'
@@ -38,9 +39,11 @@ function WalletDisplayPreferencesPanel({ address }) {
           <button type="button" className="account-utilities-btn" onClick={() => setQROpen(true)}>
             Show QR Code
           </button>
-          <button type="button" className="account-utilities-btn" onClick={() => setBtcOpen(true)}>
-            Receive Bitcoin
-          </button>
+          {isSurfaceOffered('bitcoin') && (
+            <button type="button" className="account-utilities-btn" onClick={() => setBtcOpen(true)}>
+              Receive Bitcoin
+            </button>
+          )}
         </div>
       </AccordionSection>
       {isQROpen && (

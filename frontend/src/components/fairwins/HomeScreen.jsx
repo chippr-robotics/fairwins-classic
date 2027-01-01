@@ -21,6 +21,10 @@ import { OPEN_RESOLUTION_TYPES } from '../../hooks/useOpenChallengeCreate'
 import { useFriendMarkets } from '../../contexts/FriendMarketsContext.js'
 import { getDefaultHomeMode, subscribe as subscribeHomePreference } from '../../utils/homePreference'
 import { HOME_MODE_PARAM, WAGERS_VIEW, isNavItemEnabledForTenant } from '../../config/appNav'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
+import { isBitcoinNetworkId } from '../../config/bitcoinNetworks'
+import { SURFACE_NOTICE_STATE, hiddenReason } from '../../lib/nav/surfaceNotice'
+import SurfaceNotice from '../routing/SurfaceNotice'
 import './HomeScreen.css'
 
 /**
@@ -78,6 +82,18 @@ function HomeScreen() {
   // The asset a link asks Pay to start on (`payAssetPath`). Choosing a mode by hand drops it.
   const payChain = query.get('chain')
   const payToken = query.get('token')
+
+  // Spec 128: the one notice after a link to something this build does not offer. A redirect hands
+  // it over in the router state; a link into this screen's own modes states it here. It is kept in
+  // component state because consuming a link rewrites the URL and its state.
+  const linkedReason =
+    location.state?.[SURFACE_NOTICE_STATE] ||
+    (requestedMode === WAGERS_VIEW.mode ? hiddenReason('wagers') : null) ||
+    (query.get('kind') === 'pool' ? hiddenReason('funding-pools') : null) ||
+    (isBitcoinNetworkId(payChain) ? hiddenReason('bitcoin') : null)
+  const [notice, setNotice] = useState({ key: location.key, reason: linkedReason })
+  if (linkedReason && notice.key !== location.key) setNotice({ key: location.key, reason: linkedReason })
+  const dismissNotice = useCallback(() => setNotice((n) => ({ ...n, reason: null })), [])
   const selectMode = useCallback((next) => goToMode(next, { drop: ['chain', 'token'] }), [goToMode])
 
   // Preselect the oracle path (from the ticker) and force-remount the panel so a fresh
@@ -118,7 +134,11 @@ function HomeScreen() {
   // prefilled + auto-resolving. The code leaves the URL once it is consumed (FR-016).
   useEffect(() => {
     const code = parseTakeChallengeParams(location.search)
-    if (code) {
+    if (code && !isSurfaceOffered('wagers') && !isSurfaceOffered('pools')) {
+      // Four words open a challenge or a pool. This build has neither, so the code is dropped.
+      setNotice((n) => ({ ...n, reason: hiddenReason('wagers') }))
+      navigate(`${location.pathname}${searchForMode(stripTakeChallengeParams(location.search), 'pay')}`, { replace: true, state: {} })
+    } else if (code) {
       setUnifiedInitialPhrase(code)
       setUnifiedAutoResolve(true)
       setShowUnifiedLookup(true)
@@ -169,6 +189,8 @@ function HomeScreen() {
         moment="creation"
         onAddController={() => navigate('/wallet?tab=security#controllers')}
       />
+
+      <SurfaceNotice reason={notice.reason} onDismiss={dismissNotice} />
 
       {/* Desktop/tablet mode switcher; mobile uses the bottom SectionIconNav. */}
       {!isMobile && (

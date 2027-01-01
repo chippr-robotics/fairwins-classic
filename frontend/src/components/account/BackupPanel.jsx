@@ -5,6 +5,7 @@ import { NATIVE_CAPABILITIES } from '../../lib/native/runtime'
 import NativeCapabilityNotice from '../native/NativeCapabilityNotice'
 import AccordionSection from './AccordionSection'
 import ActionSheet from './ActionSheet'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import './BackupPanel.css'
 
 /**
@@ -17,7 +18,12 @@ import './BackupPanel.css'
  * between merge and replace) and remove (destructive) each take over a bottom sheet, so the decision is
  * made in one focused surface instead of unfolding more controls into the page.
  */
-function BackupPanel({ defaultOpen = false }) {
+// Spec 128: a build that hides what it lacks has no backup card where no registry is recorded.
+function BackupPanel(props) {
+  return isSurfaceOffered('backup') ? <BackupCard {...props} /> : null
+}
+
+function BackupCard({ defaultOpen = false }) {
   const { available, passkeyGap, isConnected, onCanonical, canonicalChainId, canonicalName, status, lastBackupAt, remoteState, refreshStatus, backup, restore, remove } = useDataBackup()
   const [restoreOpen, setRestoreOpen] = useState(false)
   const [removeOpen, setRemoveOpen] = useState(false)
@@ -189,7 +195,7 @@ function BackupPanel({ defaultOpen = false }) {
   )
 }
 
-BackupPanel.propTypes = {
+BackupCard.propTypes = {
   /** Start expanded (the Recovery tab keeps every section collapsed by default). */
   defaultOpen: PropTypes.bool,
 }

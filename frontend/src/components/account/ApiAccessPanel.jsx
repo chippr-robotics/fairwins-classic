@@ -29,6 +29,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useWallet } from '../../hooks/useWalletManagement'
 import useRoleDetails from '../../hooks/useRoleDetails'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import AccordionSection from './AccordionSection'
 import NavIcon from '../nav/NavIcon'
 import { relayerBaseUrl } from '../../lib/relay/intentClient'
@@ -327,9 +328,11 @@ export default function ApiAccessPanel() {
           API keys are a <strong>membership</strong> feature. They let your own tools and AI agents
           read your FairWins data and prepare transactions for you to sign — they never move funds.
         </p>
-        <button type="button" className="btn btn-primary" onClick={() => navigate('/wallet?tab=membership')}>
-          Go to Membership
-        </button>
+        {isSurfaceOffered('membership') && (
+          <button type="button" className="btn btn-primary" onClick={() => navigate('/wallet?tab=membership')}>
+            Go to Membership
+          </button>
+        )}
       </div>
     )
   } else {

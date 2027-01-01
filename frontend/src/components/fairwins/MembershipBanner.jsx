@@ -3,6 +3,7 @@ import { useWallet, useWalletRoles } from '../../hooks'
 import { useModal } from '../../hooks/useUI'
 import { useRoleDetails } from '../../hooks/useRoleDetails'
 import PremiumPurchaseModal from '../ui/PremiumPurchaseModal'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import './MembershipBanner.css'
 
 /**
@@ -21,6 +22,7 @@ export default function MembershipBanner() {
 
   const details = getRoleDetails('WAGER_PARTICIPANT')
   const needsMembership = Boolean(details) && details.readable !== false && !details.isActive
+  if (!isSurfaceOffered('membership')) return null
   if (!isConnected || !blockchainSynced || dismissed || !needsMembership) return null
 
   return (

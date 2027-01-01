@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useMyPools } from '../../hooks/useMyPools'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import './MyPoolsSection.css'
 
 /**
@@ -23,7 +24,7 @@ export default function MyPoolsSection({ activeTab }) {
     wantHistory ? it.bucket === 'history' : it.bucket !== 'history'
   )
 
-  if (!visible.length) return null
+  if (!isSurfaceOffered('pools') || !visible.length) return null
 
   return (
     <section className="mm-pools-section" aria-label="Your group pools">

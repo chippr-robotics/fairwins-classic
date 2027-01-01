@@ -4,6 +4,7 @@ import { useNotification } from '../../hooks/useUI'
 import { useWagerActivityOptional } from '../../hooks/useWagerActivity'
 import { SHOW_ALL_ORACLE_MODELS } from '../../constants/wagerDefaults'
 import FriendMarketsModal from './FriendMarketsModal'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import GroupPoolModal from './GroupPoolModal'
 import QRScanner from '../ui/QRScanner'
 import Badge from '../ui/Badge'
@@ -46,7 +47,9 @@ const YOUR_WAGERS = [
   {
     id: 'accept',
     title: 'Accept a challenge',
-    description: 'Enter four words to take a challenge or join a pool',
+    description: isSurfaceOffered('pools')
+      ? 'Enter four words to take a challenge or join a pool'
+      : 'Enter four words to take a challenge',
     icon: icon(
       <>
         <circle cx="11" cy="11" r="7" />
@@ -107,7 +110,7 @@ const OTHER_TYPES = [
     description: 'Share four words so friends can join',
     icon: icon(PEOPLE),
   },
-]
+].filter((action) => action.id !== 'create-pool' || isSurfaceOffered('pools'))
 
 /** The 1v1 modal's type and settlement choices for each entry that opens it. */
 const CREATE_ACTIONS = {

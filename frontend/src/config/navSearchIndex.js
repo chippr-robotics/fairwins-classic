@@ -41,7 +41,7 @@
  */
 
 import { PAY_PATH, TRADE_BRIDGE_PATH, WAGERS_PATH, homeModePath, isNavItemEnabledForTenant } from './appNav'
-import { isFeatureEnabled } from './tenant'
+import { isSurfaceOffered } from './surfaceAvailability'
 
 /** Terms a nav ITEM answers to beyond its own label. */
 export const NAV_ITEM_TERMS = {
@@ -72,7 +72,7 @@ export const NAV_ITEM_TERMS = {
     'builder fee',
   ],
   custody: ['safe', 'gnosis safe', 'multisig', 'vault', 'vaults', 'guard', 'policy', 'policies'],
-  addressbook: ['contacts', 'recipients', 'nicknames', 'saved addresses', 'callsign', 'ens'],
+  addressbook: ['contacts', 'recipients', 'nicknames', 'saved addresses', ...(isSurfaceOffered('callsigns') ? ['callsign'] : []), 'ens'],
   security: ['recovery', 'restore', 'passkey', 'keys', 'access'],
   reports: ['tax', 'taxes', 'csv', 'export', 'capital gains', 'cost basis', 'statement', 'accounting'],
   apps: ['mini-apps', 'miniapps', 'catalog', 'store', 'token mint', 'clearpath', 'ipfs'],
@@ -108,7 +108,7 @@ export const OFF_MENU_ITEMS = [
   { id: 'network', label: 'Network', icon: 'globe' },
   { id: 'membership', label: 'Membership', icon: 'ticket' },
   { id: 'account', label: 'My Account', icon: 'user' },
-]
+].filter((item) => isNavItemEnabledForTenant(item.id))
 
 /**
  * Sub-surfaces, in the order they appear inside their section. `path` is the destination's own
@@ -122,7 +122,7 @@ export const NAV_DESTINATIONS = [
     label: 'Pay',
     summary: 'Send any asset you hold to an address, a contact or a group.',
     path: PAY_PATH,
-    keywords: ['send', 'pay', 'transfer', 'usdc', 'stablecoin', 'gasless', 'recipient', 'bitcoin', 'btc'],
+    keywords: ['send', 'pay', 'transfer', 'usdc', 'stablecoin', 'gasless', 'recipient', ...(isSurfaceOffered('bitcoin') ? ['bitcoin', 'btc'] : [])],
   },
   {
     id: 'home-request',
@@ -186,7 +186,7 @@ export const NAV_DESTINATIONS = [
 
   // ─── Finance ▸ Trade (spec 082) ───────────────────────────────────────────────────────────
   // An optional tenant feature inside a section every tenant gets, so it is gated here.
-  ...(isFeatureEnabled('swap') ? [{
+  ...(isSurfaceOffered('swap') ? [{
     id: 'trade-swap',
     navId: 'trade',
     label: 'Swap',

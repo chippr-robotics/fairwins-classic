@@ -4,6 +4,7 @@ import { useWallet } from '../../hooks/useWalletManagement'
 import { usePools } from '../../hooks/usePools'
 import { UIContext } from '../../contexts/UIContext'
 import { poolStateDisplay } from '../../lib/pools/poolContracts'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import './FriendMarketsModal.css'
 import '../../pages/pools.css'
 
@@ -22,6 +23,7 @@ export default function JoinPoolPanel({ summary, onClose }) {
   const ui = useContext(UIContext)
 
   if (!summary) return null
+  if (!isSurfaceOffered('pools')) return <p className="pool-closed-note">Group pools are not part of this edition.</p>
   const joinable = summary.state === 0 && summary.slotsRemaining > 0
 
   const onJoin = async () => {
