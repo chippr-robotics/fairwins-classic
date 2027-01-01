@@ -52,7 +52,7 @@ chain it runs, and refuses to serve any other.
   "release": true,
   "platformVersion": "v1.21.4",
   "commit": "<40 hex>",
-  "commitTime": "<ISO 8601>",
+  "commitTime": 1798830369,
   "uncommittedChanges": false,
   "buildMode": "production",
   "base": "/",
@@ -133,6 +133,7 @@ With nothing configured at build time:
 | A public IPFS gateway | Mordor only: loading a mini-app package or a wager's terms. Bytes are checked against the chain. | Build setting; or point it at a local gateway |
 | An endpoint the member saves | If the member sets their own RPC endpoint | The member's setting |
 | `connect.trezor.io` | Only after the member turns Trezor on, then on each connect or sign | Off by default |
+| The other network's public default endpoint | A bundle for one network also carries the other's: a 61 bundle has `rpc.mordor.etccooperative.org` and a 63 bundle `etc.etcdesktop.com`, used when the member's wallet is on that other network | The member's own endpoint for that network, or the build setting |
 
 Nothing else is contacted. IPFS uploads, WalletConnect and a FairWins gateway appear only when the
 build configures them.
