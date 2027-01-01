@@ -1015,6 +1015,109 @@ jobs:
           retention-days: 7
 
   # ────────────────────────────────────────────────────────────────────────────────────────────
+  # Cypress Classic edition — the no-chain tier against a network-edition build (spec 128).
+  #
+  # Only `*-classic-edition-*` specs, which every other leg leaves out: they need `VITE_TENANT_ID=
+  # classic` and the node-served RPC mode. Both editions (61 and 63) run in each viewport's job.
+  cypress-classic-e2e:
+    if: inputs.run_e2e
+    name: Cypress Classic Edition (${{ matrix.viewport }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        viewport: [desktop, phone]
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'package-lock.json'
+
+      - name: Cache Cypress binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: cypress-${{ runner.os }}-
+
+      - name: Install frontend dependencies
+        run: npm ci --workspace frontend --workspace tools/miniapp-build --workspace @fairwins/miniapp-clearpath --include-workspace-root=false
+        working-directory: .
+
+      - name: Ensure Cypress binary
+        run: npx cypress install
+        working-directory: .
+
+      - name: Select the edition specs
+        id: specs
+        working-directory: .
+        run: |
+          SPECS=$(node scripts/e2e/split-fast-tier.js \
+            --profile ${{ matrix.viewport }} --set classic --shards 1 --index 0 --csv)
+          if [ -z "$SPECS" ]; then
+            echo "::error::The classic edition leg resolved to an empty spec list — refusing to report a pass for running nothing."
+            exit 1
+          fi
+          echo "specs=$SPECS" >> $GITHUB_OUTPUT
+
+      # Both editions run even when the first fails, and either failure fails the step.
+      - name: Run classic edition E2E tests
+        env:
+          CYPRESS_VIEWPORT_PROFILE: ${{ matrix.viewport }}
+        run: |
+          set -o pipefail
+          status=0
+          for chain in 61 63; do
+            CYPRESS_EDITION_CHAIN_ID=$chain npx start-server-and-test dev:classic:$chain http://localhost:5173 \
+              'cypress run --spec "${{ steps.specs.outputs.specs }}"' 2>&1 | tee cypress-classic-$chain.txt || status=1
+          done
+          exit $status
+
+      # The exit code says pass or fail; this says each edition's run happened at all.
+      - name: Check E2E results
+        if: always()
+        run: |
+          for chain in 61 63; do
+            sed -e 's/\x1b\[[0-9;]*m//g' cypress-classic-$chain.txt > cypress-plain.txt
+            if ! grep -qE "Run Finished" cypress-plain.txt; then
+              echo "::error::Cypress never reached 'Run Finished' for edition $chain."
+              exit 1
+            fi
+            if grep -qE "[0-9]+ of [0-9]+ failed" cypress-plain.txt; then
+              echo "::error::Cypress reported failing specs for edition $chain."
+              exit 1
+            fi
+            echo "edition $chain, ${{ matrix.viewport }}: $(grep -E 'All specs passed!' cypress-plain.txt | tail -1 | xargs)" >> $GITHUB_STEP_SUMMARY
+          done
+
+      - name: Upload Cypress screenshots
+        uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: cypress-classic-screenshots-${{ matrix.viewport }}
+          path: frontend/cypress/screenshots
+          retention-days: 7
+
+      - name: Upload Cypress output
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cypress-classic-results-${{ matrix.viewport }}
+          path: frontend/cypress-classic-*.txt
+          retention-days: 7
+
+  # ────────────────────────────────────────────────────────────────────────────────────────────
   # Cypress Full E2E — the on-chain money paths (#1028).
   #
   # This tier is the one that proves the PRODUCT works: create, accept, decline, cancel, resolve,

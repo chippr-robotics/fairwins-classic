@@ -102,8 +102,8 @@ function parseArgs(argv, { extra = {} } = {}) {
  * leg's spec list. `label` names the tool in errors and warnings so a CI annotation says which
  * tier it came from.
  */
-function run({ label, dirs, weightsFile, args }) {
-  const specs = specsOnDisk(dirs)
+function run({ label, dirs, weightsFile, args, include = () => true }) {
+  const specs = specsOnDisk(dirs).filter(include)
   if (!specs.length) {
     console.error(`::error::${label} found no specs under ${dirs.join(', ')} — refusing to emit an empty shard.`)
     process.exit(1)

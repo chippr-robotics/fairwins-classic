@@ -29,9 +29,9 @@ See [the tiering policy](./e2e-testing-policy.md) for what belongs in which tier
 | Spec directories | 131 |
 | With a member-facing flow | 105 |
 | Member-facing flows | 270 |
-| 🟢 covered | 213 |
-| 🟡 partial | 5 |
-| 🔴 absent | 43 |
+| 🟢 covered | 214 |
+| 🟡 partial | 7 |
+| 🔴 absent | 40 |
 | ⚪ out of scope | 9 |
 | **Covered but not proven** (status `covered`, depth below `flow`) | **13** |
 
@@ -405,7 +405,7 @@ establish the outcome. They are listed in full at the end of this document.
 
 ## Disclosure — a member consents to a cost
 
-28 flows — 🟢 22 · 🟡 0 · 🔴 5 · ⚪ 1 · covered-but-not-proven 0
+28 flows — 🟢 22 · 🟡 1 · 🔴 4 · ⚪ 1 · covered-but-not-proven 0
 
 ### `050-sponsored-paymaster` — Sponsored paymaster
 
@@ -533,11 +533,11 @@ establish the outcome. They are listed in full at the end of this document.
 
 | Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
 |---|---|---|---|---|---|---|
-| `etc-edition.network-bound` | In the edition, Ethereum Classic (or Mordor on the testnet build) is the only network named, selectable or read on every surface that lists networks | 🔴 absent | none | — (proposed: no-chain) | #1815 |  |
+| `etc-edition.network-bound` | In the edition, Ethereum Classic (or Mordor on the testnet build) is the only network named, selectable or read on every surface that lists networks | 🟡 partial | flow | `no-chain` | `60-classic-edition-bound.cy.js` | Lists driven are the Network panel, address book, pay and wrap pickers, vault creation and drawer search, on a dev server in the node-served mode. The built bundle and its CSP, and other surfaces that name networks, are not driven. Assertions marked `needs claude/classic-single-network` need the single-network bundle. |
 
 ## Access — gating, identity and permission
 
-71 flows — 🟢 52 · 🟡 0 · 🔴 19 · ⚪ 0 · covered-but-not-proven 1
+71 flows — 🟢 53 · 🟡 1 · 🔴 17 · ⚪ 0 · covered-but-not-proven 1
 
 ### `003-polymarket-only-oracle-ui` — Polymarket-only oracle UI
 
@@ -792,8 +792,8 @@ establish the outcome. They are listed in full at the end of this document.
 
 | Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
 |---|---|---|---|---|---|---|
-| `etc-edition.absent-features` | A feature whose contracts or venue are not recorded on the edition's network is absent from the menu, search, its route and its deep link | 🔴 absent | none | — (proposed: no-chain) | #1815 |  |
-| `etc-edition.in-app-only` | Every offered action is completed in the app with outbound navigation blocked | 🔴 absent | none | — (proposed: no-chain) | #1815 |  |
+| `etc-edition.absent-features` | A feature whose contracts or venue are not recorded on the edition's network is absent from the menu, search, its route and its deep link | 🟢 covered | flow | `no-chain` | `61-classic-edition-absent.cy.js` |  |
+| `etc-edition.in-app-only` | Every offered action is completed in the app with outbound navigation blocked | 🟡 partial | flow | `no-chain` | `62-classic-edition-in-app.cy.js` | Pay, request, wrap, message signing and verification, and on Mordor wager creation are driven. Swap, vault deployment, membership purchase, pools, hardware accounts, app launch and the wallet-switch consent dialog (unit tests only) are not. Receipts come from a stand-in node, so no contract is exercised. |
 
 ## Information — read-only surfaces
 
