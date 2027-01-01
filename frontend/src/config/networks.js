@@ -556,7 +556,8 @@ const NETWORKS = {
         bridge: Boolean(this.bridge?.spokePool),
         earn: Boolean(this.earn),
         staking: Boolean(this.staking),
-        friendMarkets: true,
+        // No wager escrow is recorded for 61 (config/contracts.js).
+        friendMarkets: false,
         passkeyAccounts: Boolean(this.passkey),
         // ClearPath DAO governance (spec 042) — Olympia lives on the ETC family; registry-optional.
         clearpath: true,
