@@ -18,8 +18,8 @@ const chainName = (id) => NETWORKS[Number(id)]?.name || `Chain ${Number(id)}`
  *       catch { setError('Please switch to the correct network.'); return }
  *     }
  *
- * `switchNetwork()` takes `targetChainId = PRIMARY_CHAIN_ID`, so calling it with no argument moved
- * the member to **Polygon** — whatever chain the wager was actually on. It never mattered before
+ * `switchNetwork()` with no argument targets the build's own network, so calling it here moved
+ * the member there (**Polygon** on mainnet) — whatever chain the wager was actually on. It never mattered before
  * only because the list was single-chain: the wager could not be from anywhere else, so the wrong
  * target happened to be the right one. T040 makes the list estate-wide, and the coincidence ends
  * there. The registry address was resolved from the ambient chain for the same reason.

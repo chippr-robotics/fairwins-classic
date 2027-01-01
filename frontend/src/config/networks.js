@@ -51,8 +51,8 @@
 import { ethereumStakingConfig } from './staking'
 
 // PRIMARY_CHAIN_ID is the app's home/default network (used as the default chain
-// when VITE_NETWORK_ID is unset and as the wallet auto-switch target for
-// unsupported chains). TESTNET_CHAIN_ID is the testnet side of the user-facing
+// when VITE_NETWORK_ID is unset; the wallet auto-switch targets
+// getCurrentChainId(), not this). TESTNET_CHAIN_ID is the testnet side of the user-facing
 // Testnet/Mainnet toggle — kept separate so "primary" can be mainnet without
 // collapsing the toggle pair.
 const PRIMARY_CHAIN_ID = 137

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useAccount, useConnect, useDisconnect, useSwitchChain, useWalletClient } from 'wagmi'
 import ConnectModal from '../components/wallet/ConnectModal'
 import { createWalletClient, createPublicClient, custom } from 'viem'
-import { isSupportedChainId, getNetwork, NETWORKS, PRIMARY_CHAIN_ID, cohortChainIds } from '../config/networks'
+import { isSupportedChainId, getNetwork, NETWORKS, getCurrentChainId, cohortChainIds } from '../config/networks'
 import { classifyEstateProbes } from '../lib/chains/estateSweep'
 import { SWEPT_ADMIN_ROLES, probeAdminRoles } from '../lib/admin/adminRoleSweep'
 import { ChainSwitchRefused } from '../lib/chains/submitOn'
@@ -341,8 +341,9 @@ export function WalletProvider({ children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isConnected, address, walletClient?.account?.address, walletClient?.chain?.id, loginMethod])
 
-  // Auto-switch to Polygon (PRIMARY_CHAIN_ID) when the wallet connects on an
-  // unsupported chain. If the switch fails, show a network error instead.
+  // Auto-switch to the BUILD's network (`getCurrentChainId()`) when the wallet connects on an
+  // unsupported chain. If the switch fails, show a network error instead. Never the primary
+  // network: in a testnet build that is a mainnet.
   //
   // This is unchanged in intent — it just finally RUNS. `chainId` used to come from wagmi's
   // config state, which can only ever hold a configured chain, and every configured chain is
@@ -373,13 +374,14 @@ export function WalletProvider({ children }) {
     if (autoSwitchedFrom.current === chainId) return
     autoSwitchedFrom.current = chainId
     // Wallet is on an unsupported chain — try switching automatically
+    const buildChainId = getCurrentChainId()
     switchChain(
-      { chainId: PRIMARY_CHAIN_ID },
+      { chainId: buildChainId },
       {
         onError: () => {
-          const primary = getNetwork(PRIMARY_CHAIN_ID)
+          const home = getNetwork(buildChainId)
           setNetworkError(
-            `Please switch to ${primary?.name || 'Polygon'} in your wallet.`
+            `Please switch to ${home?.name || 'a supported network'} in your wallet.`
           )
         },
       }
@@ -762,14 +764,12 @@ export function WalletProvider({ children }) {
     }
   }, [disconnect, disconnectAsync, connectors, activeConnector])
 
-  // Switch to the configured primary network (Polygon Amoy). Invoked from
-  // the network-error banner / "Switch Network" button when the user is on
-  // an unsupported chain.
-  // `targetChainId` defaults to the app's home network, so every existing call site is
-  // unchanged. Spec 071 needs an explicit target: a membership purchase must settle on the
+  // Switch to the build's network. Invoked from the network-error banner / "Switch Network"
+  // button when the user is on an unsupported chain.
+  // `targetChainId` defaults to the build's network. Spec 071 needs an explicit target: a membership purchase must settle on the
   // REFERENCE chain (FR-006), which is not necessarily where the app happens to be homed.
-  const switchNetwork = useCallback(async (targetChainId = PRIMARY_CHAIN_ID) => {
-    const target = Number(targetChainId) || PRIMARY_CHAIN_ID
+  const switchNetwork = useCallback(async (targetChainId) => {
+    const target = Number(targetChainId) || getCurrentChainId()
     try {
       // The ASYNC mutate, awaited: the old `switchChain` (mutate) resolved immediately, so every
       // `await switchNetwork(...)` in the app returned BEFORE the wallet had changed chains, a
