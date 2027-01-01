@@ -241,6 +241,11 @@ Session 2027-01-01:
 - **Bridge**: research first. No bridge could be confirmed as operating for Ethereum Classic, so the
   edition ships without one. A separate spec surveys candidates against FR-011 and FR-012 and
   proposes one.
+- **Wager terms without IPFS** (owner decision, 2027-01-01): a deployment with no IPFS upload
+  endpoint stores a wager's terms on the network, still encrypted, as a message of at most 280
+  bytes. No pinning account is bundled, because it needs an API key. An upload endpoint stays
+  optional configuration, and where one is set terms go to IPFS as before. This is what lets
+  creating a wager meet FR-017. Format and limits: `contracts/inline-terms.md`.
 
 ### Key Entities
 

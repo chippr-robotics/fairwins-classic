@@ -8,7 +8,7 @@ import MarketAcceptanceModal from '../components/fairwins/MarketAcceptanceModal'
 import { WAGER_REGISTRY_ABI } from '../abis/WagerRegistry'
 import { getContractAddressForChain, DEPLOYED_CONTRACTS } from '../config/contracts'
 import { WAGER_DEFAULTS, deriveWagerType } from '../constants/wagerDefaults'
-import { parseEncryptedIpfsReference } from '../utils/ipfsService'
+import { readTermsReference } from '../utils/wagerTerms'
 import './MarketAcceptancePage.css'
 
 const Status = { None: 0, Open: 1, Active: 2, Resolved: 3, Cancelled: 4, Refunded: 5 }
@@ -24,22 +24,6 @@ function tokenInfo(addr) {
   if (a === usdc) return { decimals: 6, symbol: 'USDC' }
   if (a === wmatic) return { decimals: 18, symbol: 'WPOL' }
   return { decimals: 18, symbol: 'tokens' }
-}
-
-function isEncryptedDescription(desc) {
-  if (!desc || typeof desc !== 'string') return false
-  const ipfsRef = parseEncryptedIpfsReference(desc)
-  if (ipfsRef.isIpfs) return true
-  try {
-    const parsed = JSON.parse(desc)
-    return parsed.version && parsed.algorithm && parsed.content
-  } catch { return false }
-}
-
-function getIpfsCid(desc) {
-  if (!desc || typeof desc !== 'string') return null
-  const ipfsRef = parseEncryptedIpfsReference(desc)
-  return ipfsRef.isIpfs ? ipfsRef.cid : null
 }
 
 /**
@@ -136,9 +120,10 @@ function MarketAcceptancePage() {
         const { type: wagerType, oddsMultiplier } = deriveWagerType(w.creatorStake, w.opponentStake)
 
         const rawDescription = w.metadataUri || ''
-        const ipfsRef = parseEncryptedIpfsReference(rawDescription)
-        const ipfsCid = ipfsRef.cid || getIpfsCid(rawDescription) || urlCid || null
-        const encrypted = ipfsRef.isIpfs || isEncryptedDescription(rawDescription) || Boolean(urlCid)
+        const terms = readTermsReference(rawDescription)
+        // A link's `cid` never stands in for terms the wager itself carries.
+        const ipfsCid = terms.inline ? null : terms.cid || urlCid || null
+        const encrypted = terms.kind !== 'plain' || Boolean(urlCid)
         const displayDescription = encrypted
           ? 'Encrypted Wager'
           : (rawDescription || `Wager #${marketId}`)

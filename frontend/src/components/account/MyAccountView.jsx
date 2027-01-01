@@ -18,7 +18,7 @@ import WalletUtilitiesPanel from './WalletUtilitiesPanel'
 import EmptyState from './EmptyState'
 import './MyAccountView.css'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
-import { hasIpfsStorage } from '../../config/externalServices'
+import { wagerTermsStorage } from '../../config/externalServices'
 
 /**
  * MyAccountView — the unified Account tab body (spec 074, replacing the
@@ -94,7 +94,7 @@ function MyAccountView() {
     navigate('/app')
   }
   // Spec 128: no "Create a wager" where this build cannot create one.
-  const createOffered = isSurfaceOffered('wager-create') && hasIpfsStorage()
+  const createOffered = isSurfaceOffered('wager-create') && wagerTermsStorage()
   const goCreate = createOffered ? () => navigate('/app') : undefined
 
   // The account selection (cards + view switcher) stays frozen at the top

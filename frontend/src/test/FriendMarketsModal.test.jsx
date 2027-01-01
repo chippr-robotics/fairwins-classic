@@ -39,6 +39,13 @@ vi.mock('../config/surfaceAvailability', async (importOriginal) => {
   }
 })
 
+// Spec 128: where new terms go. 'ipfs' for the default tenant, as the suite has always run.
+const termsStorage = vi.hoisted(() => ({ current: 'ipfs' }))
+vi.mock('../config/externalServices', async (importOriginal) => ({
+  ...(await importOriginal()),
+  wagerTermsStorage: () => termsStorage.current,
+}))
+
 // Mock wallet and network state
 let mockWalletState = {
   isConnected: true,
@@ -75,9 +82,10 @@ vi.mock('../hooks', () => {
 // 038 R1 — honest-state error when the opponent has no published key) can
 // override its resolved value for one call without touching every other test.
 const mockLookupOpponentKey = vi.hoisted(() => vi.fn().mockResolvedValue(new Uint8Array(32)))
+const mockCreateEncrypted = vi.hoisted(() => vi.fn())
 vi.mock('../hooks/useEncryption', () => ({
   useEncryption: () => ({
-    createEncrypted: vi.fn().mockResolvedValue({
+    createEncrypted: mockCreateEncrypted.mockResolvedValue({
       encrypted: true,
       envelope: { version: '1.0', recipients: [] },
       metadata: { name: 'test' }
@@ -655,6 +663,42 @@ describe('FriendMarketsModal', () => {
       await waitFor(() => {
         expect(screen.getByText(/opponent address is required/i)).toBeInTheDocument()
       })
+    })
+
+    describe('where terms are stored on the network (spec 128)', () => {
+      beforeEach(() => { termsStorage.current = 'inline' })
+      afterEach(() => { termsStorage.current = 'ipfs' })
+      const field = () => screen.getByLabelText(/what's the bet/i, { selector: 'input' })
+      const fill = async (text) => {
+        fireEvent.change(field(), { target: { value: text } })
+        await userEvent.type(screen.getByLabelText(/opponent address/i), '0xabcdef1234567890123456789012345678901234')
+        await userEvent.click(screen.getByRole('button', { name: /create wager/i }))
+      }
+
+      it('counts bytes, and refuses over the limit before anything is sealed or signed', async () => {
+        const onCreate = vi.fn()
+        renderWithProviders(<FriendMarketsModal {...defaultProps} onCreate={onCreate} />)
+        expect(field()).not.toHaveAttribute('maxlength')
+        expect(field()).toHaveAccessibleDescription(/0 of 280 bytes used.*stored permanently on the network/)
+        await fill('é'.repeat(141))
+        expect(screen.getAllByText(/Shorten this by 2 bytes/)).toHaveLength(1)
+        expect(mockCreateEncrypted).not.toHaveBeenCalled()
+        expect(onCreate).not.toHaveBeenCalled()
+      })
+
+      it('seals the description and nothing else', async () => {
+        const onCreate = vi.fn().mockResolvedValue({ id: 'w' })
+        renderWithProviders(<FriendMarketsModal {...defaultProps} onCreate={onCreate} />)
+        await fill('é'.repeat(140))
+        await waitFor(() => expect(onCreate).toHaveBeenCalled())
+        expect(mockCreateEncrypted.mock.calls[0][0]).toEqual({ description: 'é'.repeat(140) })
+      })
+    })
+
+    it('says nothing about the network where terms go to IPFS', () => {
+      renderWithProviders(<FriendMarketsModal {...defaultProps} />)
+      expect(screen.getByLabelText(/what's the bet/i, { selector: 'input' })).toHaveAttribute('maxlength', '200')
+      expect(screen.queryByText(/bytes used/)).not.toBeInTheDocument()
     })
 
     it('should submit form with valid data', async () => {

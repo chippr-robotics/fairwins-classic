@@ -13,6 +13,7 @@ import './FriendMarketsModal.css'
 import './OpenChallengeModal.css'
 import './TakeChallengePanel.css'
 import { IPFS_GATEWAY } from '../../constants/ipfs'
+import { TERMS_UNREADABLE_TEXT } from '../../utils/wagerTerms'
 import { linkOutAllowed } from '../../config/externalServices'
 
 /**
@@ -119,10 +120,10 @@ export default function TakeChallengePanel({ code, match, onClose, onBuyMembersh
         <label>The challenge</label>
         {found.termsUnavailable ? (
           <div className="oc-notice oc-notice--warn" role="alert">
-            Terms unavailable — {IPFS_GATEWAY
+            {found.termsUnreadable ? TERMS_UNREADABLE_TEXT : <>Terms unavailable — {IPFS_GATEWAY
               ? <>the encrypted details couldn&apos;t be retrieved.</>
-              : <>IPFS reading is turned off here, so the encrypted details cannot be read.</>} You can
-            still accept; the on-chain wager is unaffected. Keep your code to read the terms later.
+              : <>IPFS reading is turned off here, so the encrypted details cannot be read.</>}</>} You can
+            still accept; the on-chain wager is unaffected.{found.termsUnreadable ? '' : ' Keep your code to read the terms later.'}
           </div>
         ) : (
           <ChallengeText terms={found.terms} />

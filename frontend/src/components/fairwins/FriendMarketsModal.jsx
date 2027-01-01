@@ -19,6 +19,9 @@ import AddressScreenNotice from '../ui/AddressScreenNotice'
 import SaveAddressToast from '../ui/SaveAddressToast'
 import { isEnsName } from '../../utils/validation'
 import { getCurrentDocument } from '../../utils/legalDocs'
+import { inlineTermsProblem } from '../../utils/wagerTerms'
+import { wagerTermsStorage } from '../../config/externalServices'
+import InlineTermsNote from './InlineTermsNote'
 
 /**
  * The in-force Terms version bound into a new wager's encryption (Spec 007, FR-056/FR-058):
@@ -304,6 +307,7 @@ function FriendMarketsModal({
   // Built-in market creation handler used when no external onCreate is provided
   const { createFriendMarket } = useFriendMarketCreation()
   const handleCreate = onCreate || createFriendMarket
+  const inlineTerms = wagerTermsStorage() === 'inline'
 
   // Encryption hook for friend market privacy
   const {
@@ -713,6 +717,9 @@ function FriendMarketsModal({
       newErrors.description = 'Description is required'
     } else if (formData.description.length < 10) {
       newErrors.description = 'Description must be at least 10 characters'
+    } else if (wagerTermsStorage() === 'inline') {
+      const problem = inlineTermsProblem(formData.description)
+      if (problem) newErrors.description = problem
     }
 
     // Every supported wager type (1v1 and Offer) is a head-to-head bet with
@@ -909,7 +916,8 @@ function FriendMarketsModal({
       const stakeToken = getStakeTokenInfo()
 
       // Prepare market metadata for encryption
-      const marketMetadata = {
+      // Spec 128: terms stored on the network carry the text alone. The rest is on chain already.
+      const marketMetadata = inlineTerms ? { description: formData.description } : {
         name: formData.description,
         description: formData.description,
         marketType: friendMarketType,
@@ -1463,9 +1471,11 @@ function FriendMarketsModal({
                         placeholder="e.g., I'm betting YES that the Patriots win the Super Bowl"
                         disabled={submitting}
                         className={errors.description ? 'error' : ''}
-                        maxLength={200}
+                        maxLength={inlineTerms ? undefined : 200}
+                        aria-describedby={inlineTerms ? 'fm-description-note' : undefined}
                       />
-                      {errors.description && <span className="fm-error">{errors.description}</span>}
+                      {inlineTerms && <InlineTermsNote id="fm-description-note" text={formData.description} />}
+                      {errors.description && !(inlineTerms && inlineTermsProblem(formData.description)) && <span className="fm-error">{errors.description}</span>}
                     </div>
 
                     {(friendMarketType === 'oneVsOne' || friendMarketType === 'offer') && (

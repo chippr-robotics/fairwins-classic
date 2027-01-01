@@ -130,7 +130,7 @@ With nothing configured at build time:
 | Destination | When | Off switch |
 | :-- | :-- | :-- |
 | The host itself | Every chain read and every transaction | None |
-| A public IPFS gateway | Mordor only: loading a mini-app package or a wager's terms. Bytes are checked against the chain. | Build setting; or point it at a local gateway |
+| A public IPFS gateway | Mordor only: loading a mini-app package, or the terms of a wager that keeps them on IPFS. Wagers made by this build without an upload endpoint do not. Bytes are checked against the chain. | Build setting; or point it at a local gateway |
 | An endpoint the member saves | If the member sets their own RPC endpoint | The member's setting |
 | `connect.trezor.io` | Only after the member turns Trezor on, then on each connect or sign | Off by default |
 | The other network's public default endpoint | A bundle for one network also carries the other's: a 61 bundle has `rpc.mordor.etccooperative.org` and a 63 bundle `etc.etcdesktop.com`, used when the member's wallet is on that other network | The member's own endpoint for that network, or the build setting |

@@ -163,7 +163,7 @@ describe.each([61, 63])('classic on chain %i', (chainId) => {
     expect(foreignIn(text)).toEqual([])
   })
 
-  // The wager mode is read twice: as a bare RPC build, and with the storage that creating needs.
+  // The wager mode is read twice: as a bare RPC build, and with an upload endpoint.
   const modes = [['pay', {}], ['request', {}], ...(chainId === 61 ? [] : [['wager', {}], ['wager', SERVICE_ENV]])]
   it.each(modes)('home screen, %s %o', async (mode, services) => {
     await build(chainId, services)
@@ -173,7 +173,7 @@ describe.each([61, 63])('classic on chain %i', (chainId) => {
     render(<MemoryRouter initialEntries={[`/app?mode=${mode}`]}><HomeScreen /></MemoryRouter>)
     const text = spoken(document.body)
     if (mode === 'wager') {
-      expect(text.includes('Arbitrator')).toBe(services === SERVICE_ENV)
+      expect(text.includes('Arbitrator')).toBe(true)
       expect(text).not.toContain('Oracle Settles')
       // An edition that hides what it lacks does not mention the missing service either.
       expect(text).not.toContain('IPFS')

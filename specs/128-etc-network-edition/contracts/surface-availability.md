@@ -31,7 +31,7 @@ An id with no row throws. "Unknown" must not read as "available".
 | Feature id | Needs | Mordor 63 today | Ethereum Classic 61 today |
 |---|---|---|---|
 | `wagers` | contract `wagerRegistry` | available | absent |
-| `wager-create` (under `wagers`) | IPFS reading on, IPFS upload, contract `wagerRegistry` | with an upload endpoint | absent |
+| `wager-create` (under `wagers`) | somewhere to put encrypted terms (`inline-terms.md`), contract `wagerRegistry` | available | absent |
 | `pools` | contract `wagerPoolFactory` | available | absent |
 | `funding-pools` (under `pools`) | contract `fundingPoolFactory` | absent | absent |
 | `membership` | homeContract `membershipManager` | available | absent |
@@ -61,7 +61,8 @@ An id with no row throws. "Unknown" must not read as "available".
 "Available" in the two right-hand columns assumes the `classic` manifest enables the feature.
 
 IPFS reading is on unless a deployment sets `VITE_IPFS_GATEWAY=off`, which removes `miniapps`,
-`token-mint`, `clearpath`, `wager-create` and `backup` for every tenant. "With an upload endpoint"
+`token-mint`, `clearpath` and `backup` for every tenant. It removes `wager-create` only for a tenant
+with the built-in accounts, which never stores terms on the network. "With an upload endpoint"
 applies to a tenant with `settings.serviceAccounts: "deployment"`, such as `classic`: the deployment
 sets `VITE_IPFS_UPLOAD_API`. A tenant with the built-in accounts always has one.
 

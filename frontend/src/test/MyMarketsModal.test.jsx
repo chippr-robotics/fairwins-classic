@@ -27,8 +27,8 @@ vi.mock('../hooks/useWagerActivity', () => ({
 
 // The acceptance flow has its own tests; here only what My Wagers does once it succeeds matters.
 vi.mock('../components/fairwins/MarketAcceptanceModal', () => ({
-  default: ({ marketId, onAccepted }) => (
-    <button type="button" onClick={() => onAccepted(marketId)}>Accept lands</button>
+  default: ({ marketId, marketData, onAccepted }) => (
+    <button type="button" data-terms={marketData?.rawDescription} onClick={() => onAccepted(marketId)}>Accept lands</button>
   ),
 }))
 
@@ -871,6 +871,12 @@ describe('MyMarketsModal', () => {
       return user
     }
 
+    it('offers no retry for terms stored on the network that cannot be read (spec 128)', async () => {
+      await openFailedEncryptedDetail({ termsUnreadable: true })
+      expect(await screen.findByText(/these terms could not be read/i)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /try again|decrypt wager details/i })).not.toBeInTheDocument()
+    })
+
     it('shows a "terms unavailable" state with a retry when decryption fails', async () => {
       await openFailedEncryptedDetail({ decryptionError: 'Signature rejected' })
       expect(await screen.findByText(/terms unavailable/i)).toBeInTheDocument()
@@ -1513,6 +1519,13 @@ describe('MyMarketsModal', () => {
         expect(refresh).not.toHaveBeenCalled()
         await user.click(await screen.findByRole('button', { name: 'Accept lands' }))
         expect(refresh).toHaveBeenCalledTimes(1)
+      })
+
+      it('an offer whose terms are on the network is handed over with them (spec 128)', async () => {
+        const termsReference = 'encrypted:inline:v1:AQ'
+        const { user } = await openRow({ ...offer, creator: other, opponent: me, isEncrypted: true, termsReference }, /participating/i)
+        await user.click(await screen.findByRole('button', { name: /^view offer$/i }))
+        expect(await screen.findByRole('button', { name: 'Accept lands' })).toHaveAttribute('data-terms', termsReference)
       })
 
       it('an offer is withdrawn', async () => {

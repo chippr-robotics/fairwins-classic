@@ -5,7 +5,7 @@ import { useWagerActivityOptional } from '../../hooks/useWagerActivity'
 import { SHOW_ALL_ORACLE_MODELS } from '../../constants/wagerDefaults'
 import FriendMarketsModal from './FriendMarketsModal'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
-import { hasIpfsStorage, linkOutAllowed, NO_IPFS_STORAGE_TEXT } from '../../config/externalServices'
+import { wagerTermsStorage, linkOutAllowed, NO_IPFS_STORAGE_TEXT } from '../../config/externalServices'
 import GroupPoolModal from './GroupPoolModal'
 import QRScanner from '../ui/QRScanner'
 import Badge from '../ui/Badge'
@@ -121,8 +121,8 @@ const OTHER_TYPES = [
     icon: icon(PEOPLE),
   },
 ].filter((action) => {
-  // Spec 128: every 1v1 wager made here uploads its encrypted terms first.
-  if (CREATE_ACTIONS[action.id] && !(isSurfaceOffered('wager-create') && hasIpfsStorage())) return false
+  // Spec 128: every 1v1 wager made here needs somewhere to put its encrypted terms.
+  if (CREATE_ACTIONS[action.id] && !(isSurfaceOffered('wager-create') && wagerTermsStorage())) return false
   if (action.id === 'create-pool') return isSurfaceOffered('pools')
   // Spec 128: with no Predict and no other model exposed there is no oracle to settle from.
   if (action.id === 'create-1v1-oracle') return isSurfaceOffered('predict') || SHOW_ALL_ORACLE_MODELS
@@ -197,7 +197,7 @@ export default function WagerActions({ onOpenLookup, onOpenMyWagers }) {
 
   return (
     <>
-      {isSurfaceOffered('wager-create') && (hasIpfsStorage() ? (
+      {isSurfaceOffered('wager-create') && (wagerTermsStorage() ? (
         <p className="home-wager-note">
           Anyone you give the four words to can take the other side, for an equal stake. The contract holds
           both stakes, and you can reclaim yours if the wager is never accepted or resolved. Creating an open
