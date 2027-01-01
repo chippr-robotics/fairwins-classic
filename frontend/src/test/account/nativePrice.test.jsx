@@ -3,7 +3,7 @@
  * coin is priced from the portfolio's on-chain ladder, and with no source it has no value.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 
 const h = vi.hoisted(() => ({ read: null }))
 
@@ -29,7 +29,6 @@ const unreadable = async () => {
   throw new Error('unreadable')
 }
 const never = () => new Promise(() => {})
-
 const renderPrice = (chainId) =>
   renderHook((props) => usePriceConversion(props), { initialProps: { chainId } })
 
@@ -102,5 +101,20 @@ describe('usePriceConversion on a chain whose coin is not POL', () => {
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(result.current.nativeUsdRate).toBeNull()
     expect(result.current.loading).toBe(false)
+  })
+})
+
+describe('an on-chain price read that never answers', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('stops loading at the deadline, with no price', async () => {
+    vi.useFakeTimers()
+    h.read = vi.fn(never)
+    const { result } = renderPrice(ETH)
+    await act(() => vi.advanceTimersByTimeAsync(9_999))
+    expect(result.current.loading).toBe(true)
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(result.current.loading).toBe(false)
+    expect(result.current.convertToUsd(1)).toBeNull()
   })
 })

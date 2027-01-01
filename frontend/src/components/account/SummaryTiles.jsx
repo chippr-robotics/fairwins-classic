@@ -28,6 +28,7 @@ function SummaryTiles({ summary, isEmpty }) {
   // One clause per reason a coin is missing from the figure.
   const missing = [
     ['not priced', unpriced],
+    ['loading price', s.walletPricePending || []],
     ['balance not read', s.walletUnread || []],
   ]
     .filter(([, symbols]) => symbols.length)

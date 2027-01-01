@@ -74,6 +74,19 @@ describe('SummaryTiles — a balance with no price', () => {
     expect(balanceTile().textContent).toContain('balance not read: ETH')
   })
 
+  it('says a price is still loading, which is not the same as not priced', () => {
+    render(<SummaryTiles summary={{ ...summary, walletBalanceUsd: null, walletPricePending: ['POL'] }} />)
+    expect(balanceTile().textContent).toContain('—')
+    expect(balanceTile().textContent).not.toContain('$')
+    expect(balanceTile().textContent).toContain('loading price: POL')
+    expect(balanceTile().textContent).not.toContain('not priced')
+  })
+
+  it('names a loading price on a partial total', () => {
+    render(<SummaryTiles summary={{ ...summary, walletBalanceUsd: 25, walletPricePending: ['POL'] }} />)
+    expect(balanceTile().textContent).toContain('excludes POL (loading price)')
+  })
+
   it('names both reasons on a partial total', () => {
     render(
       <SummaryTiles summary={{ ...summary, walletBalanceUsd: 25, walletUnpriced: ['ETC'], walletUnread: ['ETH'] }} />,

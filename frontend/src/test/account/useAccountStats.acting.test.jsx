@@ -34,24 +34,27 @@ vi.mock('../../hooks/useWalletManagement', () => ({
   useWallet: () => walletState,
 }))
 let priceOf = (n) => Number(n) || 0
+let priceLoading = false
+// One identity across renders, as the real hook keeps it while the rate does not change.
+const convertToUsd = (n) => priceOf(n)
 const priceHookArgs = []
 const priceHook = (options) => {
   priceHookArgs.push(options)
-  return { convertToUsd: (n) => priceOf(n) }
+  return { convertToUsd, loading: priceLoading }
 }
 vi.mock('../../hooks/usePriceConversion', () => ({
   default: (options) => priceHook(options),
   usePriceConversion: (options) => priceHook(options),
 }))
+// No stable token by default → the ERC-20 read path stays out of the acting-account tests.
+let stableAddress = null
 vi.mock('../../hooks/useChainTokens', () => ({
-  useChainTokens: () => ({
-    native: 'MATIC',
-    stable: 'USDC',
-    // No stable token configured → the ERC-20 read path stays out of this
-    // test's way; the native-balance path is what the contract covers.
-    stableAddress: null,
-    stableDecimals: 6,
-  }),
+  useChainTokens: () => ({ native: 'MATIC', stable: 'USDC', stableAddress, stableDecimals: 6 }),
+}))
+const readContract = vi.fn()
+vi.mock('../../lib/chains/readContract', async (importOriginal) => ({
+  ...(await importOriginal()),
+  readContract: (...args) => readContract(...args),
 }))
 vi.mock('../../data/wagers/WagerRepository', () => ({
   getDefaultWagerRepository: () => ({ listMyWagers }),
@@ -75,6 +78,9 @@ beforeEach(() => {
   vi.clearAllMocks()
   priceOf = (n) => Number(n) || 0
   priceHookArgs.length = 0
+  priceLoading = false
+  stableAddress = null
+  readContract.mockReset()
   walletState = {
     address: CONNECTED,
     chainId: 137,
@@ -354,4 +360,42 @@ describe('useAccountStats — a balance and its price are for the same chain', (
     expect(result.current.summary.walletBalanceUsd).toBeNull()
     expect(result.current.summary.walletUnread).toEqual(['MATIC'])
   })
+})
+
+describe('useAccountStats — what the wallet total leaves out', () => {
+  const noPrice = () => {
+    priceOf = () => null
+  }
+
+  it('a price still being read is pending, not "not priced"', async () => {
+    noPrice()
+    priceLoading = true
+    const { result } = renderHook(() => useAccountStats())
+    expect(result.current.summary.walletPricePending).toEqual(['MATIC'])
+    expect(result.current.summary.walletUnpriced).toEqual([])
+    expect(result.current.summary.walletBalanceUsd).toBeNull()
+  })
+
+  it('a pending price that arrives is counted', async () => {
+    noPrice()
+    priceLoading = true
+    const { result, rerender } = renderHook(() => useAccountStats())
+    priceOf = (n) => n * 2
+    priceLoading = false
+    rerender()
+    expect(result.current.summary.walletBalanceUsd).toBe(10)
+    expect(result.current.summary.walletPricePending).toEqual([])
+  })
+
+  it('a price read that finishes with no source is "not priced"', async () => {
+    noPrice()
+    priceLoading = true
+    const { result, rerender } = renderHook(() => useAccountStats())
+    priceLoading = false
+    rerender()
+    expect(result.current.summary.walletUnpriced).toEqual(['MATIC'])
+    expect(result.current.summary.walletPricePending).toEqual([])
+    expect(result.current.summary.walletBalanceUsd).toBeNull()
+  })
+
 })

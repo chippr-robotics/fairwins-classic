@@ -138,7 +138,7 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
     String(accountAddress).toLowerCase() !== String(connectedAddress).toLowerCase(),
   )
   // Priced for the chain the balance is read on, never for the build's home.
-  const { convertToUsd } = usePriceConversion({ chainId })
+  const { convertToUsd, loading: priceLoading } = usePriceConversion({ chainId })
   const tokens = useChainTokens()
 
   const [range, setRange] = useState(initialRange)
@@ -329,11 +329,13 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
 
   // ---- Wallet balance (USD) ----
   // A row with no price carries `usdValue: null`, is left out of the total and is named in
-  // `walletUnpriced`. A coin whose balance has not been read on this chain has no row and is
-  // named in `walletUnread`. A total with nothing else in it is `null`, never $0.
-  const { walletBalanceUsd, walletBalances, walletUnpriced, walletUnread } = useMemo(() => {
+  // `walletUnpriced`, or in `walletPricePending` while its price is still being read. A coin whose
+  // balance has not been read on this chain has no row and is named in `walletUnread`. A total
+  // with nothing else in it is `null`, never $0.
+  const { walletBalanceUsd, walletBalances, walletUnpriced, walletPricePending, walletUnread } = useMemo(() => {
     const rows = []
     const unpriced = []
+    const pending = []
     const unread = []
     let usd = 0
     // Acting override: the context's native balance belongs to the CONNECTED
@@ -352,7 +354,7 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
       const symbol = tokens.native || 'NATIVE'
       const quoted = convertToUsd(nativeAmt)
       const nUsd = quoted != null && Number.isFinite(Number(quoted)) ? Number(quoted) : null
-      if (nUsd == null) unpriced.push(symbol)
+      if (nUsd == null) (priceLoading ? pending : unpriced).push(symbol)
       else usd += nUsd
       rows.push({ symbol, amount: nativeAmt, usdValue: nUsd })
     }
@@ -363,9 +365,15 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
       usd += stableAmt
       rows.push({ symbol: tokens.stable || 'STABLE', amount: stableAmt, usdValue: stableAmt })
     }
-    const total = unpriced.length + unread.length > 0 && usd === 0 ? null : usd
-    return { walletBalanceUsd: total, walletBalances: rows, walletUnpriced: unpriced, walletUnread: unread }
-  }, [balances, chainId, convertToUsd, stableBalance, actingNativeBalance, isActingOverride, tokens.native, tokens.stable])
+    const total = unpriced.length + pending.length + unread.length > 0 && usd === 0 ? null : usd
+    return {
+      walletBalanceUsd: total,
+      walletBalances: rows,
+      walletUnpriced: unpriced,
+      walletPricePending: pending,
+      walletUnread: unread,
+    }
+  }, [balances, chainId, convertToUsd, priceLoading, stableBalance, actingNativeBalance, isActingOverride, tokens.native, tokens.stable])
 
   // ---- Derived view models ----
   // Keyed by chain AND id (spec 092 FR-007): wager #12 on Polygon and wager
@@ -391,9 +399,10 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
         walletBalanceUsd,
         walletBalances,
         walletUnpriced,
+        walletPricePending,
         walletUnread,
       }),
-    [wagers, valuedTransfers, address, walletBalanceUsd, walletBalances, walletUnpriced, walletUnread],
+    [wagers, valuedTransfers, address, walletBalanceUsd, walletBalances, walletUnpriced, walletPricePending, walletUnread],
   )
 
   const settledTransfers = useMemo(

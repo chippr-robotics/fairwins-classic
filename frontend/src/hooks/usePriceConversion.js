@@ -5,6 +5,14 @@ import { getPortfolioRegistry, getPortfolioChainIds } from '../config/assetTaxon
 import { fetchPortfolioPrices, underlyingSymbolOf } from '../lib/portfolio/prices'
 
 const REFRESH_MS = 300000
+// The on-chain reads have no timeout of their own; past this the coin counts as not priced.
+const ONCHAIN_DEADLINE_MS = 10_000
+
+function withDeadline(promise, ms) {
+  let timer
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), ms) })
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer))
+}
 
 /**
  * USD price of `chainId`'s native coin from the portfolio's on-chain ladder (Chainlink feed,
@@ -108,7 +116,7 @@ function usePriceConversion({ chainId } = {}) {
   // chain is dropped, or it would replace this chain's result.
   const fetchOnchainPrice = useCallback(async (isCurrent) => {
     if (!readsOnchain) return
-    const usd = await readOnchainNativeUsd(targetChainId, symbol)
+    const usd = await withDeadline(readOnchainNativeUsd(targetChainId, symbol), ONCHAIN_DEADLINE_MS)
     if (typeof isCurrent === 'function' && !isCurrent()) return
     setOnchain({ chainId: targetChainId, usd })
     if (usd != null) setLastUpdate(new Date())
