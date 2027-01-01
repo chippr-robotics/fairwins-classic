@@ -4,6 +4,10 @@ FairWins is a peer-to-peer wager management layer: smart contracts that escrow
 stakes and resolve wagers from external oracles (Polymarket, Chainlink, UMA),
 plus a React frontend and a subgraph for indexing.
 
+**This repository is the Ethereum Classic edition, a fork of `chippr-robotics/fairwins-platform`.**
+Read `docs/developer-guide/classic-fork.md` before anything below: here the trunk is `main`,
+`staging` only mirrors the platform, and spec numbers and backlog claims are still made in the platform.
+
 ## Spec-driven development (Spec Kit)
 
 This repo uses [Spec Kit](https://github.com/github/spec-kit) to add features in a

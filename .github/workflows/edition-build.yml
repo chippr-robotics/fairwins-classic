@@ -1,0 +1,114 @@
+name: Edition Build
+
+# The Ethereum Classic edition (spec 128) is a second build of this tree: tenant `classic`, bounded
+# to Ethereum Classic (61) and Mordor (63). Every other job builds and tests the default tenant, so
+# without this one a change could break the edition's build and still merge green.
+#
+# Its own file rather than a job in test.yml: the platform does not have this tenant, and a file
+# the platform does not have cannot conflict when its workflows are merged in.
+#
+# NO `branches:` filter on pull_request (test/config/CiGates.test.js forbids one).
+# No `continue-on-error` anywhere below (constitution IV).
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Edition builds for ${{ matrix.network }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        network: [61, 63]
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    env:
+      VITE_TENANT_ID: classic
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'package-lock.json'  # single root lockfile (spec 075)
+
+      - name: Install frontend dependencies
+        run: npm ci --workspace frontend --include-workspace-root=false
+        working-directory: .  # root install; the child has no lockfile (spec 075)
+
+      # `--mode development`: the tenant's lifecycle is `draft`, and the tenant plugin refuses a
+      # production build of a tenant that is not `live`. Drop the flag when the lifecycle changes.
+      - name: Build the edition
+        env:
+          VITE_NETWORK_ID: ${{ matrix.network }}
+        run: npx vite build --mode development
+
+      - name: No emulator rail in the bundle
+        run: npm run check:no-emulator
+
+  # The bound is only a bound if a build outside it fails. Asserted on the message, because a build
+  # that fails for some other reason would pass a check on the exit code alone.
+  refuses-other-networks:
+    name: Edition refuses a network it does not list
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'package-lock.json'
+
+      - name: Install frontend dependencies
+        run: npm ci --workspace frontend --include-workspace-root=false
+        working-directory: .
+
+      - name: A build for Polygon is refused by the tenant's network list
+        env:
+          VITE_TENANT_ID: classic
+          VITE_NETWORK_ID: '137'
+        run: |
+          set -uo pipefail
+          status=0
+          npx vite build --mode development --outDir "$RUNNER_TEMP/dist-137" > "$RUNNER_TEMP/build-137.log" 2>&1 || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "::error::The classic tenant built for network 137, which it does not list."
+            exit 1
+          fi
+          if ! grep -qF "VITE_NETWORK_ID=137 is not one of tenant \"classic\"'s networks" "$RUNNER_TEMP/build-137.log"; then
+            tail -n 40 "$RUNNER_TEMP/build-137.log"
+            echo "::error::The build for 137 failed, but not because of the tenant's network list."
+            exit 1
+          fi
+          echo "Refused as expected:"
+          grep -F "is not one of tenant" "$RUNNER_TEMP/build-137.log" | head -n 1
