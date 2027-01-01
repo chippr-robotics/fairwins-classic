@@ -98,7 +98,7 @@ jobs:
             core.setOutput('head_sha', pr.head.sha);
 
       - name: Download the reviewed plan
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: tfplan-${{ matrix.environment }}
           path: infra/terraform/environments/${{ matrix.environment }}
