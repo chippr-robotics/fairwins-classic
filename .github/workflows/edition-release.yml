@@ -123,6 +123,9 @@ jobs:
     if: github.repository == 'chippr-robotics/fairwins-classic' && inputs.dry_run == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Lets the owner require a reviewer: Settings, Environments, edition-release. Without that
+    # setting it gates nothing; GitHub creates the environment, unprotected, on the first run.
+    environment: edition-release
     permissions:
       contents: write        # the tag and the release
       id-token: write        # Sigstore certificate for the provenance attestation
@@ -160,33 +163,36 @@ jobs:
           node scripts/edition/verify-packages.js --dir "$RUNNER_TEMP/packages" --commit "$GITHUB_SHA" \
             --version "$VERSION" --release true --chains 61,63
 
-      - name: The tag must not exist
+      - name: Neither the tag nor a release for it may exist
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -uo pipefail
+          set -euo pipefail
+          tag="classic-v$VERSION"
           status=0
-          git ls-remote --exit-code --tags origin "refs/tags/classic-v$VERSION" || status=$?
+          git ls-remote --exit-code --tags origin "refs/tags/$tag" || status=$?
           # --exit-code: 0 found, 2 not found. Anything else means the remote could not be read.
           if [ "$status" -ne 2 ]; then
-            echo "::error::classic-v$VERSION exists, or the remote could not be read (status $status)."
+            echo "::error::$tag exists, or the remote could not be read (status $status)."
+            exit 1
+          fi
+          # Drafts have no tag, and are listed only to a token with contents: write.
+          drafts="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$tag\") | .id")"
+          if [ -n "$drafts" ]; then
+            echo "::error::A release for $tag is left over from an earlier run. Delete the draft" \
+              "(gh release delete $tag --repo $GITHUB_REPOSITORY --yes, once per draft) and dispatch again."
             exit 1
           fi
 
-      # Before the tag, so a failure here leaves nothing that cannot be undone.
+      # Before anything is created, so a failure here leaves nothing behind.
       - name: Attest build provenance
         uses: actions/attest@v4
         with:
           subject-path: ${{ runner.temp }}/packages/*.tar.gz
 
-      - name: Create the tag
-        run: |
-          set -euo pipefail
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git tag -a "classic-v$VERSION" -m "FairWins Classic $VERSION" "$GITHUB_SHA"
-          git push origin "refs/tags/classic-v$VERSION"
-
-      # --repo is explicit: in a fork, gh may otherwise act on the parent repository.
-      - name: Create the release
+      # A draft has no tag. The tag is made by publishing, so it cannot exist without its release.
+      # --repo is explicit everywhere: in a fork, gh may otherwise act on the parent repository.
+      - name: Create a draft release with the assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -200,6 +206,37 @@ jobs:
             cat "$RUNNER_TEMP/packages/SHA256SUMS"
             echo '```'
           } > "$RUNNER_TEMP/notes.md"
-          gh release create "classic-v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag \
+          gh release create "classic-v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
             --title "FairWins Classic $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
             "$RUNNER_TEMP"/packages/*.tar.gz "$RUNNER_TEMP/packages/SHA256SUMS"
+
+      - name: Check the draft's assets by downloading them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download "classic-v$VERSION" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/draft"
+          # Same names, then every digest against the sums that were built and verified.
+          diff <(ls -A "$RUNNER_TEMP/packages") <(ls -A "$RUNNER_TEMP/draft")
+          cmp "$RUNNER_TEMP/packages/SHA256SUMS" "$RUNNER_TEMP/draft/SHA256SUMS"
+          (cd "$RUNNER_TEMP/draft" && sha256sum -c --strict SHA256SUMS)
+
+      - name: Publish, which creates the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="classic-v$VERSION"
+          # If the tag is there already, publishing would attach the release to it and ignore --target.
+          status=0
+          git ls-remote --exit-code --tags origin "refs/tags/$tag" || status=$?
+          if [ "$status" -ne 2 ]; then
+            echo "::error::$tag appeared while the draft was being prepared (status $status). Nothing was published."
+            exit 1
+          fi
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --target "$GITHUB_SHA"
+          published="$(git ls-remote --exit-code --tags origin "refs/tags/$tag" | cut -f1)"
+          if [ "$published" != "$GITHUB_SHA" ]; then
+            echo "::error::$tag points at $published, not at the built commit $GITHUB_SHA."
+            exit 1
+          fi
