@@ -355,8 +355,16 @@ describe('a node repointed while the app is open', () => {
   it('is under way before anything else that listens for the tab coming back', async () => {
     const app = await load(ETC)
     const seen = []
-    // Registered before the notice, as another library's focus refetch may be.
-    const other = () => seen.push(app.check.getNodeVerdict(ETC) && RAILS.viem(app, ETC).catch(() => 'refused'))
+    // Registered before the notice, as another library's focus refetch may be, and reaching the
+    // check in the same tick (the rails reach it later, after the notice's listener has run).
+    const read = () =>
+      app.check.nodeCheckedFetch(ETC)(window.location.origin, {
+        method: 'POST',
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber' }),
+      })
+    const other = () => {
+      if (app.check.getNodeVerdict(ETC)) seen.push(read().then(() => 'sent', () => 'refused'))
+    }
     document.addEventListener('visibilitychange', other)
     try {
       const { default: NodeCheckNotice } = await import('../../components/network/NodeCheckNotice')
