@@ -12,13 +12,16 @@ import { NATIVE_CAPABILITIES, passkeyKeyGap } from '../../lib/native/runtime'
 import NativeCapabilityNotice from '../native/NativeCapabilityNotice'
 import { useEncryption } from '../../hooks/useEncryption'
 import { fetchEncryptedEnvelope } from '../../utils/ipfsService'
-import { readTermsReference, TERMS_UNREADABLE_TEXT } from '../../utils/wagerTerms'
+import { readTermsReference } from '../../utils/termsReference'
+import { isEnvelopeShaped, readTermsBody, TERMS_UNREADABLE_TEXT, TermsUnreadableError } from '../../utils/termsBody'
 import { IPFS_GATEWAY } from '../../constants/ipfs'
 import {
   deriveXWingKeyPairFromSignature,
   decryptEnvelopeXWing,
   decryptEnvelope as decryptEnvelopeX25519,
   deriveKeyPairFromSignature,
+  isCodeEnvelope,
+  isEncryptedEnvelope,
   isXWingEnvelope,
 } from '../../utils/crypto/envelopeEncryption'
 import { DEX_ADDRESSES } from '../../constants/dex'
@@ -223,12 +226,13 @@ function MarketAcceptanceModal({
     try {
       if (isXWingEnvelope(envelope)) {
         const { secretKey } = deriveXWingKeyPairFromSignature(sig)
-        return decryptEnvelopeXWing(envelope, marketData.creator, secretKey)
+        return readTermsBody(decryptEnvelopeXWing(envelope, marketData.creator, secretKey))
       } else {
         const { privateKey } = deriveKeyPairFromSignature(sig)
-        return decryptEnvelopeX25519(envelope, marketData.creator, privateKey)
+        return readTermsBody(decryptEnvelopeX25519(envelope, marketData.creator, privateKey))
       }
     } catch (err) {
+      if (err instanceof TermsUnreadableError) throw err
       console.warn('[acceptance] Legacy shared signature decryption failed:', err.message)
       return null
     }
@@ -272,7 +276,7 @@ function MarketAcceptanceModal({
         }
       } catch (err) {
         console.error('Failed to decrypt wager:', err)
-        setDecryptionError('Failed to decrypt wager content')
+        setDecryptionError(err instanceof TermsUnreadableError ? err.message : 'Failed to decrypt wager content')
         setIsDecrypting(false)
       }
     }
@@ -737,8 +741,12 @@ function MarketAcceptanceModal({
   const isExpired = timeRemaining <= 0
   // Require decryption before accepting encrypted wagers (proper consideration)
   const needsDecryption = marketData?.isEncrypted && !decryptedDescription
-  const termsUnreadable = Boolean(marketData?.isEncrypted) &&
-    readTermsReference(marketData.rawDescription).kind === 'unreadable'
+  // What is stored, what was fetched, or what was inside it. None is helped by another signature.
+  const termsUnreadable = Boolean(marketData?.isEncrypted) && (
+    readTermsReference(marketData.rawDescription).kind === 'unreadable' ||
+    (isEnvelopeShaped(resolvedEnvelope) && !isEncryptedEnvelope(resolvedEnvelope) && !isCodeEnvelope(resolvedEnvelope)) ||
+    decryptionError === TERMS_UNREADABLE_TEXT
+  )
   const canAccept = isConnected && !hasAlreadyAccepted && !isExpired && (isParticipant || isArbitrator) && !needsDecryption
 
   // Calculate total pot for display

@@ -19,7 +19,7 @@ import UniversalAssetSelect from '../ui/UniversalAssetSelect'
 import PolymarketBrowser from './PolymarketBrowser'
 import ClaimCodeResultPanel from './ClaimCodeResultPanel'
 import InlineTermsNote from './InlineTermsNote'
-import { inlineTermsProblem } from '../../utils/wagerTerms'
+import { inlineMarketProblem, inlineTermsProblem } from '../../utils/wagerTerms'
 import { toDatetimeLocal, fromDatetimeLocal, HOUR_MS } from './wagerTimeline'
 import { deriveOracleChallengeTimeline } from '../../lib/openChallenge/oracleTimeline'
 import PillSelect from '../ui/PillSelect'
@@ -178,22 +178,38 @@ function CreateChallengeForm({
     [market, nowMs]
   )
   const sideName = (idx) => market?.outcomes?.[Number(idx)]?.name || (String(idx) === '0' ? 'YES' : 'NO')
-  const composedDescription = market && side !== ''
-    ? `${market.question} — creator takes ${sideName(side)} · settled automatically by Polymarket`
-    : ''
+  // Sealed with the description so a code-holder can read the bet even when live market
+  // data is unreachable (D4/FR-014).
+  const oracleTerms = useMemo(() => (market && side !== ''
+    ? {
+        description: `${market.question} — creator takes ${sideName(side)} · settled automatically by Polymarket`,
+        oracle: {
+          source: 'polymarket',
+          conditionId: market.conditionId,
+          question: market.question,
+          outcomes: [sideName(0), sideName(1)],
+          creatorSide: Number(side),
+          endDate: market.endDate,
+          slug: market.slug || null,
+        },
+      }
+    : null), [market, side]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const incompleteLock = useIncompleteLock(
     JSON.stringify([description, stake, selectedAssetKey, resolutionType, arbitrator, market?.conditionId ?? null, side]),
   )
 
-  // Terms carried on the network have a byte limit; the field then takes any text and says so.
+  // Terms carried on the network have a byte limit. What the member types is limited and counted;
+  // what the app writes from a market is limited only by what one wager can carry.
   const inlineTerms = wagerTermsStorage() === 'inline'
-  const termsProblem = inlineTerms && !isOracle ? inlineTermsProblem(description.trim()) : null
+  let termsProblem = null
+  if (inlineTerms && !isOracle) termsProblem = inlineTermsProblem(description.trim())
+  else if (inlineTerms && oracleTerms) termsProblem = inlineMarketProblem(oracleTerms)
 
-  const canCreate = !incompleteLock.locked && Number(stake) > 0 && !busy && Boolean(stakeAsset) && !chainGateActive && (
+  const canCreate = !incompleteLock.locked && !termsProblem && Number(stake) > 0 && !busy && Boolean(stakeAsset) && !chainGateActive && (
     isOracle
       ? Boolean(market && oracleTimeline?.eligible && side !== '')
-      : (description.trim().length > 0 && !termsProblem && arbitratorValid && deadlinesValid)
+      : (description.trim().length > 0 && arbitratorValid && deadlinesValid)
   )
 
   // The accept/resolve windows use sensible defaults (48h to take · +7d to settle) and are no
@@ -261,7 +277,7 @@ function CreateChallengeForm({
       const stakeTokenAddress = stakeAsset?.address || undefined
       const payload = isOracle
         ? {
-            description: composedDescription,
+            description: oracleTerms.description,
             stake: cleanStake,
             token: stakeTokenAddress,
             resolutionType: OPEN_RESOLUTION_TYPES.Polymarket,
@@ -269,17 +285,7 @@ function CreateChallengeForm({
             creatorIsYes: side === '0',
             acceptDeadline: Math.floor(oracleTimeline.acceptDeadlineMs / 1000),
             resolveDeadline: Math.floor(oracleTimeline.resolveDeadlineMs / 1000),
-            // Sealed market metadata so a code-holder can read the bet even when
-            // live market data is unreachable (D4/FR-014).
-            oracleMeta: {
-              source: 'polymarket',
-              conditionId: market.conditionId,
-              question: market.question,
-              outcomes: [sideName(0), sideName(1)],
-              creatorSide: Number(side),
-              endDate: market.endDate,
-              slug: market.slug || null,
-            },
+            oracleMeta: oracleTerms.oracle,
           }
         : {
             description: description.trim(),
@@ -298,7 +304,7 @@ function CreateChallengeForm({
     } finally {
       setProgress(null)
     }
-  }, [isConnected, onConnect, isOracle, composedDescription, stake, stakeAsset, market, side, oracleTimeline, description, resolutionType, isThirdParty, arbitratorAddr, acceptMs, resolveMs, createOpenChallenge]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isConnected, onConnect, isOracle, oracleTerms, stake, stakeAsset, market, side, oracleTimeline, description, resolutionType, isThirdParty, arbitratorAddr, acceptMs, resolveMs, createOpenChallenge]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Resume a create that was waiting on the wallet: the moment the connection lands, continue.
   useEffect(() => {
@@ -312,7 +318,7 @@ function CreateChallengeForm({
     return (
       <ClaimCodeResultPanel
         result={result}
-        backupMeta={{ description: isOracle ? composedDescription : description.trim(), stake }}
+        backupMeta={{ description: isOracle ? oracleTerms?.description : description.trim(), stake }}
         onDone={onDone || onClose}
       />
     )
@@ -473,6 +479,7 @@ function CreateChallengeForm({
               )}
             </div>
           )}
+          {market && inlineTerms && <InlineTermsNote id="oc-market-note" problem={termsProblem} />}
         </>
       ) : (
         // Wager description demoted to a Venmo/Cash-App-style memo below the amount.

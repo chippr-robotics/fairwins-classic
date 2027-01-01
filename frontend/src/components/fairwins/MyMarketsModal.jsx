@@ -34,7 +34,7 @@ import './WagerRow.css'
 import { incompleteOutcomeMessage } from '../../lib/chains/receiptOutcome'
 import { wagerTermsStorage } from '../../config/externalServices'
 import { IPFS_GATEWAY } from '../../constants/ipfs'
-import { TERMS_UNREADABLE_TEXT } from '../../utils/wagerTerms'
+import { TERMS_UNREADABLE_TEXT } from '../../utils/termsBody'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
 
 /**

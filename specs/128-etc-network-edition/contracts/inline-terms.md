@@ -1,7 +1,8 @@
 # Contract: wager terms stored in the on-chain reference
 
-Code: `frontend/src/utils/crypto/inlineEnvelope.js` (bytes), `frontend/src/utils/wagerTerms.js`
-(where terms are read from and put). Fixed vectors: `frontend/src/test/crypto/inlineEnvelope.test.js`.
+Code: `frontend/src/utils/crypto/inlineEnvelope.js` (bytes), `frontend/src/utils/termsReference.js`
+(what a reference is), `frontend/src/utils/termsBody.js` (what decrypted terms may hold),
+`frontend/src/utils/wagerTerms.js` (where new terms are put). Fixed vectors: `frontend/src/test/crypto/inlineEnvelope.test.js`.
 
 A wager stores one string, `metadataUri`, and its hash. Elsewhere that string names a file on IPFS
 holding the encrypted terms. Where a deployment has no upload endpoint, the string carries the
@@ -45,6 +46,23 @@ A reader refuses any other version, kind or flag, a wrong length, a non-canonica
 reference over 1,400 characters. It then shows "These terms could not be read" and keeps every
 action that does not need the terms. It never shows the string as if it were the description.
 
+## What is refused on reading
+
+Every build applies these, to both forms.
+
+- **The reference.** A string starting `encrypted:`, or JSON with `version`, `algorithm` and
+  `content`, says it is sealed. If this app cannot open it, it is unreadable, never plain text.
+  The same words further into a sentence are plain text.
+- **The decrypted terms.** The creator chose every byte, so the result is checked before a screen
+  reads it. `description` must be text. Terms from before it had that name may use `text`, `title`,
+  `name`, `question` or `terms`. Plaintext that is not JSON is the description. Each field of the
+  market block is dropped if it has the wrong type. Unknown fields are ignored.
+- **Length.** Text over 2,000 characters is cut there and ends with "[Shortened: the full text is
+  longer than this app shows.]". The network form cannot reach that; a file on IPFS can.
+
+An offer to a named opponent cannot be accepted in the app while its terms are unreadable. An open
+challenge can, as when its terms are missing, and the app says the terms could not be read.
+
 The writer decodes what it produced and compares it with the envelope, and refuses on any
 difference. Version 1 never changes: wagers on chain depend on it. A new layout is `v2`.
 
@@ -55,8 +73,11 @@ opponent are X25519 on IPFS too.
 
 ## Limits
 
-- A description is at most **280 bytes** of UTF-8. Checked in the form and again before the first
-  wallet request.
+- A description a member types is at most **280 bytes** of UTF-8. Checked in the form and again
+  before the first wallet request.
+- The app writes the description of an oracle-settled open challenge from the market, so the 280
+  bytes do not apply and nothing is counted. The reference limit below does, checked at the same
+  two points. A market that does not fit is refused, and the member is told to choose another.
 - A reference is at most **1,400 characters**. 280 bytes for three readers always fit, including
   text that JSON escapes to two characters each.
 - The sealed body holds the description (and the market of an oracle-settled open challenge)

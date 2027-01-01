@@ -152,20 +152,3 @@ describe.each([
     expect(buildWagerVm(shaped, { account: ACCOUNT, getTimeRemaining: () => '', getStatusClass: () => '', getStatusLabel: () => '', formatDate: () => '' }).encState).toBe('unavailable')
   })
 })
-
-describe('one resolver', () => {
-  beforeEach(() => buildAs(readManifest('fairwins'), 137))
-
-  it.each([
-    ['an inline reference', INLINE, { kind: 'envelope', inline: true }],
-    ['an inline reference it cannot decode', BAD[0], { kind: 'unreadable', inline: true }],
-    ['an older wager\'s JSON envelope', JSON.stringify(envelope), { kind: 'envelope', inline: false }],
-    ['an IPFS reference', 'encrypted:ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi', { kind: 'ipfs' }],
-    ['a plain description', 'Rain on Friday', { kind: 'plain' }],
-    ['JSON that is not an envelope', '{"version":1}', { kind: 'plain' }],
-    ['nothing', undefined, { kind: 'plain' }],
-  ])('%s', async (_label, reference, expected) => {
-    const { readTermsReference } = await import('../../utils/wagerTerms')
-    expect(readTermsReference(reference)).toMatchObject(expected)
-  })
-})

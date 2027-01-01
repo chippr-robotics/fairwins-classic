@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 // Mock the create flow so the panel renders deterministically (no chain/IPFS).
@@ -128,6 +128,45 @@ describe('CreateChallengePanel (spec 053 + spec 064 US3)', () => {
     } finally {
       termsStorage.current = 'ipfs'
     }
+  })
+
+  // Nothing on this path is typed, so there is nothing to count or shorten (spec 128).
+  describe('a market challenge whose terms are stored on the network', () => {
+    const permanent = /stored permanently on the network/
+    const question = eligibleMarket.question
+    beforeEach(() => { termsStorage.current = 'inline' })
+    afterEach(() => { termsStorage.current = 'ipfs'; eligibleMarket.question = question })
+
+    const pick = (text, side) => {
+      eligibleMarket.question = text
+      render(<CreateChallengePanel embedded onClose={() => {}} />)
+      fireEvent.click(screen.getByRole('radio', { name: /^event$/i }))
+      fireEvent.click(screen.getByText('pick eligible'))
+      fireEvent.click(screen.getByRole('button', { name: side }))
+      tapAmount('10')
+    }
+
+    it('says the terms stay, before anything can be signed, and takes a question over the typed limit', () => {
+      pick('é'.repeat(141), /taking yes/i)
+      expect(screen.getByText(permanent)).toBeInTheDocument()
+      expect(document.body.textContent).not.toMatch(/Shorten|bytes used/)
+      expect(screen.getByRole('button', { name: /create wager/i })).toBeEnabled()
+    })
+
+    it('says a market is too long to store, and cannot create it', () => {
+      pick('x'.repeat(600), /taking yes/i)
+      expect(screen.getByText(/This market’s details are too long to store on the network in this copy of the app/)).toHaveAttribute('role', 'status')
+      expect(document.body.textContent).not.toMatch(/Shorten/)
+      expect(screen.getByRole('button', { name: /create wager/i })).toBeDisabled()
+      expect(createOpenChallenge).not.toHaveBeenCalled()
+    })
+
+    it('says neither where terms go to IPFS', () => {
+      termsStorage.current = 'ipfs'
+      pick('x'.repeat(600), /taking yes/i)
+      expect(screen.queryByText(permanent)).toBeNull()
+      expect(screen.getByRole('button', { name: /create wager/i })).toBeEnabled()
+    })
   })
 
   it('passes the selected stake token to the create hook (spec 064 US3)', async () => {

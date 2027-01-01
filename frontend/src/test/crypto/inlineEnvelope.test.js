@@ -9,7 +9,7 @@ import {
 } from '../../utils/crypto/envelopeEncryption'
 import { getCurrentDocument } from '../../utils/legalDocs'
 import {
-  decodeInlineReference, encodeInlineEnvelope, InlineTermsError, isInlineReference,
+  codeReferenceLength, decodeInlineReference, encodeInlineEnvelope, InlineTermsError, isInlineReference,
   MAX_INLINE_DESCRIPTION_BYTES, MAX_INLINE_REFERENCE_LENGTH, utf8ByteLength,
 } from '../../utils/crypto/inlineEnvelope'
 import { parseEncryptedIpfsReference } from '../../utils/ipfsService'
@@ -156,5 +156,17 @@ describe('it cannot be taken for anything else', () => {
   })
   it('counts bytes, not characters', () => {
     expect(utf8ByteLength('é🎲')).toBe(6)
+  })
+})
+
+describe('codeReferenceLength', () => {
+  it.each([2, 3, 4, 280, 959])('is the length written for %i bytes of terms', (size) => {
+    const terms = 'x'.repeat(size)
+    const envelope = encryptEnvelopeCode(terms, randomBytes(32), { id: `terms@${'ab'.repeat(8)}`, hash: 'ab'.repeat(32) })
+    expect(codeReferenceLength(size)).toBe(encodeInlineEnvelope(envelope).length)
+  })
+  it('ends where the ceiling does', () => {
+    expect(codeReferenceLength(959)).toBe(MAX_INLINE_REFERENCE_LENGTH)
+    expect(codeReferenceLength(960)).toBeGreaterThan(MAX_INLINE_REFERENCE_LENGTH)
   })
 })

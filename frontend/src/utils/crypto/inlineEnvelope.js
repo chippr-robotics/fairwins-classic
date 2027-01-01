@@ -148,6 +148,15 @@ export function encodeInlineEnvelope(envelope) {
   return reference
 }
 
+/**
+ * The reference length of a code-keyed envelope over `plaintextBytes`, without sealing anything.
+ * Counts the terms version as present, so it is never less than the length written.
+ */
+export function codeReferenceLength(plaintextBytes) {
+  const bytes = 2 + HASH_BYTES + CODE_NONCE_BYTES + 2 + plaintextBytes + TAG_BYTES
+  return V1_PREFIX.length + Math.ceil((bytes * 4) / 3)
+}
+
 /** The envelope a reference carries, exactly as it was sealed. Throws `InlineTermsError`. */
 export function decodeInlineReference(reference) {
   if (typeof reference !== 'string' || !reference.startsWith(V1_PREFIX)) throw new InlineTermsError('unknown version')

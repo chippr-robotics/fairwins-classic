@@ -24,7 +24,7 @@ import { getCurrentChainId } from '../../config/networks'
 import { readContract } from '../../lib/chains/readContract'
 import { WAGER_REGISTRY_ABI } from '../../abis/WagerRegistry'
 import { upsertCache } from './cacheStore'
-import { readTermsReference } from '../../utils/wagerTerms'
+import { readTermsReference } from '../../utils/termsReference'
 import { applyFilters, paginate } from './sortFilter'
 import { WagerSortKey } from '../../constants/wagerDefaults'
 
@@ -77,6 +77,7 @@ function toWager(id, raw) {
   const metadataUri = raw.metadataUri || ''
   const isIpfs = Boolean(metadataUri && String(metadataUri).startsWith('ipfs://'))
   const terms = readTermsReference(metadataUri)
+  const carriesTerms = Boolean(terms.inline) || terms.kind === 'unreadable'
   const ipfsCid = isIpfs ? String(metadataUri).slice('ipfs://'.length) : null
 
   const opponent = raw.opponent && raw.opponent !== zeroAddress ? raw.opponent : null
@@ -123,8 +124,9 @@ function toWager(id, raw) {
     ipfsCid,
     needsIpfsFetch: isIpfs,
     description: '',
-    isEncrypted: Boolean(terms.inline),
-    ...(terms.inline ? { termsReference: metadataUri } : {}),
+    // An older wager's JSON and a CID are found when the detail is read from the chain.
+    isEncrypted: carriesTerms,
+    ...(carriesTerms ? { termsReference: metadataUri } : {}),
     ...(terms.kind === 'unreadable' ? { termsUnreadable: true } : {}),
     // Description/metadata is fetched lazily; the deadlines above are already
     // authoritative, so this only drives the description hydration.

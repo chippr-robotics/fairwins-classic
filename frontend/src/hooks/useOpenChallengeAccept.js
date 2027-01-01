@@ -9,7 +9,8 @@ import { useGaslessWrite } from '../lib/relay/useGaslessWrite'
 import { WAGER_REGISTRY_ABI } from '../abis/WagerRegistry'
 import { getContractAddressForChain, getContractAddress } from '../config/contracts'
 import { fetchEncryptedEnvelope } from '../utils/ipfsService'
-import { readTermsReference } from '../utils/wagerTerms'
+import { readTermsReference } from '../utils/termsReference'
+import { readTermsBody, TermsUnreadableError } from '../utils/termsBody'
 import { deriveFromCode, signOpenAccept } from '../utils/claimCode/deriveFromCode.js'
 import { isValidCode } from '../utils/claimCode/wordlist.js'
 import { decryptEnvelopeCode, isCodeEnvelope } from '../utils/crypto/envelopeEncryption.js'
@@ -142,14 +143,17 @@ export function useOpenChallengeAccept() {
       // "terms unavailable" — on-chain accept does not need the plaintext (FR-020).
       let terms = null
       let termsUnavailable = false
+      let termsUnreadable = false
       const source = readTermsReference(wager.metadataUri)
       try {
         if (source.kind !== 'envelope' && source.kind !== 'ipfs') throw new Error('no encrypted reference')
         const envelope = source.envelope ?? await fetchEncryptedEnvelope(source.cid)
         if (!isCodeEnvelope(envelope)) throw new Error('not a code-keyed envelope')
-        terms = decryptEnvelopeCode(envelope, symKey)
-      } catch {
+        terms = readTermsBody(decryptEnvelopeCode(envelope, symKey))
+      } catch (err) {
         termsUnavailable = true
+        // Nothing was missing, so "could not be retrieved" would be untrue.
+        termsUnreadable = Boolean(source.inline) || source.kind === 'unreadable' || err instanceof TermsUnreadableError
       }
 
       // Membership check for the buy-membership prompt (any active tier may take — no tier floor).
@@ -170,8 +174,7 @@ export function useOpenChallengeAccept() {
 
       return { status: 'matched', payload: {
         wagerId, wager, terms, termsUnavailable, needsMembership,
-        // Nothing had to be retrieved, so "could not be retrieved" would be untrue.
-        ...(termsUnavailable && source.inline ? { termsUnreadable: true } : {}),
+        ...(termsUnreadable ? { termsUnreadable: true } : {}),
       } }
     } catch (error) {
       // Provider/RPC/contract failure — the caller MUST treat this as "couldn't check", not "no match".

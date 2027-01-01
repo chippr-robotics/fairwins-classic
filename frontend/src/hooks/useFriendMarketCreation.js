@@ -13,7 +13,7 @@ import { getContractAddress, getContractAddressForChain } from '../config/contra
 import { WAGER_REGISTRY_ABI } from '../abis/WagerRegistry'
 import { MEMBERSHIP_MANAGER_ABI } from '../abis/MembershipManager'
 import { ResolutionType, ORACLE_RESOLUTION_TYPES, WAGER_DEFAULTS } from '../constants/wagerDefaults'
-import { assertInlineTerms, storeWagerTerms } from '../utils/wagerTerms'
+import { assertInlineTerms, inlineTermsProblem, storeWagerTerms } from '../utils/wagerTerms'
 import { wagerTermsStorage } from '../config/externalServices'
 import { getFeeOverrides } from '../utils/feeOverrides'
 import { getCurrentDocument } from '../utils/legalDocs'
@@ -193,7 +193,7 @@ export function useFriendMarketCreation({ onMarketCreated } = {}) {
     const onProgress = data.data?.onProgress || (() => {})
     // Before anything is asked of a wallet: clearing expired wagers, below, is itself a transaction.
     const inlineTerms = Boolean(data.data?.isEncrypted) && wagerTermsStorage() === 'inline'
-    if (inlineTerms) assertInlineTerms(data.data.description)
+    if (inlineTerms) assertInlineTerms(inlineTermsProblem(data.data.description))
     savePendingTransaction({
       step: 'verify',
       data: {

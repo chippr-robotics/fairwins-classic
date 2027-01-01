@@ -20,7 +20,7 @@ import { WAGER_DEFAULTS, deriveWagerType } from '../constants/wagerDefaults'
 import { FRIEND_GROUP_MARKET_FACTORY_ABI } from '../abis/FriendGroupMarketFactory'
 import { WAGER_REGISTRY_ABI } from '../abis/WagerRegistry'
 import { MEMBERSHIP_MANAGER_ABI } from '../abis/MembershipManager'
-import { readTermsReference } from './wagerTerms'
+import { readTermsReference } from './termsReference'
 import { hasNoBuildEndpoint } from '../config/sameOriginRpc'
 
 /**

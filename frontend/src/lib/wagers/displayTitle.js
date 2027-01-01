@@ -8,6 +8,13 @@
  * imports are unchanged.
  */
 
+import { displayText } from '../../utils/termsBody'
+
+/** The first of a record's title fields that is text. A fetched file can hold anything in them. */
+export function recordTitle(record) {
+  return [record.name, record.description, record.question].map(displayText).find(Boolean)
+}
+
 const ZERO_ADDRESS_RE = /^0x0{40}$/i
 
 /**
@@ -30,12 +37,12 @@ export function isOpenChallengeMarket(market) {
 export function getMarketDisplayTitle(market) {
   // Check decrypted metadata (from useLazyMarketDecryption hook)
   if (market.decryptedMetadata) {
-    const title = market.decryptedMetadata.name || market.decryptedMetadata.description || market.decryptedMetadata.question
+    const title = recordTitle(market.decryptedMetadata)
     if (title) return title
   }
 
   if (market.metadata && market.canView !== false) {
-    const title = market.metadata.name || market.metadata.description || market.metadata.question
+    const title = recordTitle(market.metadata)
     if (title && title !== 'Private Market' && title !== 'Private Wager' && title !== 'Encrypted Market' && title !== 'Encrypted Wager') {
       return title
     }
