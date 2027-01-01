@@ -603,7 +603,20 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   per-network check, never in place of it; map a nav or view id to a surface only in
   `NAV_FEATURE_IDS` / `VIEW_SURFACES` (`config/appNav.js`), read through `surfaceForNavItem` /
   `surfaceForView` because the id comes from a URL; and never ask which tenant the build is. Since
-  this work, every Trade view is gated by its own surface, Bridge and Wrap included. See `specs/128-etc-network-edition/`.
+  this work, every Trade view is gated by its own surface, Bridge and Wrap included. **The edition
+  ships as a static bundle served by a node, and has no gateway.** Three more manifest settings
+  carry its differences: `serviceAccounts: "deployment"` (no third-party account of FairWins';
+  `config/externalServices.js` is the one seam for IPFS, uploads, WalletConnect and link-outs),
+  `venueLinks: "hide"`, and `trezor: "opt-in"`. A release bundle reads the chain from the origin
+  that served it (`config/sameOriginRpc.js`), asks `eth_chainId` before anything else
+  (`lib/network/nodeCheck.js`) and reads nothing from a node on another chain; never add a read
+  path that skips that check, and never give such a bundle a second default host. With no upload
+  endpoint, wager terms are stored encrypted in the wager (`encrypted:inline:v1:`, 280 bytes of
+  text); the reader (`utils/termsReference.js`) has three outcomes and an unreadable envelope is
+  never shown as text; decrypted text goes through `utils/termsBody.js#readTermsBody`. The
+  bundle's CSP is derived from `nginx.conf` by removal (`scripts/edition/editionCsp.js`). Releases
+  are `classic-vX.Y.Z`, cut by manual dispatch only. See `docs/developer-guide/etc-network-edition.md`
+  + `specs/128-etc-network-edition/` (`contracts/host-contract.md` is the contract with the host).
 - **Mini-apps (spec 073) are UNTRUSTED third-party code, and the host object is the whole of what
   they get.** The Apps section serves packages published to IPFS and curated on-chain by the
   `MiniAppRegistry` (UUPS proxy, keys `miniAppRegistry` / `miniAppRegistryImpl`). Five rules:

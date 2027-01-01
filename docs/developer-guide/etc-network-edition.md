@@ -1,0 +1,128 @@
+# The Ethereum Classic edition
+
+FairWins Classic is the tenant `classic`: the app bounded to Ethereum Classic (61) and Mordor (63),
+built as a static bundle that a node serves beside its JSON-RPC endpoint. This page says how the
+edition differs from the default tenant, what a build contacts, and how a release is cut. The
+requirements are in `specs/128-etc-network-edition/`.
+
+For how this repository relates to the platform, see [`classic-fork.md`](./classic-fork.md).
+
+## Where the differences live
+
+The edition is the platform's code with a different tenant manifest. No module asks which tenant
+the build is. Each difference is a manifest setting that the default tenant does not state.
+
+| Setting in `tenants/classic/manifest.json` | Effect | Read through |
+| :-- | :-- | :-- |
+| `settings.chains` | Every network not listed is deleted from `NETWORKS` once, at module load. `home` is where membership and backup pointers live. | `config/networkBound.js` |
+| `settings.unavailableSurfaces: "hide"` | A surface with no deployment on the build's cohort is absent from the menu, search, routes and deep links. | `config/surfaceAvailability.js#isSurfaceOffered` |
+| `settings.serviceAccounts: "deployment"` | Nothing uses an account FairWins holds with a third party. WalletConnect and IPFS uploads exist only when the deployment configures its own. | `config/externalServices.js` |
+| `settings.venueLinks: "hide"` | No link leaves the app for a trading venue. Explorer, legal and support links stay. | `config/externalServices.js#linkOutAllowed` |
+| `settings.trezor: "opt-in"` | Trezor is off until the member turns it on in Protect, because its connect frame loads from `connect.trezor.io`. | `lib/hardware/trezorOptIn.js` |
+
+Rules for a change:
+
+- Put a new difference in the manifest and read it through one of the modules above.
+- The default tenant must behave as before. `src/test/edition/defaultTenantUnchanged.test.js` and
+  the byte-identical nginx files check this.
+- Prefer a new file to an edit of a platform file. The upstream sync then merges without conflict.
+- Edition tests load the real manifest through `src/test/edition/editionHarness.js`.
+
+## What the edition offers
+
+With nothing configured at build time:
+
+| Network | Surfaces |
+| :-- | :-- |
+| Ethereum Classic (61) | Payments, Protect, Recovery, Swap, Wrap |
+| Mordor (63) | The above without Swap, plus Wagers, Wager pools, Funding pools, Membership, Hashprice, Apps (Token Mint, ClearPath) |
+
+Swap on Mordor stays absent until each ETCswap address there is confirmed by an on-chain read
+(task T045).
+
+## What needs more than a node
+
+| Feature | Needs | Without it |
+| :-- | :-- | :-- |
+| Mini-app packages; wager terms stored on IPFS | An IPFS gateway for reads. The default is the public gateway; `VITE_IPFS_GATEWAY` names another, and `off` disables reads. | With `off`: the feature says IPFS reading is turned off |
+| Encrypted backup; wager terms longer than 280 bytes | An upload endpoint: `VITE_IPFS_UPLOAD_API`, which must speak Pinata's `pinJSONToIPFS`, plus its token | Backup is not offered. Wager terms are stored on the network instead (below). |
+| WalletConnect | `VITE_WALLETCONNECT_PROJECT_ID` | Browser wallets, hardware wallets and recovered accounts only |
+| Gasless actions, passkey accounts | A relayer and a bundler. Neither exists for 61 or 63. | The member submits and pays the network fee |
+
+## Wager terms on the network
+
+A build with `serviceAccounts: "deployment"` and no upload endpoint stores a wager's encrypted
+terms in the wager itself. The reference is `encrypted:inline:v1:` followed by the packed envelope.
+
+- The typed description is limited to 280 UTF-8 bytes and the whole reference to 1,400 characters.
+- The form says before signing that the terms are stored permanently and cannot be removed.
+- Cost is about 720 gas per character of reference.
+- The default tenant reads these references and never writes one.
+
+The reader has three outcomes: plain text, an envelope, or unreadable. Anything shaped like an
+envelope that cannot be opened is unreadable; it is never shown as text. Decrypted text passes
+through `utils/termsBody.js#readTermsBody` before it is rendered. Format:
+`specs/128-etc-network-edition/contracts/inline-terms.md`.
+
+## Same-origin RPC
+
+A release bundle is built with `--rpc same-origin`. The app then reads the chain from the origin
+that served it.
+
+- `config/sameOriginRpc.js` resolves the setting once, after the `NETWORKS` literal.
+- Before any other request the app asks the node for `eth_chainId` (`lib/network/nodeCheck.js`). A
+  node on another chain gets that one request and no more, and the app says so.
+- The node is asked again when the tab is shown again, and from "Try again" on the notice.
+- The other network has no default endpoint in such a bundle. The member can save one in Network
+  settings, which is reachable without a wallet.
+- A wallet asked to add the bundle's own network is given the serving origin when it is https or
+  loopback http. For the other network it is given that network's public host, and the app names
+  the host first.
+
+The methods a node must serve are listed in the host contract, section 5.
+
+## Building a bundle
+
+```bash
+npm run build:edition -- classic 61 --version 0.1.0 --rpc same-origin
+npm run build:edition -- classic 63 --version 0.1.0 --rpc same-origin
+npm run package:edition -- dist/edition/classic-61 dist/edition/classic-63
+npm run test:edition
+```
+
+- `--rpc` takes `same-origin`, a URL, or `default` (the platform's public endpoints).
+- A same-origin build ignores any `VITE_RPC_URL` and failover variable in the environment.
+- The bundle's content security policy is derived from `frontend/nginx.conf` by removal
+  (`scripts/edition/editionCsp.js`). It is never widened by hand.
+- The bundle check refuses a cross-origin script or stylesheet in `index.html`, a policy that
+  differs between the meta tag and `HEADERS.json`, and a same-origin bundle that lacks the resolver.
+- Two builds of one commit on one machine give byte-identical tarballs.
+
+CI builds, packages and verifies both bundles on every pull request (`edition-build.yml`).
+
+## Cutting a release
+
+1. Actions ▸ Edition Release ▸ Run workflow, on `main`, with a version. `dry_run` defaults to true
+   and publishes nothing.
+2. A real run needs approval on the `edition-release` environment.
+3. The run builds both bundles, verifies them, attests them, creates a draft release, downloads
+   the assets back and compares them, then publishes. Publishing creates the tag
+   `classic-vX.Y.Z` on the built commit.
+
+A release is refused when the tree has uncommitted changes, the tenant is not `lifecycle: live`,
+the version is missing or not greater than the last, or the commit is not on `main`.
+
+The tenant is `lifecycle: draft` today, so no release can be cut until that is changed.
+
+## What a host does
+
+`specs/128-etc-network-edition/contracts/host-contract.md` is the contract with a host such as
+fukuii: what a release publishes, how the bundle is served, the headers, the JSON-RPC methods, what
+the app contacts, and what the host verifies.
+
+## Not yet verified
+
+- The release workflow has not run in Actions.
+- No real wallet, Trezor, fukuii node or Mordor transaction has been exercised.
+- Byte-identical builds were measured on one machine.
+- The edition has no Cypress coverage (slice 5).

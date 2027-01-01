@@ -197,27 +197,27 @@ Owner: `glass`, `teller` (price).
 
 Owner: `mark` (build, outbound policy), `relay` (gateway consumers), `glass` (links).
 
-- [ ] T041 [US4] Audit every reader of `VITE_RELAYER_URL`, `VITE_BITCOIN_GATEWAY_URL`,
+- [x] T041 [US4] Audit every reader of `VITE_RELAYER_URL`, `VITE_BITCOIN_GATEWAY_URL`,
       `VITE_BUNDLER_URLS_*` and the paymaster variables. For each: absent when unset, with a test.
       Record the list in `docs/developer-guide/etc-network-edition.md`.
-- [ ] T042 [US4] Relayed actions fall back to self-submit with no probe of a gateway that is not
+- [x] T042 [US4] Relayed actions fall back to self-submit with no probe of a gateway that is not
       configured (issue B-062 is adjacent: `defaultRelayerProbe`).
-- [ ] T043 [US4] Link-out audit: every `href` leaving the app in an edition surface is an explorer
+- [x] T043 [US4] Link-out audit: every `href` leaving the app in an edition surface is an explorer
       reference, a legal link or a support link. Remove the ETCswap links in `TradePanel.jsx` for
       the edition. Test over rendered surfaces.
-- [ ] T044 [US4] `Dockerfile`: add `VITE_RPC_URL_ETC`, `VITE_RPC_URL_MORDOR`,
+- [x] T044 [US4] `Dockerfile`: add `VITE_RPC_URL_ETC`, `VITE_RPC_URL_MORDOR`,
       `VITE_MORDOR_ETCSWAP_*`, `VITE_MORDOR_WETC`, `VITE_BUNDLER_URLS_ETC`,
       `VITE_BUNDLER_URLS_MORDOR`, `VITE_BACKUP_CANONICAL_CHAIN_ID` arguments.
 - [ ] T045 [US4] Confirm each ETCswap V3 address on Mordor by an on-chain read (factory, router,
       quoter, position manager, WETC) and record the reads in research.md. Needs a Mordor RPC
       reachable from the session, or the operator's read. Until done, swap stays absent on Mordor.
-- [ ] T046 [US4] Outbound policy for the edition: derive a `connect-src` for the `classic` build
+- [x] T046 [US4] Outbound policy for the edition: derive a `connect-src` for the `classic` build
       that admits the member's RPC (https and loopback http) and nothing the edition does not use.
       Keep both nginx files for the default tenant byte-identical (`nginxCspConnectSrc.test.js`).
-- [ ] T047 [US4] A static-bundle target: `npm run build:edition -- classic 61|63` writes a
+- [x] T047 [US4] A static-bundle target: `npm run build:edition -- classic 61|63` writes a
       self-contained directory with a relative base, so it can be served beside a node.
 - [ ] T048 [US4] Set `tenants/classic/manifest.json` to `lifecycle: live` once T041 to T047 pass.
-- [ ] T049 [P] [US4] Docs: `docs/developer-guide/etc-network-edition.md` and a CLAUDE.md guardrail
+- [x] T049 [P] [US4] Docs: `docs/developer-guide/etc-network-edition.md` and a CLAUDE.md guardrail
       paragraph (the bound is applied once in `networks.js`; the availability table is the only
       matrix; the edition has no gateway by default).
 
