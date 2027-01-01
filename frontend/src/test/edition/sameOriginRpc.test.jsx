@@ -329,11 +329,14 @@ describe('what a member is told', () => {
     const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query')
     const { MemoryRouter } = await import('react-router-dom')
     const { config } = await import('../../wagmi')
+    const { WalletContext } = await import('../../contexts/WalletContext.js')
     render(
       <wagmi.WagmiProvider config={config} reconnectOnMount={false}>
         <QueryClientProvider client={new QueryClient()}>
           <MemoryRouter>
-            <NetworkPanel />
+            <WalletContext.Provider value={{ isConnected: false }}>
+              <NetworkPanel />
+            </WalletContext.Provider>
           </MemoryRouter>
         </QueryClientProvider>
       </wagmi.WagmiProvider>,
