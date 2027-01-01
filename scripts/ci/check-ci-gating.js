@@ -37,7 +37,12 @@ const CI_MANAGER = path.join(ROOT, '.github', 'workflows', 'ci-manager.yml');
 const TEST_WF = path.join(ROOT, '.github', 'workflows', 'test.yml');
 
 /** Cypress jobs that the bypass is allowed to skip. Each MUST carry the `inputs.run_e2e` guard. */
-const GATED_JOBS = ['cypress-fast-e2e', 'cypress-full-e2e', 'cypress-passkey-full-stack'];
+const GATED_JOBS = [
+  'cypress-fast-e2e',
+  'cypress-full-e2e',
+  'cypress-passkey-full-stack',
+  'cypress-classic-e2e',
+];
 
 /** Strip `#` comment lines so a comment ABOUT the rule is never mistaken for the rule. */
 const stripComments = (raw) =>

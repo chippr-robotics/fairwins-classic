@@ -146,4 +146,5 @@ the app contacts, and what the host verifies.
 - The release workflow has not run in Actions.
 - No real wallet, Trezor, fukuii node or Mordor transaction has been exercised.
 - Byte-identical builds were measured on one machine.
-- The edition has no Cypress coverage (slice 5).
+- Cypress specs 60 to 62 cover the edition (`npm run test:e2e:classic:61` or `:63` in `frontend/`); they run against a
+  dev server and a stand-in node, not the built bundle, and membership purchase is not covered (T054).

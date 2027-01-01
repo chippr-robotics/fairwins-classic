@@ -1,3 +1,4 @@
+/* global process */
 import { defineConfig } from 'cypress'
 import { ethers } from 'ethers'
 import { existsSync, readdirSync, readFileSync, unlinkSync } from 'fs'
@@ -308,6 +309,11 @@ export default defineConfig({
   e2e: {
     baseUrl: 'http://localhost:5173',
     specPattern: 'cypress/e2e/**/*.cy.{js,jsx,ts,tsx}',
+    // Spec 128: the edition specs need an edition build (`npm run test:e2e:classic:61` / `:63`), so
+    // every other run leaves them out.
+    excludeSpecPattern: process.env.CYPRESS_EDITION_CHAIN_ID
+      ? ['**/*.hot-update.js']
+      : ['**/*.hot-update.js', 'cypress/e2e/fast/*-classic-edition-*.cy.js'],
     supportFile: 'cypress/support/e2e.js',
     viewportWidth: 1280,
     viewportHeight: 720,
