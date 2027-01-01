@@ -74,8 +74,8 @@ function buildProvider(url, headers, chainId, { staticNetwork = false, preflight
   if (chainId != null && NO_BATCH_CHAIN_IDS.has(Number(chainId))) options.batchMaxCount = 1
 
   // Spec 128: the `same-origin` default is asked for its chain id before anything else is sent to
-  // it. The network is then static, because ethers' own detection retries a failure for ever and
-  // never settles the calls queued behind it; with it static each call fails with the reason.
+  // it. The network is then static: that check is the one this endpoint gets, and ethers' own
+  // detection loop, which retries every second for as long as it fails, never starts.
   if (!memberChosen && isNodeLeg(chainId, url)) {
     staticNetwork = true
     const inner = preflight
