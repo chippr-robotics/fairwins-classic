@@ -21,7 +21,7 @@ import { isAddress } from '../../lib/evm/address'
 import { formatUnits } from '../../lib/evm/units'
 import { DEX_ADDRESSES } from '../../constants/dex'
 import { FRIEND_GROUP_MARKET_FACTORY_ABI } from '../../abis/FriendGroupMarketFactory'
-import { parseEncryptedIpfsReference } from '../../utils/ipfsService'
+import { readTermsReference } from '../../utils/wagerTerms'
 import { loadIndex, saveIndex, loadCache, upsertCache } from './cacheStore'
 import { applyFilters, paginate } from './sortFilter'
 import { WagerSortKey, WAGER_DEFAULTS } from '../../constants/wagerDefaults'
@@ -70,44 +70,13 @@ function getFactoryContract() {
 }
 
 function detectEncryption(description) {
-  let metadata = null
-  let isEncrypted = false
-  let ipfsCid = null
-
-  const ipfsRef = parseEncryptedIpfsReference(description)
-  if (ipfsRef.isIpfs && ipfsRef.cid) {
-    return {
-      ipfsCid: ipfsRef.cid,
-      isEncrypted: true,
-      metadataCipher: null,
-      displayDescription: 'Encrypted Market',
-    }
-  }
-
-  try {
-    const parsed = JSON.parse(description)
-    const isV1 =
-      parsed?.version === '1.0' &&
-      parsed?.algorithm === 'x25519-chacha20poly1305' &&
-      parsed?.content?.ciphertext &&
-      Array.isArray(parsed?.keys)
-    const isV2 =
-      parsed?.version === '2.0' &&
-      parsed?.algorithm === 'xwing-chacha20poly1305' &&
-      parsed?.content?.ciphertext &&
-      Array.isArray(parsed?.keys)
-    if (isV1 || isV2) {
-      metadata = parsed
-      isEncrypted = true
-    }
-  } catch {
-    // plain text description — leave as-is
-  }
-
+  const terms = readTermsReference(description)
+  const isEncrypted = terms.kind !== 'plain'
   return {
-    ipfsCid,
+    ipfsCid: terms.cid ?? null,
     isEncrypted,
-    metadataCipher: metadata,
+    metadataCipher: terms.envelope ?? null,
+    termsUnreadable: terms.kind === 'unreadable',
     displayDescription: isEncrypted ? 'Encrypted Market' : description,
   }
 }
@@ -167,6 +136,7 @@ function toWager(marketId, withStatus, full) {
     ipfsCid: enc.ipfsCid,
     isEncrypted: enc.isEncrypted,
     metadataCipher: enc.metadataCipher,
+    ...(enc.termsUnreadable ? { termsUnreadable: true } : {}),
     description: enc.displayDescription,
     needsIpfsFetch: Boolean(enc.ipfsCid),
     needsRehydration: false,

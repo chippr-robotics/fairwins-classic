@@ -32,8 +32,9 @@ import { useOpponentName } from '../../hooks/useOpponentName'
 import './MyMarketsModal.css'
 import './WagerRow.css'
 import { incompleteOutcomeMessage } from '../../lib/chains/receiptOutcome'
-import { hasIpfsStorage } from '../../config/externalServices'
+import { wagerTermsStorage } from '../../config/externalServices'
 import { IPFS_GATEWAY } from '../../constants/ipfs'
+import { TERMS_UNREADABLE_TEXT } from '../../utils/wagerTerms'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
 
 /**
@@ -793,7 +794,7 @@ function MyMarketsModal({
       ? market.metadataCipher
       : market.metadataCipher
         ? JSON.stringify(market.metadataCipher)
-        : undefined
+        : market.termsReference
 
     // Transform market data to match what MarketAcceptanceModal expects
     const marketData = {
@@ -1537,7 +1538,7 @@ function MyMarketsModal({
                       <div className="mm-empty-icon">&#128203;</div>
                       <h3>No Wagers Created</h3>
                       <p>You haven&apos;t created any wagers yet.</p>
-                      {isSurfaceOffered('wager-create') && hasIpfsStorage() && (
+                      {isSurfaceOffered('wager-create') && wagerTermsStorage() && (
                         <p className="mm-hint">Use the quick actions on the dashboard to create your first wager.</p>
                       )}
                     </div>
@@ -2084,7 +2085,9 @@ function MarketDetailView({
           plaintext (resolution is on-chain by winner address). */}
       {market.isEncrypted && !market.decryptedMetadata && (
         <div className="mm-detail-description">
-          {market.ipfsCid && !IPFS_GATEWAY ? (
+          {market.termsUnreadable ? (
+            <p className="mm-decrypt-error-message" role="note">{TERMS_UNREADABLE_TEXT}</p>
+          ) : market.ipfsCid && !IPFS_GATEWAY ? (
             // Spec 128: nothing to retry, so no button.
             <p className="mm-decrypt-error-message" role="note">
               Terms unavailable — IPFS reading is turned off in this deployment, so the encrypted terms cannot be read here.

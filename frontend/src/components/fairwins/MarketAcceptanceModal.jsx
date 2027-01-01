@@ -12,6 +12,7 @@ import { NATIVE_CAPABILITIES, passkeyKeyGap } from '../../lib/native/runtime'
 import NativeCapabilityNotice from '../native/NativeCapabilityNotice'
 import { useEncryption } from '../../hooks/useEncryption'
 import { fetchEncryptedEnvelope } from '../../utils/ipfsService'
+import { readTermsReference, TERMS_UNREADABLE_TEXT } from '../../utils/wagerTerms'
 import { IPFS_GATEWAY } from '../../constants/ipfs'
 import {
   deriveXWingKeyPairFromSignature,
@@ -189,18 +190,10 @@ function MarketAcceptanceModal({
     const resolveEnvelope = async () => {
       if (!marketData?.isEncrypted) return
 
-      // Try inline JSON first (rawDescription contains the envelope)
-      if (marketData.rawDescription) {
-        try {
-          const parsed = JSON.parse(marketData.rawDescription)
-          if (parsed.version && parsed.algorithm && parsed.content) {
-            if (alive) setResolvedEnvelope(parsed)
-            return
-          }
-        } catch {
-          // Not inline JSON, try IPFS
-        }
-      }
+      // The wager may carry its own envelope.
+      const carried = readTermsReference(marketData.rawDescription)
+      if (carried.kind === 'envelope') setResolvedEnvelope(carried.envelope)
+      if (carried.kind === 'envelope' || carried.kind === 'unreadable') return
 
       // Fetch from IPFS if we have a CID
       const cid = marketData.ipfsCid
@@ -299,9 +292,7 @@ function MarketAcceptanceModal({
         envelope = await fetchEncryptedEnvelope(marketData.ipfsCid)
         setResolvedEnvelope(envelope)
       }
-      if (!envelope && marketData?.rawDescription) {
-        envelope = JSON.parse(marketData.rawDescription)
-      }
+      if (!envelope) envelope = readTermsReference(marketData?.rawDescription).envelope
       if (!envelope) {
         throw new Error('No encrypted envelope available')
       }
@@ -746,6 +737,8 @@ function MarketAcceptanceModal({
   const isExpired = timeRemaining <= 0
   // Require decryption before accepting encrypted wagers (proper consideration)
   const needsDecryption = marketData?.isEncrypted && !decryptedDescription
+  const termsUnreadable = Boolean(marketData?.isEncrypted) &&
+    readTermsReference(marketData.rawDescription).kind === 'unreadable'
   const canAccept = isConnected && !hasAlreadyAccepted && !isExpired && (isParticipant || isArbitrator) && !needsDecryption
 
   // Calculate total pot for display
@@ -793,6 +786,8 @@ function MarketAcceptanceModal({
                     </div>
                     {decryptedDescription ? (
                       <h3 className="ma-description">{decryptedDescription}</h3>
+                    ) : termsUnreadable ? (
+                      <p className="ma-encrypted-hint" role="note">{TERMS_UNREADABLE_TEXT}</p>
                     ) : passkeyKeyGap(loginMethod) ? (
                       <NativeCapabilityNotice capability={NATIVE_CAPABILITIES.PASSKEY_PRF} />
                     ) : marketData?.ipfsCid && !IPFS_GATEWAY ? (

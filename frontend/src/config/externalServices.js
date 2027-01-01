@@ -73,9 +73,20 @@ export function ipfsUploadEndpoint() {
   return import.meta.env.PROD && !env('VITE_PINATA_JWT') ? '/api/pinata' : 'https://api.pinata.cloud/pinning'
 }
 
-/** Whether content can be both published to IPFS and read back: what a private wager or a backup needs. */
+/** Whether content can be both published to IPFS and read back: what a backup needs. */
 export function hasIpfsStorage() {
   return ipfsReadGateway() !== null && ipfsUploadEndpoint() !== null
+}
+
+/**
+ * Where a new wager's encrypted terms are put, or `null` when there is nowhere: 'ipfs', or 'inline'
+ * (inside the on-chain reference, utils/crypto/inlineEnvelope.js) for a deployment that brings its
+ * own accounts and configured no upload endpoint. A tenant with the built-in accounts never writes
+ * inline: with reading turned off it has nowhere. Reading inline terms is not conditional on this.
+ */
+export function wagerTermsStorage() {
+  if (hasIpfsStorage()) return 'ipfs'
+  return deploymentServiceAccountsOnly() ? 'inline' : null
 }
 
 /** The sentence a surface that discloses states in place of a control that needs that storage. */
