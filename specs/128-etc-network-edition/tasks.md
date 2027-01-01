@@ -94,12 +94,12 @@ membership and the catalog from it.
 
 Owner: `glass` (routes, nav), `satchel` (non-EVM gates).
 
-- [ ] T020 [P] [US2] Add `perps` and `cross-chain-recovery` to `tenants/features.json` with notes,
+- [x] T020 [P] [US2] Add `perps` and `cross-chain-recovery` to `tenants/features.json` with notes,
       and to `tenants/fairwins/manifest.json` (so the default tenant keeps both).
-- [ ] T021 [P] [US2] Write `frontend/src/test/edition/surfaceAvailability.test.js` first: one case
+- [x] T021 [P] [US2] Write `frontend/src/test/edition/surfaceAvailability.test.js` first: one case
       per row of contracts/surface-availability.md on a recorded and an unrecorded chain; every id
       in `tenants/features.json` has a row.
-- [ ] T022 [US2] Create `frontend/src/config/surfaceAvailability.js` (`SURFACE_NEEDS`,
+- [x] T022 [US2] Create `frontend/src/config/surfaceAvailability.js` (`SURFACE_NEEDS`,
       `isSurfaceAvailable`, `whyAbsent`) to make T021 pass.
 - [ ] T023 [US2] `frontend/src/config/appNav.js`, `config/navSearchIndex.js` and
       `lib/nav/destinationAvailability.js` read the table. Remove the per-file feature checks they

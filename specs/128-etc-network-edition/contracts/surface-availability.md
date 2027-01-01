@@ -11,16 +11,18 @@ isSurfaceAvailable(featureId, chainId = getCurrentChainId()) -> boolean
 whyAbsent(featureId, chainId) -> 'not-in-edition' | 'not-on-network' | 'no-gateway' | null
 ```
 
+An id with no row throws. "Unknown" must not read as "available".
+
 ## The table
 
 | Feature id | Needs | Mordor 63 today | Ethereum Classic 61 today |
 |---|---|---|---|
 | `wagers` | contract `wagerRegistry` | available | absent |
 | `pools` | contract `wagerPoolFactory` | available | absent |
-| funding pools (under `pools`) | contract `fundingPoolFactory` | absent | absent |
-| membership purchase | homeContract `membershipManager` | available | absent |
+| `funding-pools` (under `pools`) | contract `fundingPoolFactory` | absent | absent |
+| `membership` | homeContract `membershipManager` | available | absent |
 | `swap` | capability `dex` | absent until addresses are set (R7) | available |
-| wrap (under `swap`) | wrapped native resolvable | available | available |
+| `wrap` (no feature switch) | wrapped native resolvable | available | available |
 | `bridge` | capability `bridge` and contract `bridgeRouter` | absent | absent |
 | `earn` | capability `earn` | absent | absent |
 | `staking` | capability `staking` | absent | absent |
@@ -36,10 +38,11 @@ whyAbsent(featureId, chainId) -> 'not-in-edition' | 'not-on-network' | 'no-gatew
 | `bitcoin` | nonEvm `bitcoin`, passkey session, gateway | absent | absent |
 | `cross-chain-recovery` | nonEvm `solana` | absent | absent |
 | `recovery` | none | available | available |
-| backup (under `recovery`) | homeContract `backupPointerRegistry` | available | absent |
-| `assistant` | gateway | per deployment | per deployment |
+| `backup` (under `recovery`) | homeContract `backupPointerRegistry` | available | absent |
+| `assistant` | gateway, or `assistant-byok` enabled | per deployment | per deployment |
 | `news` | gateway | per deployment | per deployment |
-| passkey sign-up | `isPasskeySupported(home)` | absent | absent |
+| `assistant-byok` | `assistant` enabled | not in the edition | not in the edition |
+| `passkey-signup` | `isPasskeySupported(chain)` | absent | absent |
 
 "Available" in the two right-hand columns assumes the `classic` manifest enables the feature.
 
