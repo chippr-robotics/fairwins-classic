@@ -19,6 +19,7 @@
  * @param {number|null} params.walletBalanceUsd - USD value of the priced wallet balances;
  *   null when nothing held has a price
  * @param {string[]} [params.walletUnpriced] - symbols left out of that value
+ * @param {string[]} [params.walletUnread] - symbols whose balance has not been read on this chain
  * @param {Array}  [params.walletBalances] - per-token balance rows (passthrough)
  * @returns {import('./types').AccountSummary}
  */
@@ -31,6 +32,7 @@ export function computeSummary({
   walletBalanceUsd = 0,
   walletBalances = [],
   walletUnpriced = [],
+  walletUnread = [],
 } = {}) {
   const statusById = new Map()
   for (const w of wagers) statusById.set(String(w.id), normalizeStatus(w.status))
@@ -80,6 +82,7 @@ export function computeSummary({
     walletBalanceUsd: walletBalanceUsd === null ? null : Number(walletBalanceUsd) || 0,
     walletBalances,
     walletUnpriced,
+    walletUnread,
     totalWagers: wagers.length,
   }
 }

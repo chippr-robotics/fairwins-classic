@@ -79,7 +79,7 @@ beforeEach(() => {
     address: CONNECTED,
     chainId: 137,
     isConnected: true,
-    balances: { native: '5' }, // the CONNECTED wallet's native balance
+    balances: { native: '5', nativeChainId: 137 }, // the CONNECTED wallet's native balance
     refreshBalances: vi.fn(),
     provider: { getBalance },
   }
@@ -142,7 +142,11 @@ describe('useAccountStats({ accountAddress }) — acting override (spec 074)', (
     await act(async () => {
       rerender({ accountAddress: NEXT })
     })
-    expect(result.current.summary.walletBalanceUsd).toBe(0)
+    // The previous account's 2.0 is gone, and what stands in its place is "not read yet". This
+    // asserted 0, which showed a balance still loading as $0; the new account may hold something.
+    expect(result.current.summary.walletBalanceUsd).toBeNull()
+    expect(result.current.summary.walletUnread).toEqual(['MATIC'])
+    expect(result.current.summary.walletBalances).toEqual([])
   })
 })
 
@@ -320,5 +324,34 @@ describe('useAccountStats — the native coin is priced by the wallet\'s chain',
     await waitFor(() => expect(result.current.summary.walletBalanceUsd).toBeNull())
     expect(result.current.summary.walletBalances).toEqual([{ symbol: 'MATIC', amount: 5, usdValue: null }])
     expect(result.current.summary.walletUnpriced).toEqual(['MATIC'])
+  })
+})
+
+describe('useAccountStats — a balance and its price are for the same chain', () => {
+  it('an amount the wallet read on another chain is not this chain\'s balance', async () => {
+    // The wallet context keeps the last chain's amount until the new read lands. Here it read 5
+    // on chain 1 and the wallet has since moved to 137.
+    walletState = { ...walletState, chainId: 137, balances: { native: '5', nativeChainId: 1 } }
+    const { result } = renderHook(() => useAccountStats())
+    await waitFor(() => expect(listMyWagers).toHaveBeenCalled())
+    expect(result.current.summary.walletBalanceUsd).toBeNull()
+    expect(result.current.summary.walletUnread).toEqual(['MATIC'])
+    expect(result.current.summary.walletBalances).toEqual([])
+  })
+
+  it('a wallet balance that was never read has no figure, not $0', async () => {
+    walletState = { ...walletState, balances: { native: '0' } }
+    const { result } = renderHook(() => useAccountStats())
+    await waitFor(() => expect(listMyWagers).toHaveBeenCalled())
+    expect(result.current.summary.walletBalanceUsd).toBeNull()
+    expect(result.current.summary.walletUnread).toEqual(['MATIC'])
+  })
+
+  it('an acting account whose balance has not been read has no figure, not $0', async () => {
+    getBalance.mockImplementationOnce(() => new Promise(() => {}))
+    const { result } = renderHook(() => useAccountStats({ accountAddress: ACTING }))
+    await waitFor(() => expect(getBalance).toHaveBeenCalledWith(ACTING))
+    expect(result.current.summary.walletBalanceUsd).toBeNull()
+    expect(result.current.summary.walletUnread).toEqual(['MATIC'])
   })
 })

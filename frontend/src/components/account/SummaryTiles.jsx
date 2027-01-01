@@ -25,11 +25,20 @@ function SummaryTiles({ summary, isEmpty }) {
   const pnl = Number(s.netPnlUsd) || 0
   const unpriced = s.walletUnpriced || []
   const balanceUnknown = s.walletBalanceUsd === null
-  const balanceSub = !unpriced.length
+  // One clause per reason a coin is missing from the figure.
+  const missing = [
+    ['not priced', unpriced],
+    ['balance not read', s.walletUnread || []],
+  ]
+    .filter(([, symbols]) => symbols.length)
+    .map(([reason, symbols]) =>
+      balanceUnknown ? `${reason}: ${symbols.join(', ')}` : `${symbols.join(', ')} (${reason})`,
+    )
+  const balanceSub = !missing.length
     ? 'available'
     : balanceUnknown
-      ? `not priced: ${unpriced.join(', ')}`
-      : `excludes ${unpriced.join(', ')} (not priced)`
+      ? missing.join('; ')
+      : `excludes ${missing.join(', ')}`
   const pnlTone = isEmpty ? 'neutral' : pnl > 0 ? 'win' : pnl < 0 ? 'loss' : 'neutral'
 
   const tiles = [

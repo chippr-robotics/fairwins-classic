@@ -587,16 +587,19 @@ export function WalletProvider({ children }) {
       // Get native token balance
       const nativeBalance = await readProvider.getBalance(walletAddress)
 
+      // Tagged with its chain: the previous chain's amount stays here until this read lands
+      // (for good if it fails), so a reader must be able to tell whose it is.
       setBalances(prev => ({
         ...prev,
-        native: formatEther(nativeBalance)
+        native: formatEther(nativeBalance),
+        nativeChainId: chainId
       }))
     } catch (error) {
       console.error('Error fetching balances:', error)
     } finally {
       setBalancesLoading(false)
     }
-  }, [readProvider])
+  }, [readProvider, chainId])
 
   // Load RVAC roles when the wallet connects or the active network changes.
   // Membership (the paid WAGER_PARTICIPANT role) lives in a per-chain

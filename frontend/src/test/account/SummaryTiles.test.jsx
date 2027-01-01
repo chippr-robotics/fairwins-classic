@@ -66,4 +66,18 @@ describe('SummaryTiles — a balance with no price', () => {
     render(<SummaryTiles summary={{ ...summary, walletBalanceUsd: 25, walletUnpriced: ['ETC'] }} />)
     expect(balanceTile().textContent).toContain('excludes ETC (not priced)')
   })
+
+  it('says a balance was not read, which is not the same as not priced', () => {
+    render(<SummaryTiles summary={{ ...summary, walletBalanceUsd: null, walletUnread: ['ETH'] }} />)
+    expect(balanceTile().textContent).toContain('—')
+    expect(balanceTile().textContent).not.toContain('$')
+    expect(balanceTile().textContent).toContain('balance not read: ETH')
+  })
+
+  it('names both reasons on a partial total', () => {
+    render(
+      <SummaryTiles summary={{ ...summary, walletBalanceUsd: 25, walletUnpriced: ['ETC'], walletUnread: ['ETH'] }} />,
+    )
+    expect(balanceTile().textContent).toContain('excludes ETC (not priced), ETH (balance not read)')
+  })
 })
