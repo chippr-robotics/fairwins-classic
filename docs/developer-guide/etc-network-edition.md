@@ -49,6 +49,20 @@ Swap on Mordor stays absent until each ETCswap address there is confirmed by an 
 | WalletConnect | `VITE_WALLETCONNECT_PROJECT_ID` | Browser wallets, hardware wallets and recovered accounts only |
 | Gasless actions, passkey accounts | A relayer and a bundler. Neither exists for 61 or 63. | The member submits and pays the network fee |
 
+## No gateway
+
+The edition sets no FairWins gateway, relayer, bundler or paymaster address. Each module that reads
+one is absent or silent when it is unset:
+
+| Variable | Readers | With it unset |
+| :-- | :-- | :-- |
+| `VITE_RELAYER_URL` | `lib/relay/intentClient.js`, `hooks/useGatewayStatus.js`, and the Predict, Collect, perps, news and Bitcoin clients | No request and no probe. A relayable action is self-submitted with no relay signature asked for. The surfaces behind the gateway are not offered on 61 or 63. |
+| `VITE_BITCOIN_GATEWAY_URL` | `lib/bitcoin/gatewayClient.js` | Bitcoin is outside the tenant's network bound |
+| `VITE_BUNDLER_URLS_*`, paymaster variables | `config/passkeySupport.js`, `lib/passkey/bundlerTransport.js` | No passkey rail is offered and no bundler or paymaster is called |
+
+`src/test/edition/rpcOnlyRequests.test.jsx` asserts these on the requests made. A wager linked to a
+Polymarket market is not looked up by a build without Predict.
+
 ## Wager terms on the network
 
 A build with `serviceAccounts: "deployment"` and no upload endpoint stores a wager's encrypted
