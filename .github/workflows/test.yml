@@ -719,6 +719,11 @@ jobs:
     name: Frontend Build
     runs-on: ubuntu-latest
 
+    env:
+      # Neither is a credential. Not VITE_-prefixed here, so only the steps that ask receive them.
+      BUILD_ENV_CANARY: build-env-canary-must-not-ship-7f3a91
+      BUILD_ENV_CONTROL: https://build-env-control.invalid
+
     defaults:
       run:
         working-directory: frontend
@@ -738,8 +743,22 @@ jobs:
         run: npm ci --workspace frontend --include-workspace-root=false
         working-directory: .  # root install; the child has no lockfile (spec 075)
 
+      # Backlog B-086: one build, carrying a canary for the "No unread VITE_ variable in the
+      # bundle" step below. The dist is not uploaded or deployed.
       - name: Build frontend
         run: npm run build
+        env:
+          VITE_BUILD_ENV_CANARY: ${{ env.BUILD_ENV_CANARY }}
+          VITE_RELAYER_URL: ${{ env.BUILD_ENV_CONTROL }}
+
+      # A computed or whole-object `import.meta.env` read makes Vite inline every VITE_ variable
+      # present at build time. The canary is read by nothing, so it may appear in no output file;
+      # the control is read by the app, so it must appear (or the canary's absence proves nothing).
+      - name: No unread VITE_ variable in the bundle
+        run: node scripts/build/check-env-canary.mjs
+        env:
+          VITE_BUILD_ENV_CANARY: ${{ env.BUILD_ENV_CANARY }}
+          VITE_RELAYER_URL: ${{ env.BUILD_ENV_CONTROL }}
 
       # Spec 085/110 — the Speculos emulator rail points device signing at an arbitrary HTTP
       # origin and must never ship. Its `import.meta.env.DEV` guards are a source property; the
