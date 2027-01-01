@@ -341,6 +341,8 @@ describe('what a member is told', () => {
     // One card each for Ethereum Classic and Mordor, both same-origin in this build.
     expect(screen.getAllByText('App default: the node serving this app')).toHaveLength(2)
     expect(screen.getAllByText(ORIGIN)).toHaveLength(2)
+    // No wallet is connected, so no network may say it is.
+    expect(screen.queryByText('Connected')).toBeNull()
     expect(app.sameOrigin.isSameOriginDefault(ETC)).toBe(true)
   })
 })

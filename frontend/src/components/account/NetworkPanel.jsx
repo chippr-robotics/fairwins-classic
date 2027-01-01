@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useSwitchChain } from 'wagmi'
+import { useAccount, useSwitchChain } from 'wagmi'
 import { useNavigate } from 'react-router-dom'
 import { getSelectableNetworks, getNetwork } from '../../config/networks'
 import { getNetworkFeatures } from '../../config/networkCapabilities'
@@ -149,6 +149,9 @@ function NetworkPanel() {
   // member was NOT on as "Connected" — and, worse, hid that network's "Switch" button, which is
   // the one control that would have got them there.
   const chainId = useWalletChainId()
+  // With no wallet that hook answers the build's own chain, which is not a connection. The panel
+  // opens without a wallet in a `same-origin` build (spec 128).
+  const { isConnected } = useAccount()
   const { switchChain, isPending, variables, error } = useSwitchChain()
   const navigate = useNavigate()
   const networks = getSelectableNetworks()
@@ -192,7 +195,7 @@ function NetworkPanel() {
 
         <ul className="network-card-list">
           {networks.map((net) => {
-            const isActive = net.chainId === chainId
+            const isActive = isConnected !== false && net.chainId === chainId
             const features = getNetworkFeatures(net.chainId)
             const switching = pendingChainId === net.chainId
             // Both are read during render, so a save (which re-renders through the store

@@ -5,12 +5,20 @@
   justify-content: center;
   flex-wrap: wrap;
   gap: 0.75rem;
+  /* The development banner is fixed to the top and takes no space of its own, so it would cover
+     this notice and its link. */
+  margin-top: var(--dev-banner-height, 0px);
   padding: 0.5rem 1rem;
   background: var(--danger-bg);
   color: var(--danger-text);
   border-bottom: 3px solid var(--danger-text);
   font-size: 0.8125rem;
   text-align: center;
+}
+
+/* The space for that banner is now above the notice; the shell must not reserve it twice. */
+.node-check-notice ~ .app-shell {
+  padding-top: 0;
 }
 
 .node-check-notice a {
