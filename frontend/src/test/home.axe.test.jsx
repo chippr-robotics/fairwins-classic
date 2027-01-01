@@ -77,7 +77,7 @@ vi.mock('../hooks/useChainTokens', () => ({ useChainTokens: () => TOKENS }))
 vi.mock('../hooks/useAddressScreening', () => ({
   useAddressScreening: () => ({ screenOne: vi.fn(async () => 'clear') }),
 }))
-vi.mock('wagmi', () => ({ useAccount: () => ({}), useSwitchChain: () => ({ switchChainAsync: vi.fn(), isPending: false }) }))
+vi.mock('wagmi', () => ({ useSwitchChain: () => ({ switchChainAsync: vi.fn(), isPending: false }) }))
 vi.mock('../components/ui/AddressInput', () => ({
   default: ({ id }) => <input id={id} aria-label="To" />,
 }))

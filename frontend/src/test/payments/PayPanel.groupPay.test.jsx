@@ -84,7 +84,7 @@ const notifyHolder = { showNotification: vi.fn() }
 vi.mock('../../hooks/useUI', () => ({ useNotification: () => notifyHolder }))
 
 const switchHolder = { switchChainAsync: vi.fn(async () => {}), isPending: false }
-vi.mock('wagmi', () => ({ useAccount: () => ({}), useSwitchChain: () => switchHolder }))
+vi.mock('wagmi', () => ({ useSwitchChain: () => switchHolder }))
 
 vi.mock('../../components/ui/AddressInput', () => ({
   default: ({ id, value, onChange, onResolvedChange, disabled }) => (

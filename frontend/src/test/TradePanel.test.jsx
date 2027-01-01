@@ -49,7 +49,6 @@ vi.mock('../hooks/useChainTokens', () => ({ useChainTokens: mockUseChainTokens }
 vi.mock('../hooks/useActiveAccount', () => ({ useActiveAccount: mockUseActiveAccount }))
 vi.mock('../hooks/useSwapBalances', () => ({ useSwapBalances: mockUseSwapBalances }))
 vi.mock('wagmi', () => ({
-  useAccount: () => ({}),
   useSwitchChain: () => ({ switchChainAsync, isPending: false }),
 }))
 
