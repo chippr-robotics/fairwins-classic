@@ -30,6 +30,8 @@ concurrency:
 jobs:
   watch:
     name: Version Watch
+    # Runs only in the platform repository: it writes a rolling issue on the platform's tracker.
+    if: github.repository == 'chippr-robotics/fairwins-platform'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code

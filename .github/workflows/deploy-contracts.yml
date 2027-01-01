@@ -25,7 +25,8 @@ jobs:
     name: Deploy DAO Contracts
     runs-on: ubuntu-latest
     # Only auto-deploy on main branch, require manual trigger for other branches
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    # Runs only in the platform repository: it signs with the platform's deploy key.
+    if: github.repository == 'chippr-robotics/fairwins-platform' && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
 
     steps:
       - name: Checkout repository
