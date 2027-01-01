@@ -29,6 +29,10 @@ const unreadable = async () => {
   throw new Error('unreadable')
 }
 const never = () => new Promise(() => {})
+const ETH_FEED = '0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419'
+/** The (chainId, address) of every contract read sent. */
+const requests = () => h.read.mock.calls.map(([chainId, call]) => [chainId, call.address])
+
 const renderPrice = (chainId) =>
   renderHook((props) => usePriceConversion(props), { initialProps: { chainId } })
 
@@ -53,6 +57,7 @@ describe('usePriceConversion on a chain whose coin is not POL', () => {
     const { result } = renderPrice(ETH)
     await waitFor(() => expect(result.current.nativeUsdRate).toBe(3000))
     expect(result.current.convertToUsd(2)).toBe(6000)
+    expect(requests()).toContainEqual([ETH, ETH_FEED])
     expect(fetch).not.toHaveBeenCalled()
   })
 
@@ -63,6 +68,9 @@ describe('usePriceConversion on a chain whose coin is not POL', () => {
     expect(result.current.convertToUsd(10)).toBeNull()
     expect(result.current.convertToUsd(0)).toBe(0)
     expect(result.current.formatPrice(10)).toBe('—')
+    expect(requests().length).toBeGreaterThan(0)
+    expect([...new Set(requests().map(([chainId]) => chainId))]).toEqual([ETC])
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('the last chain’s price is not the new chain’s price while the new one is read', async () => {
@@ -101,6 +109,15 @@ describe('usePriceConversion on a chain whose coin is not POL', () => {
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(result.current.nativeUsdRate).toBeNull()
     expect(result.current.loading).toBe(false)
+  })
+})
+
+describe('usePriceConversion on a POL chain', () => {
+  it('asks CoinGecko and makes no on-chain read', async () => {
+    const { result } = renderPrice(137)
+    await waitFor(() => expect(result.current.nativeUsdRate).toBe(7))
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(h.read).not.toHaveBeenCalled()
   })
 })
 
