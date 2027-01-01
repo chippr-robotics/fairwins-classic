@@ -177,13 +177,14 @@ With nothing configured at build time:
 | Destination | When | Off switch |
 | :-- | :-- | :-- |
 | The host itself | Every chain read and every transaction | None |
-| A public IPFS gateway | Mordor only: loading a mini-app package, or the terms of a wager that keeps them on IPFS. Wagers made by this build without an upload endpoint do not. Bytes are checked against the chain. | Build setting; or point it at a local gateway |
+| A public IPFS gateway | Mordor only: loading a mini-app package, or the terms of a wager that keeps them on IPFS. Wagers made by this build without an upload endpoint do not. Package bytes are checked against the chain. | Build setting, or the member's: their own gateway, or off |
+| An IPFS gateway or upload endpoint the member names | Only if the member names one in Network settings: a test request when saved and when the panel is opened, then reads or uploads. The member's own choice of host. | The member's setting |
 | An endpoint the member saves | If the member sets their own RPC endpoint | The member's setting |
 | `connect.trezor.io` | Only after the member turns Trezor on, then on each connect or sign | Off by default |
 | The other network's public host | Never by the app. A bundle for one network has no default endpoint for the other and reads it only through an endpoint the member saves. A WALLET asked to add the other network is given its public host (`rpc.mordor.etccooperative.org` from a 61 bundle, `etc.etcdesktop.com` from a 63 bundle), and the app names that host and waits for the member to continue before it asks the wallet. | The member does not switch |
 
-Nothing else is contacted. IPFS uploads, WalletConnect and a FairWins gateway appear only when the
-build configures them.
+Nothing else is contacted. WalletConnect and a FairWins gateway appear only when the build
+configures them. IPFS uploads appear when the build configures an endpoint or the member names one.
 
 A wallet asked to add the bundle's own network is given the serving origin when that is https or
 http on `localhost` or `127.0.0.1`. Otherwise it is given the network's public host, which the app

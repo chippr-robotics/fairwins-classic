@@ -44,10 +44,58 @@ Swap on Mordor stays absent until each ETCswap address there is confirmed by an 
 
 | Feature | Needs | Without it |
 | :-- | :-- | :-- |
-| Mini-app packages; wager terms stored on IPFS | An IPFS gateway for reads. The default is the public gateway; `VITE_IPFS_GATEWAY` names another, and `off` disables reads. | With `off`: the feature says IPFS reading is turned off |
-| Encrypted backup; wager terms longer than 280 bytes | An upload endpoint: `VITE_IPFS_UPLOAD_API`, which must speak Pinata's `pinJSONToIPFS` and hold its own credential (none is compiled in) | Backup is not offered. Wager terms are stored on the network instead (below). |
+| Mini-app packages; wager terms stored on IPFS | An IPFS gateway for reads. The default is the public gateway; `VITE_IPFS_GATEWAY` or the member names another, and `off` disables reads. | With `off`: the feature says IPFS reading is turned off |
+| Encrypted backup; wager terms longer than 280 bytes | An upload endpoint: `VITE_IPFS_UPLOAD_API`, which must speak Pinata's `pinJSONToIPFS` and hold its own credential (none is compiled in), or one the member names (below) | Backup is not offered. Wager terms are stored on the network instead (below). |
 | WalletConnect | `VITE_WALLETCONNECT_PROJECT_ID` | Browser wallets, hardware wallets and recovered accounts only |
 | Gasless actions, passkey accounts | A relayer and a bundler. Neither exists for 61 or 63. | The member submits and pays the network fee |
+
+## IPFS: what the host sets and what the member sets
+
+Network settings has an IPFS section below the networks, in a tenant with
+`serviceAccounts: "deployment"` (`memberIpfsSettingsOffered()`). The default tenant does not show
+it and ignores a stored value. Each setting is resolved in `config/externalServices.js`, in this
+order: **the member's setting, then the build setting, then the built-in default**.
+
+| | Host operator, at build time | Member, on their device |
+| :-- | :-- | :-- |
+| Gateway for reads | `VITE_IPFS_GATEWAY` (a URL, or `off`); unset is the public gateway | App default, a gateway they name, or off. A member may name one where the build says `off`. |
+| Mini-app package gateway | `VITE_MINIAPP_GATEWAY` | A gateway the member names replaces it |
+| Upload endpoint | `VITE_IPFS_UPLOAD_API` (`pinJSONToIPFS`, no credential sent); unset is none | App default, an endpoint they name, or off |
+| API type and credential | Not settable: a proxy holds its own | Pinning service or IPFS node; bearer token or a named header |
+
+Rules:
+
+- A named address is https, or http on `localhost` or `127.0.0.1`. `http://[::1]` is refused: a
+  content security policy cannot name an IPv6 address, so the browser would block it. An address
+  with `?`, `#` or a user name is refused.
+- The setting is kept in `fw_global_prefs.ipfs_services`, needs no wallet, and is not in
+  `lib/backup/syncedObjects.js`. The credential goes in a request header to that address only. A
+  redirect on an upload is an error.
+- A gateway is probed with the identity CID `bafkqablimvwgy3y`, whose content (`hello`) is in the
+  CID. A 2xx with other content, or a 404 or 405, is refused. No answer, or another status, saves
+  with the failure shown.
+- A node is probed with `POST /api/v0/version`. A pinning service has no request that tests it
+  without uploading, so the app says only that the address answers.
+- A change takes effect at once. The menu is built when the app loads, so turning IPFS reading off
+  or on says to reload.
+- The returned CID is checked for its format, not against the uploaded bytes. Reads are not checked
+  against the CID either, except mini-app packages (spec 073).
+- What a member uploads is only as available as where they put it. Terms of a wager pinned to a
+  node that is offline cannot be read by the other side.
+
+### A local kubo node
+
+The gateway is `http://127.0.0.1:8080` (at `localhost`, kubo redirects to a subdomain address the
+policy does not admit). The upload address is `http://127.0.0.1:5001` with API type IPFS node. A
+browser may call the API only after the node allows the app's address; run these with the address
+the app is served from, then restart the node:
+
+```bash
+ipfs config --json API.HTTPHeaders.Access-Control-Allow-Origin '["http://127.0.0.1:8545"]'
+ipfs config --json API.HTTPHeaders.Access-Control-Allow-Methods '["POST"]'
+```
+
+The node API controls the whole node. Do not open its port to a network.
 
 ## No gateway
 

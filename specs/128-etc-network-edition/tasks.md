@@ -249,6 +249,23 @@ Owner: `glass`; `witness` for the gates.
       sanctions-list decision.
 - [ ] T057 Note on spec 119 (#1765) that the edition cannot route RPC through the FairWins API.
 
+## Phase 8: Member IPFS settings (FR-017; owner decision, 2027-01-01)
+
+- [x] T058 [US4] Device-only store for a member's gateway and upload endpoint
+      (`lib/network/ipfsSettingsStore.js`), absent from the backup.
+- [x] T059 [US4] Precedence member, build, built-in in `config/externalServices.js`; live binding
+      for `IPFS_GATEWAY`; a member gateway replaces the mini-app gateway.
+- [x] T060 [US4] Probes before saving (`lib/network/ipfsProbe.js`).
+- [x] T061 [US4] Upload to a pinning service or a node's `/api/v0/add`
+      (`lib/network/ipfsMemberUpload.js`).
+- [x] T062 [US4] IPFS section in Network settings (`components/account/IpfsSettings.jsx`), with the
+      kubo CORS commands.
+- [x] T063 [US4] Policy check: `connect-src` already admits a named service; no directive widened.
+- [x] T064 [P] A refused network switch in `FriendMarketsModal` is said in place.
+- [x] T065 [P] [US4] Docs: guide, host contract section 6, CLAUDE.md.
+- [ ] T066 [US4] Exercise against a real kubo node and a real pinning service, including that the
+      public gateway serves the probe CID.
+
 ## Dependencies
 
 - T003, T004 before T017. T007 before T009. T009 before T010 to T018.

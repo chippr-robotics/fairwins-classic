@@ -594,7 +594,12 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   primary network (which in a testnet build is the other cohort). Edition tests load the real
   manifest through `src/test/edition/editionHarness.js`; the first bounded tenant is `classic`
   (Ethereum Classic 61 + Mordor 63). This work lives on the `128-etc-network-edition` branch
-  until it is forked into its own project. **What a build OFFERS is one question,
+  until it is forked into its own project. **A member of a `serviceAccounts: "deployment"` tenant
+  names their own IPFS gateway and upload endpoint** (Network settings ▸ IPFS). The precedence
+  member → build → built-in lives ONLY in `config/externalServices.js`; read through its functions
+  at call time, never copy their answer into a module constant (`IPFS_GATEWAY` is a live binding).
+  The setting is `fw_global_prefs.ipfs_services`, device-only, never in
+  `lib/backup/syncedObjects.js`; the upload credential goes in a header to that address only. **What a build OFFERS is one question,
   `config/surfaceAvailability.js#isSurfaceOffered(id)`**, asked by the menu, the search index, the
   routes (`components/routing/SurfaceRoute.jsx`) and the tab and view guards: the tenant enables
   the feature, and, where the manifest says `settings.unavailableSurfaces: "hide"`, the surface
