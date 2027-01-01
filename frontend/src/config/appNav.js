@@ -173,9 +173,16 @@ export const VIEW_SURFACES = Object.freeze({
   earn: Object.freeze({ stake: 'staking' }),
 })
 
+/** The surface behind a section's `?view=` value, or null when the view is not a surface. */
+export function surfaceForView(tabId, viewId) {
+  const views = Object.hasOwn(VIEW_SURFACES, tabId) ? VIEW_SURFACES[tabId] : null
+  return views && Object.hasOwn(views, viewId) ? views[viewId] : null
+}
+
 /** The surface behind a nav item or tab id, or null for a core surface. */
 export function surfaceForNavItem(id) {
-  return NAV_FEATURE_IDS[id] ?? null
+  // Own keys only: the id comes from a URL, and `constructor` is a key of every object.
+  return Object.hasOwn(NAV_FEATURE_IDS, id) ? NAV_FEATURE_IDS[id] : null
 }
 
 export function isNavItemEnabledForTenant(id) {

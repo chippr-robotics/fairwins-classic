@@ -251,6 +251,29 @@ describe('section tabs and views', () => {
     expect(screen.getByTestId('home').textContent).toBe(reason)
   })
 
+  it.each(['constructor', 'toString', '__proto__', 'nothing-like-this'])(
+    'a view id that is no view (?view=%s) falls back quietly, on both sections',
+    async (view) => {
+      // The id comes from a URL. `constructor` is a key of every object, so a plain lookup in the
+      // view map returned a function and the availability table threw on it.
+      await renderAt(`/wallet?tab=trade&view=${view}`, tradeSection, { chainId: 61 })
+      expect(screen.queryByTestId('home')).toBeNull()
+      expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Swap', 'Wrap'])
+      cleanup()
+      await renderAt(`/wallet?tab=earn&view=${view}`, earnPanel, { manifest: FAIRWINS, chainId: 80002 })
+      expect(screen.queryByTestId('home')).toBeNull()
+    },
+  )
+
+  it.each(['constructor', 'toString', '__proto__'])('a tab id that is no tab (?tab=%s) is not a surface', async (tab) => {
+    buildAs(CLASSIC, 61)
+    const { surfaceForNavItem, surfaceForView, isNavItemEnabledForTenant } = await import('../../config/appNav')
+    expect(surfaceForNavItem(tab)).toBeNull()
+    expect(surfaceForView(tab, 'swap')).toBeNull()
+    expect(surfaceForView('trade', tab)).toBeNull()
+    expect(isNavItemEnabledForTenant(tab)).toBe(true)
+  })
+
   it('Trade shows only the views the build offers', async () => {
     await renderAt('/wallet?tab=trade', tradeSection, { chainId: 61 })
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Swap', 'Wrap'])

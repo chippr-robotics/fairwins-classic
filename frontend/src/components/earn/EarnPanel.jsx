@@ -30,7 +30,7 @@
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { getEarnNetworks } from '../../config/networks'
-import { VIEW_SURFACES } from '../../config/appNav'
+import { surfaceForView } from '../../config/appNav'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import { hiddenReason } from '../../lib/nav/surfaceNotice'
 import { SurfaceRedirect } from '../routing/SurfaceRoute'
@@ -57,7 +57,7 @@ export default function EarnPanel() {
   // View selection is derived from ?view= so nav/portfolio deep links land
   // directly and back/forward keep working — no duplicated state.
   const requestedView = searchParams.get('view')
-  const stakingOffered = isSurfaceOffered(VIEW_SURFACES.earn.stake)
+  const stakingOffered = isSurfaceOffered(surfaceForView('earn', 'stake'))
   const view = VIEWS.includes(requestedView) && (requestedView !== 'stake' || stakingOffered) ? requestedView : 'home'
 
   const openView = (next) => {
@@ -69,7 +69,7 @@ export default function EarnPanel() {
 
   const tokenFilter = searchParams.get('token') || null
 
-  const requestedSurface = VIEW_SURFACES.earn[requestedView]
+  const requestedSurface = surfaceForView('earn', requestedView)
   const hiddenView = requestedSurface ? hiddenReason(requestedSurface) : null
   if (hiddenView) return <SurfaceRedirect reason={hiddenView} />
 

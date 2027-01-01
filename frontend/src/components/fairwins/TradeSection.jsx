@@ -17,7 +17,7 @@ import { perpsGatewayUrl } from '../../config/perps'
 import HashPerpView from '../hashperp/HashPerpView'
 import { useHashPerpChainId } from '../../hooks/useHashPerpChainId'
 import { isFeatureEnabled } from '../../config/tenant'
-import { VIEW_SURFACES } from '../../config/appNav'
+import { surfaceForView } from '../../config/appNav'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import { hiddenReason } from '../../lib/nav/surfaceNotice'
 import { SurfaceRedirect } from '../routing/SurfaceRoute'
@@ -34,7 +34,7 @@ export default function TradeSection() {
     { id: 'bridge', label: 'Bridge' },
     ...(perpsPossible ? [{ id: 'perps', label: 'Perps' }] : []),
     ...(hashpricePossible ? [{ id: 'hashprice', label: 'Hashprice' }] : []),
-  ].filter((t) => isSurfaceOffered(VIEW_SURFACES.trade[t.id]))
+  ].filter((t) => isSurfaceOffered(surfaceForView('trade', t.id)))
   const requested = searchParams.get('view')
   const view = TABS.some((t) => t.id === requested) ? requested : TABS[0]?.id
 
@@ -45,7 +45,7 @@ export default function TradeSection() {
     setSearchParams(params, { replace: true })
   }
 
-  const requestedSurface = VIEW_SURFACES.trade[requested]
+  const requestedSurface = surfaceForView('trade', requested)
   const hiddenView = requestedSurface ? hiddenReason(requestedSurface) : null
   if (hiddenView) return <SurfaceRedirect reason={hiddenView} />
 

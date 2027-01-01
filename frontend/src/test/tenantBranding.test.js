@@ -4,7 +4,7 @@
  * The transforms are pure functions; the plugin itself is a strict no-op for
  * the default tenant (US3 — static index.html/webmanifest stay the source).
  */
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
@@ -120,5 +120,20 @@ describe('a build for a network outside its tenant (spec 128)', () => {
     // This suite is itself a test run, so the hook must not refuse here: tests set the network
     // per case and `config/networks.js` makes the refusal at import.
     expect(() => plugin.configResolved({ mode: 'test', env: { VITE_NETWORK_ID: '56' }, build: { outDir: 'dist' } })).not.toThrow()
+  })
+
+  it('the plugin refuses a real build for a network the tenant does not list', () => {
+    // A build is not a test run. Without this the hook could lose its call to the check and only
+    // an actual `vite build` would notice.
+    vi.stubEnv('VITEST', '')
+    try {
+      const plugin = tenantBrandingPlugin()
+      const build = (id) => plugin.configResolved({ mode: 'development', env: { VITE_NETWORK_ID: id }, build: { outDir: 'dist' } })
+      expect(() => build('56')).toThrow(/VITE_NETWORK_ID=56 is not one of tenant "fairwins"'s networks/)
+      expect(() => build('137')).not.toThrow()
+      expect(() => build(undefined)).not.toThrow()
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

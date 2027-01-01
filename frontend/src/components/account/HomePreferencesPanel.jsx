@@ -14,6 +14,7 @@ import {
   setLandingViewPreference,
   resolveLandingView,
 } from '../../utils/landingViewPreference'
+import { WAGERS_VIEW, isNavItemEnabledForTenant } from '../../config/appNav'
 import AccordionSection from './AccordionSection'
 import NavIcon from '../nav/NavIcon'
 import './HomePreferencesPanel.css'
@@ -43,7 +44,13 @@ function HomePreferencesPanel() {
   const isMobile = useIsMobile()
 
   const landingView = getLandingViewPreference()
-  const mode = getDefaultHomeMode()
+  // The modes the home screen itself offers (spec 128): Wager is a mode only where the build has
+  // wagers. A default stored before that changed falls back to Pay, as the home screen does.
+  const offeredModes = HOME_MODES.filter(
+    (m) => m !== WAGERS_VIEW.mode || isNavItemEnabledForTenant(WAGERS_VIEW.id),
+  )
+  const storedMode = getDefaultHomeMode()
+  const mode = offeredModes.includes(storedMode) ? storedMode : offeredModes[0]
   const kind = getDefaultCurrencyKind()
 
   const pickLandingView = (next) => {
@@ -107,7 +114,7 @@ function HomePreferencesPanel() {
       <fieldset className="home-preferences-group">
         <legend className="home-preferences-legend">Default view</legend>
         <div className="home-preferences-options" role="radiogroup" aria-label="Default home view">
-          {HOME_MODES.map((m) => (
+          {offeredModes.map((m) => (
             <label key={m} className={`home-preferences-option ${mode === m ? 'active' : ''}`}>
               <input
                 type="radio"
