@@ -37,6 +37,8 @@
     "verify:polygon": "hardhat run scripts/deploy/verify.js --network polygon",
     "verify:passkey-support": "node scripts/ops/verify-passkey-support.js",
     "check:storage-layout": "hardhat run scripts/deploy/check-storage-layout.js",
+    "build:edition": "node scripts/edition/build-edition.js",
+    "test:edition": "node --test \"scripts/edition/__tests__/*.test.js\"",
     "tenants:validate": "node scripts/tenants/validate-tenant-manifest.js",
     "test:tenants": "node --test \"scripts/tenants/__tests__/*.test.js\"",
     "check:native-versions": "node scripts/native/check-native-versions.js",
