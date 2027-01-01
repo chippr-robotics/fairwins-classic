@@ -12,10 +12,11 @@ import {
   isBitcoinNetworkId,
 } from '../../config/bitcoinNetworks'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
-import { linkOutAllowed } from '../../config/externalServices'
+import { linkOutAllowed, memberIpfsSettingsOffered } from '../../config/externalServices'
 import { useRpcEndpoints } from '../../hooks/useRpcEndpoints'
 import { useWalletChainId } from '../../hooks/useWalletChainId'
 import NetworkEndpointForm from './NetworkEndpointForm'
+import IpfsSettings from './IpfsSettings'
 import WalletRpcDisclosure from '../network/WalletRpcDisclosure'
 import './NetworkPanel.css'
 
@@ -376,6 +377,7 @@ function NetworkPanel() {
             ))}
         </ul>
       </div>
+      {memberIpfsSettingsOffered() && <IpfsSettings />}
     </div>
   )
 }

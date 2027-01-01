@@ -32,7 +32,7 @@ import { useOpponentName } from '../../hooks/useOpponentName'
 import './MyMarketsModal.css'
 import './WagerRow.css'
 import { incompleteOutcomeMessage } from '../../lib/chains/receiptOutcome'
-import { wagerTermsStorage } from '../../config/externalServices'
+import { wagerTermsStorage, ipfsOffWhere } from '../../config/externalServices'
 import { IPFS_GATEWAY } from '../../constants/ipfs'
 import { TERMS_UNREADABLE_TEXT, TermsUnreadableError } from '../../utils/termsBody'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
@@ -2093,7 +2093,7 @@ function MarketDetailView({
           ) : market.ipfsCid && !IPFS_GATEWAY ? (
             // Spec 128: nothing to retry, so no button.
             <p className="mm-decrypt-error-message" role="note">
-              Terms unavailable — IPFS reading is turned off in this deployment, so the encrypted terms cannot be read here.
+              Terms unavailable — IPFS reading is turned off {ipfsOffWhere()}, so the encrypted terms cannot be read here.
             </p>
           ) : isDecrypting ? (
             <p style={{ opacity: 0.7 }}>Decrypting...</p>

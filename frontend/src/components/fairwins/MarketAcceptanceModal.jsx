@@ -15,6 +15,7 @@ import { fetchEncryptedEnvelope } from '../../utils/ipfsService'
 import { readTermsReference } from '../../utils/termsReference'
 import { isEnvelopeShaped, readTermsBody, TERMS_UNREADABLE_TEXT, TermsUnreadableError } from '../../utils/termsBody'
 import { IPFS_GATEWAY } from '../../constants/ipfs'
+import { ipfsOffWhere } from '../../config/externalServices'
 import {
   deriveXWingKeyPairFromSignature,
   decryptEnvelopeXWing,
@@ -801,7 +802,7 @@ function MarketAcceptanceModal({
                     ) : marketData?.ipfsCid && !IPFS_GATEWAY ? (
                       // Spec 128: stated in place, with no button that could only fail.
                       <p className="ma-encrypted-hint" role="note">
-                        IPFS reading is turned off in this deployment, so the wager&apos;s terms cannot be read here.
+                        IPFS reading is turned off {ipfsOffWhere()}, so the wager&apos;s terms cannot be read here.
                       </p>
                     ) : isDecrypting || encryptionInitializing || envelopeLoading ? (
                       <div className="ma-decrypting">

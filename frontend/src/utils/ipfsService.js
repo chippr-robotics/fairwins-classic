@@ -20,7 +20,12 @@ import {
   buildIpfsPath,
   isValidCid
 } from '../constants/ipfs'
-import { ipfsUploadEndpoint, deploymentServiceAccountsOnly } from '../config/externalServices'
+import {
+  ipfsUploadEndpoint,
+  deploymentServiceAccountsOnly,
+  memberIpfsUpload,
+} from '../config/externalServices'
+import { uploadJsonToMemberEndpoint } from '../lib/network/ipfsMemberUpload'
 
 /**
  * In-memory cache for IPFS data
@@ -370,6 +375,12 @@ export const uploadJson = async (data, options = {}) => {
 
   // Generate unique timestamped filename for auditing if name not explicitly provided
   const filename = options.name || generateTimestampedFilename(options.namePrefix || 'metadata')
+
+  // The endpoint the member named takes their API choice and their credential, and nothing else's.
+  const member = memberIpfsUpload()
+  if (member) {
+    return uploadJsonToMemberEndpoint(member, data, { name: filename, timeoutMs: IPFS_CONFIG.UPLOAD_TIMEOUT })
+  }
 
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), IPFS_CONFIG.UPLOAD_TIMEOUT)

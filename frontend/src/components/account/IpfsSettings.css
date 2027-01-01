@@ -1,0 +1,77 @@
+/* IPFS settings in the Network panel (spec 128). Rows and forms reuse NetworkPanel.css. */
+
+.ipfs-settings {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.ipfs-settings .network-endpoint-edit-btn,
+.ipfs-settings .network-endpoint-btn,
+.ipfs-settings .network-endpoint-reveal {
+  min-height: 36px;
+  min-width: 36px;
+}
+
+.ipfs-chip {
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}
+
+.ipfs-chip.ok {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.ipfs-chip.failed {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+.ipfs-choices {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ipfs-choices legend {
+  padding: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.ipfs-settings .network-endpoint-field .ipfs-choice,
+.ipfs-settings .ipfs-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  font-size: 0.875rem;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.ipfs-help {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ipfs-command {
+  margin: 0;
+  padding: 8px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface, transparent);
+  color: var(--color-text);
+  font-size: 0.75rem;
+}
