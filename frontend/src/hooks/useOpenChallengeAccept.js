@@ -8,7 +8,9 @@ import { useWeb3 } from './useWeb3'
 import { useGaslessWrite } from '../lib/relay/useGaslessWrite'
 import { WAGER_REGISTRY_ABI } from '../abis/WagerRegistry'
 import { getContractAddressForChain, getContractAddress } from '../config/contracts'
-import { fetchEncryptedEnvelope, parseEncryptedIpfsReference } from '../utils/ipfsService'
+import { fetchEncryptedEnvelope } from '../utils/ipfsService'
+import { readTermsReference } from '../utils/termsReference'
+import { readTermsBody, TermsUnreadableError } from '../utils/termsBody'
 import { deriveFromCode, signOpenAccept } from '../utils/claimCode/deriveFromCode.js'
 import { isValidCode } from '../utils/claimCode/wordlist.js'
 import { decryptEnvelopeCode, isCodeEnvelope } from '../utils/crypto/envelopeEncryption.js'
@@ -137,18 +139,21 @@ export function useOpenChallengeAccept() {
 
       const wager = await askRegistry('getWager', [wagerId])
 
-      // Decrypt the terms (code-keyed envelope on IPFS). A retrieval/tamper failure is surfaced as
+      // Decrypt the terms (code-keyed envelope, on IPFS or in the reference). A failure is surfaced as
       // "terms unavailable" — on-chain accept does not need the plaintext (FR-020).
       let terms = null
       let termsUnavailable = false
+      let termsUnreadable = false
+      const source = readTermsReference(wager.metadataUri)
       try {
-        const { isIpfs, cid } = parseEncryptedIpfsReference(wager.metadataUri)
-        if (!isIpfs || !cid) throw new Error('no encrypted reference')
-        const envelope = await fetchEncryptedEnvelope(cid)
+        if (source.kind !== 'envelope' && source.kind !== 'ipfs') throw new Error('no encrypted reference')
+        const envelope = source.envelope ?? await fetchEncryptedEnvelope(source.cid)
         if (!isCodeEnvelope(envelope)) throw new Error('not a code-keyed envelope')
-        terms = decryptEnvelopeCode(envelope, symKey)
-      } catch {
+        terms = readTermsBody(decryptEnvelopeCode(envelope, symKey))
+      } catch (err) {
         termsUnavailable = true
+        // Nothing was missing, so "could not be retrieved" would be untrue.
+        termsUnreadable = Boolean(source.inline) || source.kind === 'unreadable' || err instanceof TermsUnreadableError
       }
 
       // Membership check for the buy-membership prompt (any active tier may take — no tier floor).
@@ -167,7 +172,10 @@ export function useOpenChallengeAccept() {
         needsMembership = false // non-fatal; the contract is the source of truth at accept
       }
 
-      return { status: 'matched', payload: { wagerId, wager, terms, termsUnavailable, needsMembership } }
+      return { status: 'matched', payload: {
+        wagerId, wager, terms, termsUnavailable, needsMembership,
+        ...(termsUnreadable ? { termsUnreadable: true } : {}),
+      } }
     } catch (error) {
       // Provider/RPC/contract failure — the caller MUST treat this as "couldn't check", not "no match".
       return { status: 'errored', error }

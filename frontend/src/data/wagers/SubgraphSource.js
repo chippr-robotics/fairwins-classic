@@ -15,6 +15,7 @@
 
 import { WagerSortKey } from '../../constants/wagerDefaults'
 import { upsertCache } from './cacheStore'
+import { readTermsReference } from '../../utils/termsReference'
 import * as RegistrySource from './RegistrySource'
 import { getSubgraphUrl, getCurrentChainId } from '../../config/networks'
 
@@ -98,6 +99,8 @@ async function postGraphQL(url, query, variables) {
 
 function toWager(raw) {
   const isIpfs = Boolean(raw.metadataUri && String(raw.metadataUri).startsWith('ipfs://'))
+  const terms = readTermsReference(raw.metadataUri)
+  const carriesTerms = Boolean(terms.inline) || terms.kind === 'unreadable'
   const ipfsCid = isIpfs ? String(raw.metadataUri).slice('ipfs://'.length) : null
   return {
     id: String(raw.id),
@@ -124,7 +127,10 @@ function toWager(raw) {
     ipfsCid,
     needsIpfsFetch: isIpfs,
     description: '',
-    isEncrypted: false,
+    // An older wager's JSON and a CID are found when the detail is read from the chain.
+    isEncrypted: carriesTerms,
+    ...(carriesTerms ? { termsReference: raw.metadataUri } : {}),
+    ...(terms.kind === 'unreadable' ? { termsUnreadable: true } : {}),
     // v2 events carry no trading/resolution deadlines or decrypted metadata, so
     // the detail/list view rehydrates timing + description from chain (R5).
     needsRehydration: true,

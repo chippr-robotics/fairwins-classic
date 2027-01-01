@@ -44,6 +44,13 @@ vi.mock('../hooks/useWalletManagement', () => ({
   })
 }))
 
+// Real unless a test takes the post-quantum key away, which is the only way to the signer fallback.
+const xwing = vi.hoisted(() => ({ missing: false }))
+vi.mock('../utils/crypto/envelopeEncryption.js', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, deriveXWingKeyPairFromSignature: (sig) => (xwing.missing ? {} : actual.deriveXWingKeyPairFromSignature(sig)) }
+})
+
 // Avoid real on-chain key registration during initializeKeys().
 vi.mock('../utils/keyRegistryService.js', () => ({
   lookupPublicKey: vi.fn(async () => null),
@@ -165,6 +172,27 @@ describe('useEncryption — decrypt flow (My Wagers decrypt bug)', () => {
     // through to signer-based decryption, and prompted a SECOND signature.
     expect(signMessage).toHaveBeenCalledTimes(1)
     expect(decrypted).toMatchObject(metadata)
+  })
+
+  it('decryptMetadata refuses an envelope in an unknown algorithm without prompting', async () => {
+    const envelope = encryptMarketMetadata(metadata, [{ address: ACCOUNT, signature: FIXED_SIGNATURE }], 2)
+    const { result } = renderHook(() => useEncryption())
+    await expect(result.current.decryptMetadata({ ...envelope, algorithm: 'mlkem1024-aes' })).rejects.toThrow(/could not be read/)
+    expect(signMessage).not.toHaveBeenCalled()
+  })
+
+  it('decryptMetadata checks what the signer fallback opened', async () => {
+    const seal = (body) => encryptMarketMetadata(body, [{ address: ACCOUNT, signature: FIXED_SIGNATURE }], 2)
+    xwing.missing = true
+    try {
+      const { result } = renderHook(() => useEncryption())
+      await act(async () => {
+        expect(await result.current.decryptMetadata(seal({ description: 'Rain', extra: 1 }))).toEqual({ description: 'Rain' })
+        await expect(result.current.decryptMetadata(seal({ description: { a: 1 } }))).rejects.toThrow(/could not be read/)
+      })
+    } finally {
+      xwing.missing = false
+    }
   })
 
   it('decryptMetadata does not prompt at all when a session signature is cached', async () => {

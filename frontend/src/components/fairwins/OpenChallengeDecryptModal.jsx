@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
-import { deriveFromCode } from '../../utils/claimCode/deriveFromCode.js'
 import { isValidCode, CLAIM_CODE_WORD_COUNT } from '../../utils/claimCode/wordlist.js'
-import { decryptEnvelopeCode, isCodeEnvelope } from '../../utils/crypto/envelopeEncryption.js'
+import { isCodeEnvelope } from '../../utils/crypto/envelopeEncryption.js'
+import { decryptWithCode } from '../../lib/openChallenge/autoUnlock'
+import { TermsUnreadableError } from '../../utils/termsBody'
 import './FriendMarketsModal.css'
 import './OpenChallengeModal.css'
 import InfoTip from '../ui/InfoTip'
@@ -42,13 +43,17 @@ export default function OpenChallengeDecryptModal({ isOpen, onClose, envelope, o
       if (!isCodeEnvelope(envelope)) {
         throw new Error('These terms are not code-protected.')
       }
-      const { symKey } = deriveFromCode(code)
-      const terms = decryptEnvelopeCode(envelope, symKey) // throws on a wrong code / tampered bytes
+      const terms = decryptWithCode(envelope, code) // throws on a wrong code / tampered bytes
       // Pass the validated code back so the caller can remember it (spec 040 US3),
       // sparing the member from re-entering it next time.
-      onDecrypted?.(typeof terms === 'string' ? { description: terms } : terms, code)
+      onDecrypted?.(terms, code)
       onClose()
-    } catch {
+    } catch (err) {
+      if (err instanceof TermsUnreadableError) {
+        // The code opened them, so asking for it again would not help.
+        setError(err.message)
+        return
+      }
       // Wrong code and tampered bytes both surface as a decryption failure; don't distinguish (no oracle).
       setError("That code didn't unlock these terms. Check the four words and try again.")
     }

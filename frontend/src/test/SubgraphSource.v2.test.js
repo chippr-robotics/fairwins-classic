@@ -65,6 +65,21 @@ describe('SubgraphSource v2 migration (FR-018)', () => {
     expect(w.needsRehydration).toBe(true) // R5: chain fills timing + description
   })
 
+  it('marks terms carried in the reference as encrypted, and a bad one as unreadable', async () => {
+    const { encodeInlineEnvelope } = await import('../utils/crypto/inlineEnvelope')
+    const { encryptEnvelopeCode } = await import('../utils/crypto/envelopeEncryption')
+    const reference = encodeInlineEnvelope(encryptEnvelopeCode({ description: 'x' }, new Uint8Array(32).fill(1)))
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ data: { wagers: [reference, `${reference}AAAA`].map((metadataUri, i) => ({ id: String(i), status: 'active', creator: USER, metadataUri })) } }),
+    })))
+    const { items } = await (await import('../data/wagers/SubgraphSource')).listPage({ userAddress: USER, pageSize: 10 })
+    const [good, bad] = ['0', '1'].map((id) => items.find((w) => w.id === id))
+    expect(good).toMatchObject({ isEncrypted: true, needsIpfsFetch: false, termsReference: reference })
+    expect(good.termsUnreadable).toBeUndefined()
+    expect(bad).toMatchObject({ isEncrypted: true, termsUnreadable: true })
+  })
+
   it('falls back to RegistrySource (RPC) when the subgraph returns a GraphQL field error', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: true,
