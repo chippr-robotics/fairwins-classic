@@ -32,6 +32,7 @@ import { formatDecimalForDisplay } from '../../lib/format/amount'
 import TradeTokenSelect from './TradeTokenSelect'
 import TokenNewsCard from '../news/TokenNewsCard'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
+import { linkOutAllowed } from '../../config/externalServices'
 import './TradePanel.css'
 import { isIncompleteOutcome } from '../../lib/chains/receiptOutcome'
 
@@ -824,7 +825,7 @@ function TradePanel() {
               {providerName} Router ↗
             </a>
           )}
-          {providerUrl && (
+          {providerUrl && linkOutAllowed('venue') && (
             <a href={providerUrl} target="_blank" rel="noopener noreferrer" className="trade-link">
               Open {providerName} ↗
             </a>

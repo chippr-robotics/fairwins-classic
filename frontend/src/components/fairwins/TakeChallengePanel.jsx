@@ -13,6 +13,7 @@ import './FriendMarketsModal.css'
 import './OpenChallengeModal.css'
 import './TakeChallengePanel.css'
 import { IPFS_GATEWAY } from '../../constants/ipfs'
+import { linkOutAllowed } from '../../config/externalServices'
 
 /**
  * Take-a-challenge presentation (spec 037, US1) — extracted verbatim from the former open-challenge modal's
@@ -274,7 +275,7 @@ function OracleBetSummary({ wager, terms, live, resolvedOutcomeName }) {
             Market details unavailable — linked market <code>{shortenHex(conditionId)}</code>
           </span>
         )}
-        {slug && (
+        {slug && linkOutAllowed('venue') && (
           <a
             className="tc-oracle-link"
             href={`https://polymarket.com/market/${slug}`}

@@ -215,6 +215,13 @@
           ],
           "description": "Spec 128: whose accounts IPFS uploads and WalletConnect use. built-in (default): the product's own pinning proxy and fallback WalletConnect project id. deployment: none of its own; each exists only when the deployment sets its variable, and what needs it is not offered. IPFS reading is not covered: it is the deployment variable VITE_IPFS_GATEWAY for every tenant."
         },
+        "venueLinks": {
+          "enum": [
+            "show",
+            "hide"
+          ],
+          "description": "Spec 128: whether the app links out to other apps and sites (venue pages, faucets, marketing). hide: only block-explorer, legal, docs and the tenant's own support links."
+        },
         "chains": {
           "type": "object",
           "required": [

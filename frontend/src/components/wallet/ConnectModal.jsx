@@ -21,6 +21,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useWallet } from '../../hooks/useWalletManagement'
 import { useConnectorAvailability } from '../../hooks/useConnectorAvailability'
+import { linkOutAllowed } from '../../config/externalServices'
 import { getWalletLabel, getWalletIconName } from '../../utils/walletLabel'
 import { knownCredentials, isTransactComplete, forgetCredential } from '../../lib/passkey/credentials'
 import { hasSeenExplainer, markExplainerSeen } from '../../lib/passkey/explainer'
@@ -326,12 +327,14 @@ function ConnectModalDialog() {
               )}
             </div>
             <div className="connect-modal__footer">
-              <p>
-                New to Web3 wallets?{' '}
-                <a href="https://ethereum.org/en/wallets/" target="_blank" rel="noopener noreferrer">
-                  Learn more
-                </a>
-              </p>
+              {linkOutAllowed('venue') && (
+                <p>
+                  New to Web3 wallets?{' '}
+                  <a href="https://ethereum.org/en/wallets/" target="_blank" rel="noopener noreferrer">
+                    Learn more
+                  </a>
+                </p>
+              )}
               <p>
                 Lost your passkey?{' '}
                 <a href="/wallet?tab=security">Recover with a linked wallet</a>

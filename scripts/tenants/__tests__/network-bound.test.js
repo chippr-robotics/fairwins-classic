@@ -137,3 +137,14 @@ test("MUST-FAIL: an unknown policy for service accounts", () => {
   m.settings.serviceAccounts = "none";
   rejects(validateManifest("classic", m, features()), /serviceAccounts must be one of built-in, deployment/);
 });
+
+test("classic links out to no venue; the default tenant keeps its links", () => {
+  assert.equal(manifest("classic").settings.venueLinks, "hide");
+  assert.equal(manifest("fairwins").settings.venueLinks, undefined);
+});
+
+test("MUST-FAIL: an unknown policy for venue links", () => {
+  const m = manifest("classic");
+  m.settings.venueLinks = "some";
+  rejects(validateManifest("classic", m, features()), /venueLinks must be one of show, hide/);
+});

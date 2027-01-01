@@ -68,6 +68,7 @@ const DEFAULT_HOME = { mainnet: 137, testnet: 80002 };
 const MINIAPP_TESTNET_CHAIN = 63;
 const UNAVAILABLE_SURFACE_POLICIES = ["disclose", "hide"];
 const SERVICE_ACCOUNT_POLICIES = ["built-in", "deployment"];
+const VENUE_LINK_POLICIES = ["show", "hide"];
 
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, "utf8"));
@@ -229,6 +230,11 @@ function validateManifest(id, manifest, knownFeatures) {
       !UNAVAILABLE_SURFACE_POLICIES.includes(settings.unavailableSurfaces)
     ) {
       err(`settings.unavailableSurfaces must be one of ${UNAVAILABLE_SURFACE_POLICIES.join(", ")}`);
+    }
+
+    // Spec 128: whether the app links out to other apps and sites.
+    if (settings.venueLinks !== undefined && !VENUE_LINK_POLICIES.includes(settings.venueLinks)) {
+      err(`settings.venueLinks must be one of ${VENUE_LINK_POLICIES.join(", ")}`);
     }
 
     // Spec 128: whose accounts IPFS uploads and WalletConnect use.

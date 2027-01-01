@@ -5,7 +5,7 @@ import { useWagerActivityOptional } from '../../hooks/useWagerActivity'
 import { SHOW_ALL_ORACLE_MODELS } from '../../constants/wagerDefaults'
 import FriendMarketsModal from './FriendMarketsModal'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
-import { hasIpfsStorage, NO_IPFS_STORAGE_TEXT } from '../../config/externalServices'
+import { hasIpfsStorage, linkOutAllowed, NO_IPFS_STORAGE_TEXT } from '../../config/externalServices'
 import GroupPoolModal from './GroupPoolModal'
 import QRScanner from '../ui/QRScanner'
 import Badge from '../ui/Badge'
@@ -184,6 +184,8 @@ export default function WagerActions({ onOpenLookup, onOpenMyWagers }) {
     }
     if (url.origin === window.location.origin) {
       navigate(url.pathname + url.search)
+    } else if (!linkOutAllowed('venue')) {
+      showNotification("That code isn't a wager link, so nothing was opened.", 'info')
     } else if (window.confirm('This QR code contains a URL from an external source. Open it?')) {
       window.open(decodedText, '_blank', 'noopener,noreferrer')
     }

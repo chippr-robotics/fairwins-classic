@@ -102,6 +102,7 @@
     ],
     "unavailableSurfaces": "hide",
     "serviceAccounts": "deployment",
+    "venueLinks": "hide",
     "chains": {
       "mainnet": [
         61

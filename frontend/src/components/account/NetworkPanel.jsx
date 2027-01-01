@@ -10,6 +10,7 @@ import {
   isBitcoinNetworkId,
 } from '../../config/bitcoinNetworks'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
+import { linkOutAllowed } from '../../config/externalServices'
 import { useRpcEndpoints } from '../../hooks/useRpcEndpoints'
 import { useWalletChainId } from '../../hooks/useWalletChainId'
 import NetworkEndpointForm from './NetworkEndpointForm'
@@ -275,7 +276,7 @@ function NetworkPanel() {
                         </dd>
                       </div>
                     )}
-                    {net.isTestnet && net.resources?.faucet && (
+                    {linkOutAllowed('venue') && net.isTestnet && net.resources?.faucet && (
                       <div className="network-doc-row">
                         <dt>Faucet</dt>
                         <dd>
@@ -289,7 +290,7 @@ function NetworkPanel() {
                         </dd>
                       </div>
                     )}
-                    {net.capabilities?.dex && net.dexProvider?.url && (
+                    {linkOutAllowed('venue') && net.capabilities?.dex && net.dexProvider?.url && (
                       <div className="network-doc-row">
                         <dt>Swap</dt>
                         <dd>

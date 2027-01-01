@@ -88,3 +88,16 @@ export function walletConnectProjectId() {
   if (!deploymentServiceAccountsOnly()) return set || FALLBACK_WALLETCONNECT_PROJECT_ID
   return set || null
 }
+
+/** What a link out of the app can be for. `support` includes docs and the tenant's own channels. */
+const LINK_KINDS = ['explorer', 'legal', 'support', 'venue']
+
+/**
+ * Whether a link of this kind may be offered (spec 128). Explorer, legal and support links always
+ * are. A `venue` link sends a member to somebody else's app or site, which a tenant with
+ * `settings.venueLinks: "hide"` does not do (absent: 'show').
+ */
+export function linkOutAllowed(kind) {
+  if (!LINK_KINDS.includes(kind)) throw new Error(`Unknown link kind "${kind}".`)
+  return kind !== 'venue' || getActiveTenant().settings.venueLinks !== 'hide'
+}
