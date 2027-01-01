@@ -21,6 +21,7 @@ vi.mock('../../hooks/useChainTokens', () => ({
 import TakeChallengePanel from '../../components/fairwins/TakeChallengePanel'
 import { WalletContext } from '../../contexts/WalletContext'
 import { incompleteError, INCOMPLETE_SENTENCE } from '../fixtures/frameTransactions'
+import { FUTURE_END_DATE } from '../fixtures/polymarket'
 
 const CONDITION = '0xc0ffee00000000000000000000000000000000000000000000000000000000ab'
 
@@ -47,7 +48,7 @@ const sealedTerms = (over = {}) => ({
     question: 'Will ETH flip BTC?',
     outcomes: ['Yes', 'No'],
     creatorSide: 0,
-    endDate: '2026-12-31T00:00:00Z',
+    endDate: FUTURE_END_DATE,
     slug: 'will-eth-flip-btc',
     ...over,
   },
@@ -58,7 +59,7 @@ const liveMarket = (over = {}) => ({
   slug: 'will-eth-flip-btc',
   question: 'Will ETH flip BTC?',
   conditionId: CONDITION,
-  endDate: '2026-12-31T00:00:00Z',
+  endDate: FUTURE_END_DATE,
   active: true,
   closed: false,
   outcomes: [{ name: 'Yes', price: 0.62 }, { name: 'No', price: 0.38 }],

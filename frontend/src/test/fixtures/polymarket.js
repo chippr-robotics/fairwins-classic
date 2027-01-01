@@ -3,12 +3,21 @@
 // { events: [...] }; /events returns an array of events; each event has `tags`
 // and nested `markets`.
 
+// A market that is still open ends in the FUTURE, so the default end date is
+// relative to the run and never a calendar date. It was the literal
+// 2026-12-31: on 2027-01-01 every fixture market became "ended", the search and
+// browse hooks filtered all of them out, and twelve tests failed on every pull
+// request at once. A fixture that means "not yet ended" must say so in a way
+// the calendar cannot falsify. Tests that need a fixed date pass `endDate`.
+const YEAR_MS = 365 * 24 * 60 * 60 * 1000
+export const FUTURE_END_DATE = new Date(Date.now() + YEAR_MS).toISOString()
+
 const mkMarket = (over = {}) => ({
   id: over.id ?? '0',
   question: over.question ?? 'Will it happen?',
   conditionId: 'conditionId' in over ? over.conditionId : '0xcond0',
   slug: over.slug ?? 'market-slug',
-  endDate: over.endDate ?? '2026-12-31T00:00:00Z',
+  endDate: over.endDate ?? FUTURE_END_DATE,
   volume: over.volume ?? 1000,
   active: over.active ?? true,
   closed: over.closed ?? false,
