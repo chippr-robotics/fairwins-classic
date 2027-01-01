@@ -3,7 +3,14 @@ const assert = require("node:assert");
 const { parseArgs, loadEdition, buildModeFor, removePreconnects } = require("../build-edition.js");
 
 test("arguments: tenant and network, base defaults to /", () => {
-  assert.deepStrictEqual(parseArgs(["classic", "61"]), { tenantId: "classic", chainId: 61, base: "/" });
+  assert.deepStrictEqual(parseArgs(["classic", "61"]), {
+    tenantId: "classic",
+    chainId: 61,
+    base: "/",
+    version: null,
+    rpc: "default",
+    release: false,
+  });
 });
 
 test("arguments: refused shapes", () => {

@@ -38,6 +38,7 @@
     "verify:passkey-support": "node scripts/ops/verify-passkey-support.js",
     "check:storage-layout": "hardhat run scripts/deploy/check-storage-layout.js",
     "build:edition": "node scripts/edition/build-edition.js",
+    "package:edition": "node scripts/edition/package-edition.js",
     "test:edition": "node --test \"scripts/edition/__tests__/*.test.js\"",
     "tenants:validate": "node scripts/tenants/validate-tenant-manifest.js",
     "test:tenants": "node --test \"scripts/tenants/__tests__/*.test.js\"",
