@@ -363,6 +363,7 @@ describe('useAccountStats — a balance and its price are for the same chain', (
 })
 
 describe('useAccountStats — what the wallet total leaves out', () => {
+  const STABLE = '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359'
   const noPrice = () => {
     priceOf = () => null
   }
@@ -398,4 +399,33 @@ describe('useAccountStats — what the wallet total leaves out', () => {
     expect(result.current.summary.walletBalanceUsd).toBeNull()
   })
 
+  it('keeps a priced stablecoin figure and names the unpriced native coin', async () => {
+    noPrice()
+    stableAddress = STABLE
+    readContract.mockResolvedValue(25_000_000n)
+    const { result } = renderHook(() => useAccountStats())
+    await waitFor(() => expect(result.current.summary.walletBalanceUsd).toBe(25))
+    expect(result.current.summary.walletUnpriced).toEqual(['MATIC'])
+  })
+
+  it('a wallet read as empty, with nothing left out, totals 0', async () => {
+    walletState.balances = { native: '0', nativeChainId: 137 }
+    const { result } = renderHook(() => useAccountStats())
+    expect(result.current.summary.walletBalanceUsd).toBe(0)
+  })
+
+  it('drops the last network’s stablecoin when the chain changes', async () => {
+    stableAddress = STABLE
+    readContract.mockResolvedValue(25_000_000n)
+    const { result, rerender } = renderHook(() => useAccountStats())
+    await waitFor(() => expect(result.current.summary.walletBalanceUsd).toBe(30))
+
+    readContract.mockImplementation(() => new Promise(() => {}))
+    walletState = { ...walletState, chainId: 1, balances: { native: '5', nativeChainId: 1 } }
+    await act(async () => {
+      rerender()
+    })
+    expect(result.current.summary.walletBalances.map((row) => row.symbol)).toEqual(['MATIC'])
+    expect(result.current.summary.walletBalanceUsd).toBe(5)
+  })
 })
