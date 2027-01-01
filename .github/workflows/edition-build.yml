@@ -112,3 +112,48 @@ jobs:
           fi
           echo "Refused as expected:"
           grep -F "is not one of tenant" "$RUNNER_TEMP/build-137.log" | head -n 1
+
+  # What a release does, short of releasing: the release workflow is dispatched rarely, so the
+  # bundle scripts, the packaging and the verification are exercised here on every change.
+  bundle:
+    name: Edition bundles build, package and verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # EDITION.json states the newest reachable platform tag
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'package-lock.json'
+
+      - name: Install frontend dependencies
+        run: npm ci --workspace frontend --include-workspace-root=false
+
+      - name: Edition tests
+        run: npm run test:edition
+
+      # No --release and no --version: the bundles are 0.0.0-dev, and their packages are -dryrun.
+      # --rpc same-origin, as a release builds them: the bundle check fails if the app cannot
+      # resolve it.
+      - name: Build both bundles
+        run: |
+          set -euo pipefail
+          npm run build:edition -- classic 61 --rpc same-origin
+          npm run build:edition -- classic 63 --rpc same-origin
+
+      - name: Package
+        run: npm run package:edition -- dist/edition/classic-61 dist/edition/classic-63
+
+      - name: Verify the packages as a host would
+        run: |
+          set -euo pipefail
+          (cd dist/edition/packages && sha256sum -c --strict SHA256SUMS)
+          node scripts/edition/verify-packages.js --commit "$(git rev-parse HEAD)" --version 0.0.0-dev \
+            --release false --chains 61,63
