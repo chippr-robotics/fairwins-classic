@@ -250,7 +250,7 @@ describe('classic with nothing but an RPC endpoint', () => {
         expect([open.error, friend.error]).toEqual([undefined, undefined])
         expect(h.sent).toHaveLength(2)
       } else {
-        for (const { error } of [open, friend]) expect(error.message).toMatch(/Shorten this by \d+ bytes.*limited to 280 bytes/)
+        for (const { error } of [open, friend]) expect(error.message).toMatch(/Shorten this by \d+ bytes?\..*limited to 280 bytes/)
         expect([...h.sent, ...h.relayed, ...h.proposed]).toEqual([])
       }
     })
