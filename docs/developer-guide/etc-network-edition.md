@@ -91,7 +91,8 @@ that served it.
   settings, which is reachable without a wallet.
 - A wallet asked to add the bundle's own network is given the serving origin when it is https or
   loopback http. For the other network it is given that network's public host, and the app names
-  the host first.
+  the host and asks before it asks the wallet. Every switch goes through
+  `lib/network/useDisclosedSwitchChain.js`; `walletSwitchBoundary.test.js` fails on another caller.
 
 The methods a node must serve are listed in the host contract, section 5.
 

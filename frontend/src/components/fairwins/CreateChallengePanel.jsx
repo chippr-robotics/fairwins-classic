@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { useIncompleteLock } from '../../hooks/useIncompleteLock'
 import { isAddress } from 'viem'
-import { useSwitchChain } from 'wagmi'
+import { useDisclosedSwitchChain } from '../../lib/network/useDisclosedSwitchChain'
 import { useOpenChallengeCreate, OPEN_RESOLUTION_TYPES } from '../../hooks/useOpenChallengeCreate'
 import { useWeb3 } from '../../hooks/useWeb3'
 import { useChainTokens } from '../../hooks/useChainTokens'
@@ -73,7 +73,7 @@ function CreateChallengeForm({
 }) {
   const { createOpenChallenge, busy } = useOpenChallengeCreate()
   const { capabilities, chainId: connectedChainId } = useChainTokens()
-  const { switchChainAsync, isPending: switching } = useSwitchChain()
+  const { switchChainAsync, isPending: switching } = useDisclosedSwitchChain()
   // Stake asset (spec 064 US3): the wager was USDC-locked; it now escrows ANY
   // ERC-20 the account holds. The head-to-head escrow pulls the stake via
   // `transferFrom`, so the selector is scoped to ERC-20 kinds only — the native

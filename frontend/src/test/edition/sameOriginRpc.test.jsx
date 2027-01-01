@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { buildAs, importConfig, readManifest, restoreBuild } from './editionHarness'
 
 vi.unmock('ethers')
@@ -315,6 +315,68 @@ describe('a node repointed while the app is open', () => {
     expect(sent).toEqual([])
   })
 
+  /** A node whose next chain-id answer waits until `answer(response)`; other calls are instant. */
+  function slowNode() {
+    let answer
+    const held = new Promise((resolve) => (answer = resolve))
+    node = (url, method) => (method === 'eth_chainId' ? held : json('0x10'))
+    return answer
+  }
+
+  it.each(['viem', 'wagmi', 'ethers', 'passkey'])(
+    'holds %s requests while it is being asked again, so none reaches a repointed node',
+    async (rail) => {
+      const app = await opened()
+      if (rail === 'wagmi') await import('../../wagmi')
+      const answer = slowNode()
+      show('visible')
+      sent = []
+      const call = RAILS[rail](app, ETC)
+      const refused = expect(call).rejects.toThrow()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(sent).toEqual([])
+      answer(json('0x3f'))
+      await refused
+      expect(sent).toEqual([])
+    },
+  )
+
+  it('lets a held request through when the second ask goes unanswered', async () => {
+    const app = await opened()
+    const answer = slowNode()
+    show('visible')
+    sent = []
+    const call = RAILS.viem(app, ETC)
+    answer(new Response('', { status: 503 }))
+    await expect(call).resolves.toBe('0x10')
+    expect(methods()).toEqual(['eth_blockNumber'])
+  })
+
+  it('is under way before anything else that listens for the tab coming back', async () => {
+    const app = await load(ETC)
+    const seen = []
+    // Registered before the notice, as another library's focus refetch may be.
+    const other = () => seen.push(app.check.getNodeVerdict(ETC) && RAILS.viem(app, ETC).catch(() => 'refused'))
+    document.addEventListener('visibilitychange', other)
+    try {
+      const { default: NodeCheckNotice } = await import('../../components/network/NodeCheckNotice')
+      const { MemoryRouter } = await import('react-router-dom')
+      render(
+        <MemoryRouter>
+          <NodeCheckNotice />
+        </MemoryRouter>,
+      )
+      await waitFor(() => expect(app.check.getNodeVerdict(ETC)?.state).toBe('ok'))
+      node = nodeOn(MORDOR)
+      sent = []
+      show('visible')
+      await expect(seen[0]).resolves.toBe('refused')
+      expect(methods()).toEqual(['eth_chainId'])
+    } finally {
+      document.removeEventListener('visibilitychange', other)
+    }
+  })
+
   it('a node that does not answer the second time keeps what it said the first', async () => {
     const app = await opened()
     node = () => new Response('', { status: 503 })
@@ -486,24 +548,6 @@ describe('a switch offer names the host the wallet will be given', () => {
   it('and not at all in a default build', async () => {
     await panel({ etc: '', mordor: '' })
     expect(screen.queryByText(/it will be given/)).toBeNull()
-  })
-
-  it('while the wallet is being asked, for offers elsewhere', async () => {
-    const app = await load(ETC, { mordor: '' })
-    await import('../../wagmi')
-    const { default: NodeCheckNotice } = await import('../../components/network/NodeCheckNotice')
-    const { MemoryRouter } = await import('react-router-dom')
-    render(
-      <MemoryRouter>
-        <NodeCheckNotice />
-      </MemoryRouter>,
-    )
-    act(() => app.sameOrigin.setPendingSwitch(MORDOR))
-    expect(screen.getByRole('status')).toHaveTextContent('it will be given rpc.mordor.etccooperative.org')
-    act(() => app.sameOrigin.setPendingSwitch(null))
-    expect(screen.queryByRole('status')).toBeNull()
-    act(() => app.sameOrigin.setPendingSwitch(ETC))
-    expect(screen.queryByRole('status')).toBeNull()
   })
 })
 
