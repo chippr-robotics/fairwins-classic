@@ -45,6 +45,54 @@ export function resolveBuildRpcUrl(value) {
   return pageOrigin()
 }
 
+/** chainId -> the host a wallet is given for it, where that is not the node serving this app. */
+const walletHosts = new Map()
+
+/** A URL a wallet will take from `wallet_addEthereumChain`: https, or http on this machine. */
+function walletUsable(url) {
+  const { protocol, hostname } = new URL(url)
+  return protocol === 'https:' || hostname === 'localhost' || hostname === '127.0.0.1'
+}
+
+/**
+ * The RPC URL to put in a chain definition, which is what a wallet is handed when it does not
+ * know the chain. `publicUrl` is returned untouched in every build but a `same-origin` one. There
+ * the build network's wallet gets the serving node, if a wallet can use that URL; otherwise, and
+ * for the other network, the public URL stays and its host is kept so the app can say so.
+ */
+export function walletRpcUrl(chainId, publicUrl) {
+  const id = Number(chainId)
+  walletHosts.delete(id)
+  if (!isSameOriginDefault(id) && !hasNoBuildEndpoint(id)) return publicUrl
+  const origin = sameOriginDefaultUrl(id)
+  if (origin !== null && walletUsable(origin)) return origin
+  walletHosts.set(id, new URL(publicUrl).host)
+  return publicUrl
+}
+
+/** The host to name beside an offer to switch to this chain, or `null` where there is none. */
+export function walletHostFor(chainId) {
+  return walletHosts.get(Number(chainId)) ?? null
+}
+
+// The switch being asked of the wallet right now, for offers that have no room to say it inline.
+let pendingSwitch = null
+const switchListeners = new Set()
+
+export function setPendingSwitch(chainId) {
+  pendingSwitch = walletHostFor(chainId) === null ? null : Number(chainId)
+  for (const listener of switchListeners) listener()
+}
+
+export function getPendingSwitch() {
+  return pendingSwitch
+}
+
+export function subscribePendingSwitch(listener) {
+  switchListeners.add(listener)
+  return () => switchListeners.delete(listener)
+}
+
 /**
  * Resolve the sentinel in the network map, in place, and remember which chains carried it. When
  * `buildChainId`'s default carried it, every other network's build default is removed.
@@ -65,6 +113,8 @@ export function applySameOriginRpc(networks, buildChainId) {
     if (network.rpcUrl === SAME_ORIGIN) {
       network.rpcUrl = resolveBuildRpcUrl(network.rpcUrl)
       sameOriginChains.set(Number(network.chainId), network.rpcUrl)
+      // Nothing stands behind the serving node: a second host would answer for it unchecked.
+      network.rpcFailoverUrl = null
     }
     if (network.rpcFailoverUrl === SAME_ORIGIN) {
       network.rpcFailoverUrl = resolveBuildRpcUrl(network.rpcFailoverUrl)

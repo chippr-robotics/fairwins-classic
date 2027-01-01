@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { buildAs, importConfig, readManifest, restoreBuild } from './editionHarness'
 
 vi.unmock('ethers')
@@ -59,12 +59,15 @@ async function fakeFetch(input, init) {
   })
 }
 
-async function load(chainId = ETC, { etc = 'same-origin', mordor = 'same-origin', manifest = CLASSIC } = {}) {
+async function load(
+  chainId = ETC,
+  { etc = 'same-origin', mordor = 'same-origin', manifest = CLASSIC, global = '', failover = '' } = {},
+) {
   buildAs(manifest, chainId)
-  vi.stubEnv('VITE_RPC_URL', '')
+  vi.stubEnv('VITE_RPC_URL', global)
   vi.stubEnv('VITE_RPC_URL_ETC', etc)
   vi.stubEnv('VITE_RPC_URL_MORDOR', mordor)
-  vi.stubEnv('VITE_RPC_URL_ETC_FAILOVER', '')
+  vi.stubEnv('VITE_RPC_URL_ETC_FAILOVER', failover)
   const config = await importConfig()
   const { ethers } = await import('ethers')
   ethers.FetchRequest.registerGetUrl(async (req) => {
@@ -252,6 +255,258 @@ describe('what the serving host answered', () => {
   })
 })
 
+describe('an answer that is not a chain id', () => {
+  it.each([
+    ['empty', ''],
+    ['a bare 0x', '0x'],
+    ['zero', '0x0'],
+    ['a decimal string', '61'],
+    ['a number', 61],
+    ['null', null],
+    ['an object', { chainId: '0x3d' }],
+    ['absurdly long', `0x${'f'.repeat(40)}`],
+    ['padded', ' 0x3d'],
+  ])('%s is not JSON-RPC, never a mismatch', async (_name, result) => {
+    node = () => json(result)
+    const app = await load(ETC)
+    expect(await app.check.checkNode(ETC)).toMatchObject({ state: 'not-rpc', reportedChainId: null })
+  })
+
+  it('upper-case hex is read', async () => {
+    node = () => json('0X3D')
+    const app = await load(ETC)
+    expect((await app.check.checkNode(ETC)).state).toBe('ok')
+  })
+})
+
+describe('a node repointed while the app is open', () => {
+  const show = (state) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  afterEach(() => delete document.visibilityState)
+
+  async function opened() {
+    const app = await load(ETC)
+    const { default: NodeCheckNotice } = await import('../../components/network/NodeCheckNotice')
+    const { MemoryRouter } = await import('react-router-dom')
+    render(
+      <MemoryRouter>
+        <NodeCheckNotice />
+      </MemoryRouter>,
+    )
+    await waitFor(() => expect(app.check.getNodeVerdict(ETC)?.state).toBe('ok'))
+    return app
+  }
+
+  it('is read as this network until the tab is hidden and shown, then refused', async () => {
+    const app = await opened()
+    node = nodeOn(MORDOR)
+    // The limit of an `ok` verdict, stated in the notice's comment.
+    await expect(RAILS.viem(app, ETC)).resolves.toBe('0x10')
+    await expect(RAILS.ethers(app, ETC)).resolves.toBe(16)
+    show('hidden')
+    expect(methods().filter((m) => m === 'eth_chainId')).toHaveLength(1)
+    show('visible')
+    await waitFor(() => expect(app.check.getNodeVerdict(ETC)?.state).toBe('mismatch'))
+    sent = []
+    await expect(RAILS.viem(app, ETC)).rejects.toThrow()
+    await expect(RAILS.wagmi(app, ETC)).rejects.toThrow()
+    expect(sent).toEqual([])
+  })
+
+  it('a node that does not answer the second time keeps what it said the first', async () => {
+    const app = await opened()
+    node = () => new Response('', { status: 503 })
+    show('visible')
+    await waitFor(() => expect(methods()).toEqual(['eth_chainId', 'eth_chainId']))
+    await app.check.checkNode(ETC, { revalidate: true })
+    expect(app.check.getNodeVerdict(ETC).state).toBe('ok')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('no second host behind the serving node', () => {
+  const STRAY = 'https://stray.example'
+
+  it.each(Object.keys(RAILS))('an inherited failover is dropped, so the %s rail stays on the node', async (rail) => {
+    node = () => new Response('', { status: 500 })
+    const app = await load(ETC, { failover: STRAY })
+    expect(app.networks.NETWORKS[ETC].rpcFailoverUrl).toBeNull()
+    await expect(RAILS[rail](app, ETC)).rejects.toThrow()
+    expect(urls()).toEqual([`${ORIGIN}/`])
+  })
+
+  it.each(Object.keys(RAILS))('VITE_RPC_URL does not replace the node on the %s rail', async (rail) => {
+    const app = await load(ETC, { global: STRAY })
+    expect(app.contracts.NETWORK_CONFIG.rpcUrl).toBe(ORIGIN)
+    await RAILS[rail](app, ETC)
+    expect(urls()).toEqual([`${ORIGIN}/`])
+  })
+})
+
+it('VITE_RPC_URL does not stand behind a member endpoint either', async () => {
+  // Every endpoint fails after the chain id, so the whole list of legs is walked.
+  node = (url, method) => (method === 'eth_chainId' ? json('0x3d') : new Response('', { status: 500 }))
+  const app = await load(ETC, { global: 'https://stray.example' })
+  app.store.saveEndpointSettings(ETC, { url: MEMBER })
+  await expect(RAILS.wagmi(app, ETC)).rejects.toThrow()
+  expect(urls()).not.toContain('https://stray.example/')
+  expect(urls()).toContain(`${ORIGIN}/`)
+})
+
+// `wallet_addEthereumChain` is what a wallet that does not know a chain is told to read.
+describe('what a wallet is handed', () => {
+  const ACCOUNT = '0x1234567890123456789012345678901234567890'
+
+  function injectedWallet(startOn) {
+    const asked = []
+    let chainId = startOn
+    window.ethereum = {
+      on() {},
+      removeListener() {},
+      async request({ method, params }) {
+        if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [ACCOUNT]
+        if (method === 'eth_chainId') return `0x${chainId.toString(16)}`
+        if (method === 'wallet_switchEthereumChain') {
+          throw Object.assign(new Error('Unrecognized chain ID'), { code: 4902 })
+        }
+        if (method === 'wallet_addEthereumChain') {
+          asked.push(params[0])
+          chainId = Number(params[0].chainId)
+          return null
+        }
+        throw Object.assign(new Error('unsupported'), { code: 4200 })
+      },
+    }
+    return asked
+  }
+  afterEach(() => delete window.ethereum)
+
+  async function addChain(from, to, options) {
+    await load(ETC, options)
+    const asked = injectedWallet(from)
+    const { config } = await import('../../wagmi')
+    const actions = await import('wagmi/actions')
+    const injected = config.connectors.find((c) => c.id === 'injected')
+    await actions.connect(config, { connector: injected })
+    await actions.switchChain(config, { chainId: to })
+    expect(asked).toHaveLength(1)
+    return asked[0]
+  }
+
+  const NODE_BUILD = { mordor: '' }
+  const DEFAULT_BUILD = { etc: '', mordor: '' }
+
+  it('the build network in a same-origin build: the serving node', async () => {
+    const params = await addChain(MORDOR, ETC, NODE_BUILD)
+    expect(params).toMatchObject({ chainId: '0x3d', rpcUrls: [ORIGIN] })
+    expect(JSON.stringify(params)).not.toContain('etcdesktop')
+  })
+
+  it('the other network in a same-origin build: the public host, which is the one disclosed', async () => {
+    const params = await addChain(ETC, MORDOR, NODE_BUILD)
+    expect(params).toMatchObject({ chainId: '0x3f', rpcUrls: [PUBLIC[MORDOR]] })
+    const { walletHostFor } = await import('../../config/sameOriginRpc')
+    expect(walletHostFor(MORDOR)).toBe(new URL(PUBLIC[MORDOR]).host)
+    expect(walletHostFor(ETC)).toBeNull()
+  })
+
+  it.each([
+    [MORDOR, ETC, '0x3d', 'Ethereum Classic', 'ETC', 'Ether', 'https://etc.blockscout.com'],
+    [ETC, MORDOR, '0x3f', 'Mordor', 'METC', 'Mordor Ether', 'https://etc-mordor.blockscout.com'],
+  ])('a default build, %i to %i: the params are today’s', async (from, to, hex, chainName, symbol, name, explorer) => {
+    const params = await addChain(from, to, DEFAULT_BUILD)
+    expect(params).toEqual({
+      chainId: hex,
+      chainName,
+      nativeCurrency: { decimals: 18, name, symbol },
+      rpcUrls: [PUBLIC[to]],
+      blockExplorerUrls: [explorer],
+    })
+  })
+
+  it.each([
+    ['--rpc default', CLASSIC],
+    ['the default tenant', readManifest('fairwins')],
+  ])('%s leaves every chain definition as it was', async (_name, manifest) => {
+    await load(ETC, { ...DEFAULT_BUILD, manifest })
+    const { chains } = await import('../../wagmi')
+    const { walletHostFor } = await import('../../config/sameOriginRpc')
+    for (const chain of chains) {
+      if (chain.rpcUrls.public) expect(chain.rpcUrls.public).toEqual(chain.rpcUrls.default)
+      expect(walletHostFor(chain.id)).toBeNull()
+    }
+    expect(chains.find((c) => c.id === ETC).rpcUrls.default.http).toEqual([PUBLIC[ETC]])
+    expect(chains.find((c) => c.id === MORDOR).rpcUrls.default.http).toEqual([PUBLIC[MORDOR]])
+  })
+
+  it.each([
+    ['https://node.example', 'https://node.example', null],
+    ['http://localhost:8546', 'http://localhost:8546', null],
+    ['http://127.0.0.1:8546', 'http://127.0.0.1:8546', null],
+    ['http://192.168.1.20:8546', PUBLIC[ETC], 'etc.etcdesktop.com'],
+    ['http://localhost.example.org:8546', PUBLIC[ETC], 'etc.etcdesktop.com'],
+  ])('served from %s, the wallet is given %s', async (origin, url, disclosed) => {
+    vi.resetModules()
+    vi.stubGlobal('window', { location: new URL(origin) })
+    const pure = await import('../../config/sameOriginRpc')
+    pure.applySameOriginRpc({ [ETC]: { chainId: ETC, rpcUrl: 'same-origin' } }, ETC)
+    expect(pure.walletRpcUrl(ETC, PUBLIC[ETC])).toBe(url)
+    expect(pure.walletHostFor(ETC)).toBe(disclosed)
+  })
+})
+
+describe('a switch offer names the host the wallet will be given', () => {
+  async function panel(options) {
+    await load(ETC, options)
+    const { default: NetworkPanel } = await import('../../components/account/NetworkPanel')
+    const wagmi = await import('wagmi')
+    const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query')
+    const { MemoryRouter } = await import('react-router-dom')
+    const { config } = await import('../../wagmi')
+    render(
+      <wagmi.WagmiProvider config={config} reconnectOnMount={false}>
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter>
+            <NetworkPanel />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </wagmi.WagmiProvider>,
+    )
+  }
+
+  it('on the Network panel, beside the other network only', async () => {
+    await panel({ mordor: '' })
+    expect(screen.getAllByText(/it will be given/).map((n) => n.textContent)).toEqual([
+      'If your wallet does not already know Ethereum Classic Mordor, it will be given rpc.mordor.etccooperative.org to reach it.',
+    ])
+  })
+
+  it('and not at all in a default build', async () => {
+    await panel({ etc: '', mordor: '' })
+    expect(screen.queryByText(/it will be given/)).toBeNull()
+  })
+
+  it('while the wallet is being asked, for offers elsewhere', async () => {
+    const app = await load(ETC, { mordor: '' })
+    await import('../../wagmi')
+    const { default: NodeCheckNotice } = await import('../../components/network/NodeCheckNotice')
+    const { MemoryRouter } = await import('react-router-dom')
+    render(
+      <MemoryRouter>
+        <NodeCheckNotice />
+      </MemoryRouter>,
+    )
+    act(() => app.sameOrigin.setPendingSwitch(MORDOR))
+    expect(screen.getByRole('status')).toHaveTextContent('it will be given rpc.mordor.etccooperative.org')
+    act(() => app.sameOrigin.setPendingSwitch(null))
+    expect(screen.queryByRole('status')).toBeNull()
+    act(() => app.sameOrigin.setPendingSwitch(ETC))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+})
+
 describe('with no page', () => {
   it('there is no endpoint, no guessed host, and loading does not throw', async () => {
     vi.stubGlobal('window', undefined)
@@ -314,7 +569,21 @@ describe('what a member is told', () => {
       'This node is on Ethereum Classic Mordor, this app is built for Ethereum Classic. Nothing is read from it.',
     )
     expect(screen.getByRole('link', { name: 'Network settings' })).toHaveAttribute('href', '/wallet?tab=network')
-    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+
+  it('asks again only when the member presses Try again, and drops the notice once the node is right', async () => {
+    node = nodeOn(MORDOR)
+    const app = await load(ETC)
+    await notice()
+    const again = await screen.findByRole('button', { name: 'Try again' })
+    node = nodeOn(ETC)
+    // Nothing polls: a repointed node is not noticed by itself, and a read does not re-ask.
+    await expect(RAILS.viem(app, ETC)).rejects.toThrow()
+    expect(methods()).toEqual(['eth_chainId'])
+    fireEvent.click(again)
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(methods()).toEqual(['eth_chainId', 'eth_chainId'])
+    await expect(RAILS.viem(app, ETC)).resolves.toBe('0x10')
   })
 
   it('says a static host does not answer chain requests', async () => {
