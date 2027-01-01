@@ -51,7 +51,7 @@ jobs:
 
       - name: Cache the built device app
         id: app-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: frontend/.speculos/ethereum-nanosp.elf
           # The app binary is a pure function of the ref it was built from, so the ref IS the key.

@@ -839,7 +839,7 @@ jobs:
       # packages added, `cypress run` then said "the Cypress binary is missing", and the job failed
       # having executed no spec at all — a red check that says nothing about the code under test.
       - name: Cache Cypress binary
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/Cypress
           key: cypress-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -1093,7 +1093,7 @@ jobs:
       # cache step placed after `npm ci` would restore the cache having just paid the cost it
       # exists to avoid.
       - name: Cache Cypress binary
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/Cypress
           key: cypress-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -1331,7 +1331,7 @@ jobs:
       # Restored BEFORE the install, for the reason documented on the full tier: cypress's
       # postinstall skips the ~250 MB download when the binary is already in ~/.cache/Cypress.
       - name: Cache Cypress binary
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/Cypress
           key: cypress-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
