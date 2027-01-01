@@ -65,4 +65,5 @@ jobs:
       - name: Every absent/partial row must cite an open tracker
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/e2e/check-absent-trackers.js
+        # --repo: the matrix cites the platform's issues, wherever this runs.
+        run: node scripts/e2e/check-absent-trackers.js --repo chippr-robotics/fairwins-platform

@@ -41,6 +41,8 @@ concurrency:
 jobs:
   sync:
     name: Apply .github/labels.json
+    # Runs only in the platform repository: it writes labels for the platform's issue tracker.
+    if: github.repository == 'chippr-robotics/fairwins-platform'
     runs-on: ubuntu-latest
 
     steps:
