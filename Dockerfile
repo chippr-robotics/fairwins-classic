@@ -88,6 +88,10 @@ ARG VITE_MORDOR_WETC
 # shipped image: changing where pointers live strands members' existing backups.
 ARG VITE_BACKUP_CANONICAL_CHAIN_ID
 ARG VITE_IPFS_GATEWAY
+# Where IPFS uploads are posted (a pinning API speaking Pinata's pinJSONToIPFS): a path on the app's
+# own origin or an https URL. The Classic edition (spec 128) offers no uploads without it; other
+# tenants keep their Pinata default when it is unset. Public once shipped, like every VITE_ value.
+ARG VITE_IPFS_UPLOAD_API
 # v2 WagerRegistry subgraph (Spec 017 / #707) — public, build-time only.
 ARG VITE_SUBGRAPH_URL
 ARG VITE_WAGER_SOURCE
@@ -167,6 +171,7 @@ ENV VITE_MORDOR_ETCSWAP_URL=${VITE_MORDOR_ETCSWAP_URL}
 ENV VITE_MORDOR_WETC=${VITE_MORDOR_WETC}
 ENV VITE_BACKUP_CANONICAL_CHAIN_ID=${VITE_BACKUP_CANONICAL_CHAIN_ID}
 ENV VITE_IPFS_GATEWAY=${VITE_IPFS_GATEWAY}
+ENV VITE_IPFS_UPLOAD_API=${VITE_IPFS_UPLOAD_API}
 ENV VITE_SUBGRAPH_URL=${VITE_SUBGRAPH_URL}
 ENV VITE_WAGER_SOURCE=${VITE_WAGER_SOURCE}
 ENV VITE_RELAYER_URL=${VITE_RELAYER_URL}
