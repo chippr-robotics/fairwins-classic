@@ -30,6 +30,17 @@
   gap: 0.75rem;
 }
 
+.wallet-switch-consent__actions button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.wallet-switch-consent .wallet-switch-consent__cancel {
+  background: var(--surface-color);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+}
+
 .wallet-switch-consent .wallet-switch-consent__continue {
   background: var(--primary-button);
   color: var(--primary-button-text);

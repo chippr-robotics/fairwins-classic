@@ -81,6 +81,18 @@ describe('useDataBackup.backup', () => {
     expect(h.showNotification).toHaveBeenCalledWith(expect.stringContaining('switch to that network'), 'warning')
   })
 
+  it('awaits the switch and reports a refusal or a cancel, without an unhandled rejection', async () => {
+    const switchNetwork = vi.fn(async () => { throw new Error('Please manually switch to Polygon in your wallet') })
+    h.wallet = { ...h.wallet, chainId: 80002, switchNetwork }
+    const { result } = renderHook(() => useDataBackup())
+    let ok
+    await act(async () => { ok = await result.current.backup() })
+    expect(ok).toBe(false)
+    expect(switchNetwork).toHaveBeenCalledWith(137)
+    expect(h.showNotification).toHaveBeenLastCalledWith('Please manually switch to Polygon in your wallet', 'error')
+    expect(h.uploadJson).not.toHaveBeenCalled()
+  })
+
   it('warns when offline / registry unavailable', async () => {
     h.available = false
     const { result } = renderHook(() => useDataBackup())

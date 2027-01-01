@@ -42,6 +42,7 @@ import {
   subscribeAppLock,
 } from '../../lib/applock/appLock'
 import { subscribeAppHidden } from '../../lib/native/lifecycle'
+import { holdSwitchConsent } from '../../lib/network/switchConsent'
 import './AppLockOverlay.css'
 import { tenantBrand } from '../../config/tenant'
 
@@ -141,6 +142,11 @@ function ArmedAppLock({ disconnectWallet }) {
       unsubscribeNative()
     }
   }, [locked])
+
+  // A network question left open would be answerable over the cover: it is cancelled instead, and
+  // none is asked until the cover lifts (spec 128). Before the focus effect, which needs the page
+  // that question made inert.
+  useEffect(() => (locked ? holdSwitchConsent() : undefined), [locked])
 
   // Focus the way out. Without this the member's focus is still somewhere under the cover, and a
   // keyboard user would tab through account content they cannot see.

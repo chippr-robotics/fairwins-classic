@@ -42,6 +42,7 @@ vi.mock('../../hooks/useDex', () => ({
 }))
 vi.mock('wagmi', async (importOriginal) => ({
   ...(await importOriginal()),
+  useAccount: () => ({}),
   useSwitchChain: () => ({ switchChain: () => {}, switchChainAsync: async () => {}, isPending: false }),
 }))
 vi.mock('../../hooks/useOpenChallengeAccept', () => ({ useOpenChallengeAccept: () => ({ accept: () => {}, busy: false }) }))

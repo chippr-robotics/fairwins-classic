@@ -32,7 +32,7 @@ vi.mock('../hooks/useSelectableAssets', () => ({
 }))
 
 const switchHolder = { switchChainAsync: vi.fn(async () => {}), isPending: false }
-vi.mock('wagmi', () => ({ useSwitchChain: () => switchHolder }))
+vi.mock('wagmi', () => ({ useAccount: () => ({}), useSwitchChain: () => switchHolder }))
 
 // Stub the market browser: the panel's contract with it is onSelectMarket(normalizedMarket).
 const FAR_END = new Date(Date.now() + 10 * 24 * 3600 * 1000).toISOString()

@@ -33,6 +33,7 @@ vi.mock('../../hooks/useChainTokens', () => ({ useChainTokens: mockUseChainToken
 vi.mock('../../hooks/useActiveAccount', () => ({ useActiveAccount: mockUseActiveAccount }))
 vi.mock('../../hooks/useSwapBalances', () => ({ useSwapBalances: mockUseSwapBalances }))
 vi.mock('wagmi', () => ({
+  useAccount: () => ({}),
   useSwitchChain: () => ({ switchChainAsync, isPending: false }),
 }))
 vi.mock('../../lib/news/newsClient', () => ({

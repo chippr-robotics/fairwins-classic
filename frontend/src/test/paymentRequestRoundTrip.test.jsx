@@ -57,7 +57,7 @@ vi.mock('../hooks/useAddressScreening', () => ({
   useAddressScreening: () => ({ screenOne: vi.fn(async () => 'clear') }),
 }))
 vi.mock('../hooks/useUI', () => ({ useNotification: () => ({ showNotification: vi.fn() }) }))
-vi.mock('wagmi', () => ({ useSwitchChain: () => ({ switchChainAsync: vi.fn(), isPending: false }) }))
+vi.mock('wagmi', () => ({ useAccount: () => ({}), useSwitchChain: () => ({ switchChainAsync: vi.fn(), isPending: false }) }))
 vi.mock('../components/ui/AddressInput', () => ({
   default: ({ id, value, onChange, onResolvedChange }) => (
     <input
