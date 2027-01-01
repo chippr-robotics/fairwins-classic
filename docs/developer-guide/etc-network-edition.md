@@ -45,7 +45,7 @@ Swap on Mordor stays absent until each ETCswap address there is confirmed by an 
 | Feature | Needs | Without it |
 | :-- | :-- | :-- |
 | Mini-app packages; wager terms stored on IPFS | An IPFS gateway for reads. The default is the public gateway; `VITE_IPFS_GATEWAY` names another, and `off` disables reads. | With `off`: the feature says IPFS reading is turned off |
-| Encrypted backup; wager terms longer than 280 bytes | An upload endpoint: `VITE_IPFS_UPLOAD_API`, which must speak Pinata's `pinJSONToIPFS`, plus its token | Backup is not offered. Wager terms are stored on the network instead (below). |
+| Encrypted backup; wager terms longer than 280 bytes | An upload endpoint: `VITE_IPFS_UPLOAD_API`, which must speak Pinata's `pinJSONToIPFS` and hold its own credential (none is compiled in) | Backup is not offered. Wager terms are stored on the network instead (below). |
 | WalletConnect | `VITE_WALLETCONNECT_PROJECT_ID` | Browser wallets, hardware wallets and recovered accounts only |
 | Gasless actions, passkey accounts | A relayer and a bundler. Neither exists for 61 or 63. | The member submits and pays the network fee |
 
@@ -107,6 +107,12 @@ npm run test:edition
 
 - `--rpc` takes `same-origin`, a URL, or `default` (the platform's public endpoints).
 - A same-origin build ignores any `VITE_RPC_URL` and failover variable in the environment.
+- Every `VITE_*` value Vite sees is compiled into a bundle, used or not. `build:edition` therefore
+  passes on only the settings listed in `SETTINGS` (`scripts/edition/build-edition.js`): the IPFS,
+  WalletConnect, app URL, gateway and challenge settings, and the ETC and Mordor token and swap
+  addresses. With `--rpc default` the ETC and Mordor RPC variables too. Any other name in the
+  shell or `frontend/.env*` is blanked and listed, and `--release` refuses it. `EDITION.json` ▸
+  `inputs` names the settings taken. Add a new setting to `SETTINGS`, never a credential.
 - The bundle's content security policy is derived from `frontend/nginx.conf` by removal
   (`scripts/edition/editionCsp.js`). It is never widened by hand.
 - The bundle check refuses a cross-origin script or stylesheet in `index.html`, a policy that
