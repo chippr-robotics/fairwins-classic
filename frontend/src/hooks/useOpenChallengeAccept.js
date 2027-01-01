@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { throwUnlessSettled } from './relayOutcome'
 import { encodeFunctionData, keccak256, stringToHex, maxUint256, zeroAddress } from 'viem'
 import { readContract, normalizeAbi } from '../lib/chains/readContract'
 import { formatUnits } from '../lib/evm/units'
@@ -12,6 +13,8 @@ import { deriveFromCode, signOpenAccept } from '../utils/claimCode/deriveFromCod
 import { isValidCode } from '../utils/claimCode/wordlist.js'
 import { decryptEnvelopeCode, isCodeEnvelope } from '../utils/crypto/envelopeEncryption.js'
 import { revertReasonFrom, sanctionedAddressFrom, screenedPartyMessage } from '../lib/wagers/sanctionsRevert.js'
+import { assertCompleteOutcome } from '../lib/chains/receiptOutcome'
+import { getPublicClient } from '../lib/chains/publicClient'
 
 const WAGER_PARTICIPANT_ROLE = keccak256(stringToHex('WAGER_PARTICIPANT_ROLE'))
 const MEMBERSHIP_ABI = ['function hasActiveRole(address user, bytes32 role) view returns (bool)']
@@ -95,6 +98,7 @@ export function useOpenChallengeAccept() {
         data: registryCall('acceptOpenWager', [wagerId, claimCodeSig]),
       })
       const receipt = await tx.wait()
+      await assertCompleteOutcome(receipt, () => getPublicClient(chainId))
       if (!receipt || receipt.status === 0) throw new Error('Acceptance reverted on-chain.')
       return receipt
     },
@@ -256,7 +260,7 @@ export function useOpenChallengeAccept() {
       //    where a self-submitted accept still needs it.
       if (signer && !isPasskey) {
         const result = await acceptOpenWagerTx.run(wagerId, signature, stake, tokenAddr, registryAddr, symbol, onProgress)
-        if (result?.error) throw result.error
+        throwUnlessSettled(result)
         return { txHash: result?.txHash }
       }
       if (typeof sendCalls !== 'function') {

@@ -16,6 +16,7 @@
  * actionable guidance instead of an error boundary.
  */
 
+import { useIncompleteLock } from '../../hooks/useIncompleteLock'
 import { useState, useCallback, useMemo, useEffect } from 'react'
 import PropTypes from 'prop-types'
 import { encodeFunctionData } from 'viem'
@@ -30,6 +31,10 @@ import {
   detectCapability,
   CeremonyCancelled,
 } from '../../lib/passkey/credentials'
+import { accountHasPasskeyKey } from '../../lib/passkey/passkeyKey'
+import { PASSKEY_KINDS } from '../../lib/passkey/userHandle'
+import { NATIVE_CAPABILITIES } from '../../lib/native/runtime'
+import NativeCapabilityNotice from '../native/NativeCapabilityNotice'
 import AddressInput from '../ui/AddressInput'
 import AddressBookButton from '../ui/AddressBookButton'
 import QRScanner from '../ui/QRScanner'
@@ -71,6 +76,8 @@ function RecoverAccountPanel({ deps = {}, defaultOpen = false }) {
   const [accountResolved, setAccountResolved] = useState('')
   const [scanOpen, setScanOpen] = useState(false)
   const [capability, setCapability] = useState(null)
+  // Spec 126: closing the wizard, or naming another account, releases it.
+  const incompleteLock = useIncompleteLock(`${open}:${accountInput}`)
 
   const networkName = useMemo(() => getNetwork(chainId)?.name || 'this network', [chainId])
 
@@ -207,7 +214,13 @@ function RecoverAccountPanel({ deps = {}, defaultOpen = false }) {
     setPhase('creating')
     let credential
     try {
-      credential = await (deps.createCredential ?? createCredential)({ label: 'Recovered device', deps })
+      credential = await (deps.createCredential ?? createCredential)({
+        label: 'Recovered device',
+        // Where this browser knows that a passkey makes the account's key, this one must never make one
+        // (B-040). Otherwise nobody can tell, and the question about a first key says so.
+        kind: accountHasPasskeyKey(target, deps.storage) ? PASSKEY_KINDS.ADDED : undefined,
+        deps,
+      })
     } catch (e) {
       setPhase('idle')
       if (e instanceof CeremonyCancelled || e?.name === 'CeremonyCancelled') return // clean abort
@@ -239,7 +252,11 @@ function RecoverAccountPanel({ deps = {}, defaultOpen = false }) {
       setStep('done')
     } catch (e) {
       setPhase('idle')
-      setNotice({ kind: 'error', text: `Authorizing the new passkey failed: ${e.reason || e.shortMessage || e.message}` })
+      setNotice({
+        kind: 'error',
+        // Spec 126: "failed" would be untrue when part of it may have taken effect.
+        text: incompleteLock.note(e) ?? `Authorizing the new passkey failed: ${e.reason || e.shortMessage || e.message}`,
+      })
     }
   }, [target, signer, deps])
 
@@ -425,7 +442,7 @@ function RecoverAccountPanel({ deps = {}, defaultOpen = false }) {
               <button type="button" className="btn" onClick={() => setStep('account')} disabled={busy}>
                 Back
               </button>
-              <button type="button" className="btn btn-primary" disabled={busy} onClick={recover}>
+              <button type="button" className="btn btn-primary" disabled={busy || incompleteLock.locked} onClick={recover}>
                 {phase === 'creating'
                   ? 'Waiting for your device…'
                   : phase === 'submitting'
@@ -446,6 +463,12 @@ function RecoverAccountPanel({ deps = {}, defaultOpen = false }) {
               Sign out of this wallet, then choose <strong>Passkey</strong> at sign-in to use your new
               passkey on this device.
             </p>
+            <p>
+              The new passkey does not bring your encryption key. To open your Bitcoin wallet, backup and private terms,
+              restore that key from its phrase under Recovery ▸ Encryption key phrase, or use a passkey or device that
+              has it.
+            </p>
+            <NativeCapabilityNotice capability={NATIVE_CAPABILITIES.PASSKEY_PRF} />
             <div className="recover-step__actions">
               <button type="button" className="btn btn-primary" onClick={closeWizard}>
                 Done

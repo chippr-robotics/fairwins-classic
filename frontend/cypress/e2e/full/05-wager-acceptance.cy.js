@@ -73,7 +73,7 @@ function createSimpleWager(config = {}) {
   // nothing while the spec read as though it controlled encryption. (#1028)
 
   // Submit
-  cy.get('.fm-btn-primary', { timeout: 10000 }).should('not.be.disabled').click()
+  cy.get('[role="dialog"] .fm-btn-primary', { timeout: 10000 }).should('not.be.disabled').click()
 
   // Wait for creation to complete
   cy.contains('Wager Created', { timeout: 60000 }).should('exist')

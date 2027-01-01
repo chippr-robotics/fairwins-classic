@@ -14,7 +14,7 @@ import AnnouncementRegion from './components/ui/AnnouncementRegion'
 // Main flow
 import LandingRoute from './components/LandingRoute'
 import HomeScreen from './components/fairwins/HomeScreen'
-import { WAGERS_PATH } from './config/appNav'
+import { LegacyTransferRedirect, WagersRedirect } from './components/nav/LegacyMoneyRedirects'
 import Header from './components/Header'
 import Footer from './components/Footer'
 
@@ -32,8 +32,11 @@ import { ActivityProvider } from './contexts/ActivityProvider.jsx'
 import { NavDrawerProvider } from './contexts/NavDrawerContext.jsx'
 import ActivityNotificationBridge from './components/notifications/ActivityNotificationBridge'
 import SignerRequestHost from './components/account/SignerRequestHost'
+import RelayDecisionHost from './components/intents/RelayDecisionHost'
+import UnsettledRequestNotice from './components/intents/UnsettledRequestNotice'
 import AppNavDrawer from './components/nav/AppNavDrawer'
 import AttentionFocus from './components/nav/AttentionFocus'
+import PasskeyKeyNotice from './components/account/PasskeyKeyNotice'
 import AssistantLauncher from './components/assistant/AssistantLauncher'
 
 //admin
@@ -44,8 +47,6 @@ import AdminActingLayout from './components/admin/adminActing/AdminActingLayout'
 // dev
 import DevelopmentWarningBanner from './components/ui/DevelopmentWarningBanner'
 import StagingBanner from './components/ui/StagingBanner'
-import StateManagementDemo from './components/StateManagementDemo'
-import { ComponentExamples } from './components/ui'
 import AppLockOverlay from './components/applock/AppLockOverlay'
 import StaleBuildNotice from './components/native/StaleBuildNotice'
 import NativeDeepLinks from './components/native/NativeDeepLinks'
@@ -74,6 +75,8 @@ function AppLayout() {
             and ignores this padding, but everything below needs to clear it. */}
         <div className="app-shell">
           <Header appMode />
+          {/* B-054: the way back to a relayed request that is not confirmed. Renders nothing otherwise. */}
+          <UnsettledRequestNotice />
           <AppNavDrawer />
           {/* Spec 095: the opt-in assistant's floating entry point. Renders NOTHING unless the
               tenant enables it, a wallet is connected, that account opted in (default off), and its
@@ -86,6 +89,7 @@ function AppLayout() {
               carries the matching `data-attention` marker, so the member can see the thing they
               searched for on a screen they may never have opened before. */}
           <AttentionFocus />
+          <PasskeyKeyNotice />
           {/* Spec 086: no operating-as banner for ANY acting account kind — the header wallet
               avatar renders the acting identity, and every kind is treated equally. Switching
               back lives in the account switcher, where switching always lived. */}
@@ -94,6 +98,8 @@ function AppLayout() {
           {/* Spec 088: the deferred-signing ceremony host — unlock/device dialogs render HERE,
               at the moment a signature is needed, never at account-switch time. */}
           <SignerRequestHost />
+          {/* B-054: asks what to do when a relayed request got no answer. */}
+          <RelayDecisionHost />
           {/* Spec 007 (US4): client-side eligibility notice gate before any app content. */}
           <EntryGate />
           {/* Entering the app with no account opens the unlock dialog by itself —
@@ -175,8 +181,6 @@ function AppContent() {
           path="/"
           element={<LandingRoute />}
         />
-        <Route path="/ui-components" element={<ComponentExamples />} />
-        <Route path="/state-demo" element={<StateManagementDemo />} />
 
         {/* Public versioned legal documents (Spec 007) — readable before the entry gate */}
         <Route path="/terms" element={<TermsPage />} />
@@ -188,13 +192,10 @@ function AppContent() {
           <Route path="/app" element={<HomeScreen />} />
           <Route path="/main" element={<HomeScreen />} />
           <Route path="/fairwins" element={<HomeScreen />} />
-          {/* Wagers moved into Finance ▸ Transfer (spec 073) — it sits beside Transfer and
-              Bridge because all three are ways money leaves this section. `/wagers` stays a
-              live route rather than being deleted: it is on printed cards, saved links and
-              bookmarks, and a redirect costs nothing where a 404 costs a member their way in.
-              `replace` so Back returns where they came from instead of bouncing off it. */}
-          <Route path="/wagers" element={<Navigate to={WAGERS_PATH} replace />} />
-          <Route path="/wallet" element={<WalletPage />} />
+          {/* Old addresses of what Payments and Trade hold now (spec 127). They are on printed cards
+              and in bookmarks, so they redirect instead of ending in a 404. */}
+          <Route path="/wagers" element={<WagersRedirect />} />
+          <Route path="/wallet" element={<LegacyTransferRedirect><WalletPage /></LegacyTransferRedirect>} />
           <Route path="/vouchers" element={<VouchersPage />} />
           <Route path="/friend-market/accept" element={<MarketAcceptancePage />} />
           <Route path="/pools/:address" element={<PoolPage />} />

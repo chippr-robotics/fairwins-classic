@@ -21,6 +21,7 @@ function parseBtcAmount(amount) {
 const SEND_ERROR_TEXT = {
   invalid_destination: null, // classify message is surfaced verbatim
   stale_fee_quote: 'The network fee quote expired — review the refreshed fee before sending.',
+  coins_in_use: 'An earlier Bitcoin send is using the same coins again, so nothing was sent. Review the send again.',
   amount_below_dust: 'That amount is below the Bitcoin dust limit for this destination type.',
   insufficient_funds: null, // detailed shortfall composed inline
   missing_change_address: 'Could not prepare a change address — try again.',
@@ -29,12 +30,12 @@ const SEND_ERROR_TEXT = {
 }
 
 /**
- * Bitcoin send flow (spec 061, US3 — FR-011…FR-016). Rendered by TransferForm
+ * Bitcoin send flow (spec 061, US3 — FR-011…FR-016). Rendered by PayPanel
  * when the Bitcoin asset is selected; a fully parallel pipeline that never
  * touches the EVM routing (useTransfer). The member always pays the Bitcoin
  * network fee — nothing here may ever claim gasless (FR-015).
  *
- * @param {object} btc       useBitcoinWallet() instance (owned by TransferForm)
+ * @param {object} btc       useBitcoinWallet() instance (owned by PayPanel)
  * @param {number|null} usdPerBtc  BTC/USD for fee/amount context lines (null ⇒ omitted, never faked)
  * @param {function} onSent  optional callback after a successful broadcast
  */
@@ -127,7 +128,7 @@ export default function BitcoinSendPanel({ btc, usdPerBtc = null, onSent }) {
     try {
       const res = await btc.send.confirmAndSend(plan)
       if (!res.ok) {
-        if (res.error === 'stale_fee_quote') setPlan(null)
+        if (res.error === 'stale_fee_quote' || res.error === 'coins_in_use') setPlan(null)
         setFormError(describePrepareError(res))
         return
       }
@@ -148,6 +149,12 @@ export default function BitcoinSendPanel({ btc, usdPerBtc = null, onSent }) {
   if (!plan) {
     return (
       <>
+        {(btc.activity ?? []).filter((e) => e.status === 'unknown').map((e) => (
+          <p key={e.txid} className="pt-hint" role="status">
+            The Bitcoin network no longer knows your send of {satsToBtc(e.amountSats)} BTC to {short(e.counterparty)}. It
+            can still go through, so do not send it again.
+          </p>
+        ))}
         <div className="pt-field">
           <label className="pt-label" htmlFor="pt-btc-to">To</label>
           <div className="pt-input-with-action">

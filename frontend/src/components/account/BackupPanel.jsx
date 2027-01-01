@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
 import { useDataBackup } from '../../hooks/useDataBackup'
+import { NATIVE_CAPABILITIES } from '../../lib/native/runtime'
+import NativeCapabilityNotice from '../native/NativeCapabilityNotice'
 import AccordionSection from './AccordionSection'
 import ActionSheet from './ActionSheet'
 import './BackupPanel.css'
@@ -16,20 +18,23 @@ import './BackupPanel.css'
  * made in one focused surface instead of unfolding more controls into the page.
  */
 function BackupPanel({ defaultOpen = false }) {
-  const { available, isConnected, onCanonical, canonicalChainId, canonicalName, status, lastBackupAt, remoteState, refreshStatus, backup, restore, remove } = useDataBackup()
+  const { available, passkeyGap, isConnected, onCanonical, canonicalChainId, canonicalName, status, lastBackupAt, remoteState, refreshStatus, backup, restore, remove } = useDataBackup()
   const [restoreOpen, setRestoreOpen] = useState(false)
   const [removeOpen, setRemoveOpen] = useState(false)
   const [mode, setMode] = useState('merge')
+  // The backup opened, but with a saved key that is not the one in use (B-042).
+  const [otherKey, setOtherKey] = useState(false)
 
   useEffect(() => { refreshStatus() }, [refreshStatus])
 
   const busy = status === 'backing-up' || status === 'restoring'
 
   // Close the restore sheet and reset to the safe default — so reopening never lands on destructive Replace.
-  const closeRestore = () => { setRestoreOpen(false); setMode('merge') }
+  const closeRestore = () => { setRestoreOpen(false); setMode('merge'); setOtherKey(false) }
   const onRestoreConfirm = async () => {
-    const res = await restore(mode)
+    const res = await restore(mode, { allowOtherKey: otherKey })
     if (res?.restored) closeRestore()
+    else if (res?.reason === 'other-key') setOtherKey(true)
   }
   const onRemoveConfirm = async () => {
     await remove()
@@ -56,7 +61,7 @@ function BackupPanel({ defaultOpen = false }) {
         /* A warning badge is a claim. It is earned by a KNOWN absence, never by a failed read —
            "Not backed up" on an unreachable RPC is the app telling the member something untrue
            about their own safety net. */
-        badge={available && remoteState === 'none' ? 'Not backed up' : null}
+        badge={available && !passkeyGap && remoteState === 'none' ? 'Not backed up' : null}
         badgeTone="warn"
         defaultOpen={defaultOpen}
         className="backup-panel"
@@ -102,27 +107,32 @@ function BackupPanel({ defaultOpen = false }) {
               </p>
             )}
 
-            {!onCanonical && (
+            {!onCanonical && !passkeyGap && (
               <p className="backup-notice" role="status">
                 Backing up records a pointer on {canonicalName} (chain {canonicalChainId}). You’ll be asked to
                 switch networks; restoring works from any network.
               </p>
             )}
 
+            {passkeyGap && <NativeCapabilityNotice capability={NATIVE_CAPABILITIES.PASSKEY_PRF} />}
             <div className="backup-actions">
-              <button type="button" className="backup-btn backup-btn-primary" onClick={backup} disabled={!isConnected || busy} aria-disabled={!isConnected || busy}>
-                {status === 'backing-up' ? 'Backing up…' : 'Back up my data'}
-              </button>
-              <button type="button" className="backup-btn" onClick={() => setRestoreOpen(true)} disabled={!isConnected || busy} aria-haspopup="dialog">
-                Restore my data
-              </button>
+              {!passkeyGap && (
+                <>
+                  <button type="button" className="backup-btn backup-btn-primary" onClick={backup} disabled={!isConnected || busy} aria-disabled={!isConnected || busy}>
+                    {status === 'backing-up' ? 'Backing up…' : 'Back up my data'}
+                  </button>
+                  <button type="button" className="backup-btn" onClick={() => setRestoreOpen(true)} disabled={!isConnected || busy} aria-haspopup="dialog">
+                    Restore my data
+                  </button>
+                </>
+              )}
               {remoteState === 'yes' && (
                 <button type="button" className="backup-btn backup-btn-danger" onClick={() => setRemoveOpen(true)} disabled={!isConnected || busy} aria-haspopup="dialog">
                   Remove stored backup
                 </button>
               )}
             </div>
-            <p className="backup-cost">A backup includes a small on-chain transaction (gas) to record the pointer.</p>
+            {!passkeyGap && <p className="backup-cost">A backup includes a small on-chain transaction (gas) to record the pointer.</p>}
           </>
         )}
       </AccordionSection>
@@ -145,10 +155,19 @@ function BackupPanel({ defaultOpen = false }) {
         {mode === 'replace' && (
           <p className="backup-warn" role="alert">Replace will overwrite your current address book and preferences with the backup.</p>
         )}
+        {otherKey && (
+          <p className="backup-warn" role="alert">
+            Nothing has been restored yet. This backup is locked with another encryption key saved in this browser, not
+            the one in use, so it may be older than you expect. If you go on,{' '}
+            {mode === 'replace'
+              ? 'it overwrites your current address book and preferences.'
+              : 'it is added to your data, and your preferences are replaced by the ones in it.'}
+          </p>
+        )}
         <div className="action-sheet__actions">
           <button type="button" className="backup-btn" onClick={closeRestore} disabled={busy}>Cancel</button>
           <button type="button" className="backup-btn backup-btn-primary" onClick={onRestoreConfirm} disabled={busy}>
-            {status === 'restoring' ? 'Restoring…' : mode === 'replace' ? 'Confirm replace' : 'Confirm merge'}
+            {status === 'restoring' ? 'Restoring…' : otherKey ? 'Restore it anyway' : mode === 'replace' ? 'Confirm replace' : 'Confirm merge'}
           </button>
         </div>
       </ActionSheet>

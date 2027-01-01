@@ -176,7 +176,7 @@ describe('Activity across chains, and honest capability gating (specs 092 / 051 
     chainWorld()
     subgraphWorld()
     connect(1, 'https://ethereum-rpc.publicnode.com')
-    cy.visit('/wallet?tab=paytransfer&view=wagers')
+    cy.visit('/app?mode=wager')
     waitForAccount()
 
     cy.contains('Make an Offer', { timeout: 40000 }).click()
@@ -187,8 +187,8 @@ describe('Activity across chains, and honest capability gating (specs 092 / 051 
      * only oracle model offered, so the strip names the CATEGORY and the locked reason names the
      * specific venue that is out of reach.
      */
-    cy.get('.pill-select', { timeout: 40000 }).should('exist')
-    cy.contains('.pill-select-option', 'Oracle', { timeout: 20000 }).as('oracleOption')
+    cy.get('[role="dialog"] .pill-select', { timeout: 40000 }).should('exist')
+    cy.contains('[role="dialog"] .pill-select-option', 'Oracle', { timeout: 20000 }).as('oracleOption')
 
     // LOCKED: disabled, marked as such to assistive tech, and carrying its reason.
     cy.get('@oracleOption')
@@ -210,8 +210,8 @@ describe('Activity across chains, and honest capability gating (specs 092 / 051 
       })
 
     // Human settlement is untouched: the lock is about this oracle's reach, not about the form.
-    cy.get('.pill-select-option:not(.locked)').should('have.length.at.least', 1)
-    cy.get('.pill-select-option:not(.locked)').first().should('not.be.disabled')
+    cy.get('[role="dialog"] .pill-select-option:not(.locked)').should('have.length.at.least', 1)
+    cy.get('[role="dialog"] .pill-select-option:not(.locked)').first().should('not.be.disabled')
   })
 
 })

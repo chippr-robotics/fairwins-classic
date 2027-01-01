@@ -1,5 +1,5 @@
 /**
- * Transfer ▸ Wrap — the view.
+ * Trade ▸ Wrap — the view.
  *
  * The hook is stubbed here: this file is about what the member is told, which is where wrapping can
  * mislead even when the transaction is correct. Specifically —
@@ -189,7 +189,7 @@ describe('what the member is told', () => {
   it('states the 1:1 rate rather than implying a price', async () => {
     render(<WrapView />)
     await userEvent.type(amountBox(), '3')
-    expect(screen.getByText('1:1 — no price, no slippage')).toBeInTheDocument()
+    expect(screen.getByText('1:1')).toBeInTheDocument()
     expect(screen.getByText('3 WETC')).toBeInTheDocument() // received, same number
   })
 
@@ -331,5 +331,17 @@ describe('the coin picker (spec 108) — the asset is the entry point', () => {
     await user.click(screen.getByRole('button', { name: 'Coin to wrap' }))
     expect(screen.getByRole('option', { name: /ETC.*Ethereum Classic/ })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /POL.*Polygon/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('an incomplete outcome (spec 126)', () => {
+  it('clears the amount, so one tap cannot send it again', async () => {
+    wrapper.current = base()
+    wrap.mockRejectedValue(Object.assign(new Error('We could not tell.'), { code: 'OUTCOME_UNRESOLVED' }))
+    render(<WrapView />)
+    await userEvent.type(amountBox(), '1')
+    await userEvent.click(screen.getByRole('button', { name: 'Wrap ETC' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('We could not tell.')
+    expect(amountBox()).toHaveValue('')
   })
 })

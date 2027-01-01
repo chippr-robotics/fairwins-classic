@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useBitcoinStamps } from '../../hooks/useBitcoinStamps'
+import BitcoinLockedNote from '../wallet/BitcoinLockedNote'
 import './CollectiblesPanel.css'
+import NavIcon from '../nav/NavIcon'
 
 function StampCard({ stamp }) {
   const [imageFailed, setImageFailed] = useState(false)
@@ -12,7 +14,7 @@ function StampCard({ stamp }) {
             <img src={stamp.imageUrl} alt="" loading="lazy" onError={() => setImageFailed(true)} />
           ) : (
             <span className="collectible-card-placeholder" aria-hidden="true">
-              🖼
+              <NavIcon name="image" size={28} />
             </span>
           )}
           <span className="bitcoin-stamp-protected-badge">Protected</span>
@@ -57,7 +59,9 @@ export default function BitcoinStampsSection() {
         </div>
       </div>
 
-      {status === 'degraded' ? (
+      {status === 'locked' ? (
+        <BitcoinLockedNote className="collectibles-panel-subtitle" />
+      ) : status === 'degraded' ? (
         <div className="collectibles-degraded" role="status">
           <p>
             Stamps recognition is temporarily degraded. Your Stamps are safe on-chain — until

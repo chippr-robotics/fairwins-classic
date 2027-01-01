@@ -26,12 +26,12 @@ See [the tiering policy](./e2e-testing-policy.md) for what belongs in which tier
 
 | Metric | Count |
 |---|---|
-| Spec directories | 116 |
-| With a member-facing flow | 91 |
-| Member-facing flows | 215 |
-| 🟢 covered | 194 |
+| Spec directories | 131 |
+| With a member-facing flow | 105 |
+| Member-facing flows | 270 |
+| 🟢 covered | 213 |
 | 🟡 partial | 5 |
-| 🔴 absent | 7 |
+| 🔴 absent | 43 |
 | ⚪ out of scope | 9 |
 | **Covered but not proven** (status `covered`, depth below `flow`) | **13** |
 
@@ -40,7 +40,7 @@ establish the outcome. They are listed in full at the end of this document.
 
 ## Custody — member funds are escrowed, moved, bridged, swept or sent
 
-90 flows — 🟢 73 · 🟡 5 · 🔴 4 · ⚪ 8 · covered-but-not-proven 0
+106 flows — 🟢 78 · 🟡 5 · 🔴 15 · ⚪ 8 · covered-but-not-proven 0
 
 ### `001-cypress-e2e-flows` — Core wager lifecycle (create → accept → resolve → claim/refund)
 
@@ -117,6 +117,8 @@ establish the outcome. They are listed in full at the end of this document.
 | Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
 |---|---|---|---|---|---|---|
 | `intents.sign-and-relay` | Authorize an action by signature and have a relayer submit it | 🟢 covered | settled | `on-chain` | `07-manual-resolution.cy.js` (RES-17, RES-18, RES-19) |  |
+| `intents.unanswered-request` | A relayed request that gets no answer is shown as unknown, is not sent again, and is settled | 🟢 covered | flow | `no-chain` | `55-relay-unanswered.cy.js` (RU-01) |  |
+| `intents.unanswered-send-or-cancel` | After an unanswered request the member sends the same signed request or cancels it from their wallet, against real contracts (the full tier sets no relayer URL, so it posts no intents today; unit: src/lib/relay/__tests__/relayNoAnswer.test.js) | 🔴 absent | none | — (proposed: on-chain) | #1400 |  |
 
 ### `036-relayer-infrastructure` — Relayer gateway
 
@@ -204,6 +206,10 @@ establish the outcome. They are listed in full at the end of this document.
 | `bitcoin.send` | Send bitcoin, paying the network fee you confirmed | ⚪ out-of-scope | none | — (proposed: on-chain) | — | No local regtest node exists in the harness, so nothing can settle a Bitcoin send. Standing up one is the work; until then this is a named gap rather than a silent skip. |
 | `bitcoin.receive-address-rotates` | Get a fresh receive address that is never reissued | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-01, BTC-02) |  |
 | `bitcoin.missing-seed` | Be told when this browser does not hold the wallet's key, instead of being shown a different, empty wallet | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-04) |  |
+| `bitcoin.restore-from-phrase` | Write the wallet's key down as words, restore it where it is missing, and get the same Bitcoin wallet back | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-05) |  |
+| `bitcoin.switch-key` | Be told that a key switch cannot be registered here, switch this browser only between two keys saved for one passkey, see each one's Bitcoin wallet, and lose neither | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-06) |  |
+| `bitcoin.passkey-makes-key` | With a new account's passkey on another device, be asked before its key is used, get the same Bitcoin wallet back, be stopped when a different key is registered, and be warned for as long as the key in use is not the registered one | 🟢 covered | flow | `account-native` | `bitcoin-receive.cy.js` (BTC-07, BTC-08) |  |
+| `bitcoin.register-key-on-switch` | Switch to another encryption key and register it for the account: read what is sent and who pays, confirm one transaction, and have this browser switch only once the network has it | 🔴 absent | none | — (proposed: account-native) | #1400 |  |
 
 ### `062-legacy-account-recovery` — Legacy account recovery
 
@@ -352,9 +358,54 @@ establish the outcome. They are listed in full at the end of this document.
 | `sigil.sign-message` | Acting as the Sigil account, Protect ▸ Verify signs a message through the deferred ceremony and the app's own offline check verifies it to the Sigil address | 🟢 covered | settled | `no-chain` | `51-protect-sigil.cy.js` (SIG-03) |  |
 | `sigil.operate-as-send` | Operating as the Sigil account, a send settles on chain, the Sigil account (not the connected wallet) pays, the chain recovers Sigil as the sender, and the broadcast hash is written back to the disk usage log | 🟢 covered | settled | `on-chain` | `46-sigil-operate-as-send.cy.js` (SGO-01) |  |
 
+### `116-multi-naming-services` — Multi-service name resolution (ENS + HENS)
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `naming.hens-forward` | A .etc name in an EVM recipient field resolves via HENS on ETC mainnet (61) on every build, the record it came from is disclosed, and the address is shown in full and re-resolved at confirm | 🔴 absent | none | — (proposed: no-chain) | #1760 |  |
+
+### `117-invite-only-access` — Invite-only access and closing the open app
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `access.closing-notice` | During the notice window every member sees the closing date, a withdraw action and the self-submit exit guide | 🔴 absent | none | — (proposed: no-chain) | #1763 |  |
+
+### `119-api-only-network-access` — Every network call through the FairWins API
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `api.rpc-through-api` | Reads and a signed send on each supported chain go only to the API's RPC endpoint; a member's old RPC override is gone | 🔴 absent | none | — (proposed: on-chain) | #1765 |  |
+
+### `120-wallet-connections-protect-recovery` — Wallet connections under Protect and Recovery
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `wallets.connect-and-verify` | A member connects a wallet under Protect, verifies it with a signed message and names it as a vault owner | 🔴 absent | none | — (proposed: on-chain) | #1766 |  |
+| `wallets.offchain-vault-approval` | Vault owners approve with off-chain Safe signatures and the API executes; no owner wallet sends a transaction | 🔴 absent | none | — (proposed: on-chain) | #1766 |  |
+| `wallets.open-owner-risk` | Loading a Safe with an outside owner screens each owner and raises the vault's risk score | 🔴 absent | none | — (proposed: on-chain) | #1766 |  |
+
+### `124-hashprice-perp` — HashPerp — the ETC hashprice swap in Trade, behind a fee wrapper
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `hashperp.request-open` | A member requests a position through their own trading account; the fee reaches the treasury and the position is listed as waiting out its notice | 🔴 absent | none | — (proposed: on-chain) | #1781 |  |
+| `hashperp.manage-close-withdraw` | A member adds margin, requests a close and withdraws their account balance to their wallet, with new positions paused | 🔴 absent | none | — (proposed: on-chain) | #1781 |  |
+
+### `127-one-money-screen` — One money screen
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `money.bridge-in-trade` | Bridge is a Trade tab, and its in-progress list shows even when new bridges are unavailable | 🟢 covered | flow | `no-chain` | `40-account-add-wrap-move.cy.js` (TRADE-BRIDGE-01) |  |
+
+### `128-etc-network-edition` — ETC network edition
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `etc-edition.membership-home` | A member buys a membership on the edition's own network and its wager and pool contracts accept it | 🔴 absent | none | — (proposed: on-chain) | #1815 |  |
+
 ## Disclosure — a member consents to a cost
 
-20 flows — 🟢 19 · 🟡 0 · 🔴 0 · ⚪ 1 · covered-but-not-proven 0
+28 flows — 🟢 22 · 🟡 0 · 🔴 5 · ⚪ 1 · covered-but-not-proven 0
 
 ### `050-sponsored-paymaster` — Sponsored paymaster
 
@@ -378,7 +429,7 @@ establish the outcome. They are listed in full at the end of this document.
 
 | Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
 |---|---|---|---|---|---|---|
-| `predict.builder-fee-disclosed` | See the additive builder fee as its own line before signing an order | 🟢 covered | settled | `no-chain` | `37-predict-and-collect.cy.js` (PR-02, PR-04) |  |
+| `predict.builder-fee-disclosed` | See the additive builder fee as its own line before signing an order | 🟢 covered | settled | `no-chain` | `37-predict-and-collect.cy.js` (PR-02, PR-02b, PR-04, PR-04b, PR-05) |  |
 
 ### `058-send-request-home` — Send and request from home
 
@@ -436,9 +487,57 @@ establish the outcome. They are listed in full at the end of this document.
 |---|---|---|---|---|---|---|
 | `sigil.failure-vocabulary` | An unpaired bridge, a missing disk, no bridge at all, and an exhausted disk each render a named state and sign nothing | 🟢 covered | flow | `no-chain` | `51-protect-sigil.cy.js` (SIG-02, SIG-04) |  |
 
+### `114-predict-live-markets` — Predict — live markets, market pages and an amount-first ticket
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `predict.amount-first-ticket` | Enter an amount and see average price, shares, payout, maximum loss and every fee before signing; a non-live price yields no figures | 🟢 covered | flow | `no-chain` | `52-predict-live.cy.js` (PL-09, PL-10, PL-11, PL-12) |  |
+
+### `116-multi-naming-services` — Multi-service name resolution (ENS + HENS)
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `naming.reverse-prefers-ens` | An address with a forward-verified HENS primary name shows it; an address holding both an ENS and a HENS name shows the ENS name | 🔴 absent | none | — (proposed: no-chain) | #1760 |  |
+
+### `119-api-only-network-access` — Every network call through the FairWins API
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `api.locked-policy` | A full session reaches no origin outside the app, the API and the two named exceptions | 🔴 absent | none | — (proposed: no-chain) | #1765 |  |
+
+### `124-hashprice-perp` — HashPerp — the ETC hashprice swap in Trade, behind a fee wrapper
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `hashperp.fee-disclosure` | The ticket shows notional, required margin, the price of a request and the platform fee before signature; a zero fee shows no fee line and an unreadable rate reads 'could not be confirmed' | 🔴 absent | none | — (proposed: no-chain) | #1781 |  |
+
+### `125-wallet-independent-encryption-keys` — Encryption keys that do not depend on the wallet key
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `encryption-keys.counterparty-old-key` | Before sharing private terms with a counterparty who has only an old key, the member is told what is not protected | 🔴 absent | none | — (proposed: no-chain) | #1785 |  |
+
+### `126-retired-key-verdicts-and-frame-reads` — Retired-key verdicts and frame-transaction reads
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `retired-key.verify-wording` | Verify says an offline ECDSA match proves control of the key, and points to the on-chain step for the account's own status | 🟢 covered | flow | `no-chain` | `30-verify-message.cy.js` (VF-04) |  |
+
+### `127-one-money-screen` — One money screen
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `money.send-any-account` | A member picks the account to send from on Payments, and the balances, assets and button wording follow it | 🟢 covered | settled | `on-chain` | `29-protect-custody.cy.js` (CV-08); `33-account-surfaces.cy.js` (AA-01) |  |
+
+### `128-etc-network-edition` — ETC network edition
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `etc-edition.network-bound` | In the edition, Ethereum Classic (or Mordor on the testnet build) is the only network named, selectable or read on every surface that lists networks | 🔴 absent | none | — (proposed: no-chain) | #1815 |  |
+
 ## Access — gating, identity and permission
 
-51 flows — 🟢 49 · 🟡 0 · 🔴 2 · ⚪ 0 · covered-but-not-proven 1
+71 flows — 🟢 52 · 🟡 0 · 🔴 19 · ⚪ 0 · covered-but-not-proven 1
 
 ### `003-polymarket-only-oracle-ui` — Polymarket-only oracle UI
 
@@ -621,9 +720,84 @@ establish the outcome. They are listed in full at the end of this document.
 |---|---|---|---|---|---|---|
 | `multichain.rail-unavailable-before-tap` | An acting identity whose rail cannot reach the target chain (passkey on bundlerless ETC/Mordor; vault signer elsewhere) sees the unavailability stated BEFORE the tap, naming the chain and the way out — never a submit-time chain-support error | 🔴 absent | none | — (proposed: account-native) | #1552 |  |
 
+### `114-predict-live-markets` — Predict — live markets, market pages and an amount-first ticket
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `predict.self-limit` | An order past a self-set spending limit is declined at review; relaxing a limit waits out its period | 🔴 absent | none | — (proposed: no-chain) | #1747 |  |
+
+### `117-invite-only-access` — Invite-only access and closing the open app
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `access.edge-gate` | A request with no edge session to any app route or asset gets nothing from the app origin; an invited person signs in at the edge and lands in the app | 🔴 absent | none | — (proposed: no-chain) | #1763 |  |
+| `access.request-landing` | A visitor with no invite sees the public landing page and submits Request access; no route creates an account | 🔴 absent | none | — (proposed: no-chain) | #1763 |  |
+
+### `118-admin-console-split` — Admin console as its own deployable
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `console.user-app-has-no-admin` | /admin on the user origin is not-found and the user build carries no admin module | 🔴 absent | none | — (proposed: no-chain) | #1764 |  |
+| `console.operator-origin` | An operator signs in at the console origin and each admin app completes a role-gated read and write | 🔴 absent | none | — (proposed: on-chain) | #1764 |  |
+
+### `120-wallet-connections-protect-recovery` — Wallet connections under Protect and Recovery
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `wallets.signin-three-methods` | Sign-in offers passkey, hardware and Sigil only, and loads no WalletConnect code | 🔴 absent | none | — (proposed: no-chain) | #1766 |  |
+
+### `121-identity-verification-hooks` — Identity verification hooks (KYB and KYC through the tenant's provider)
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `identity.kyc-hosted-flow` | An invited person completes the provider's hosted flow and the stored verdict holds no personal field | 🔴 absent | none | — (proposed: no-chain) | #1767 |  |
+| `identity.kyb-before-kyc` | A person from an organisation without a KYB pass cannot start KYC | 🔴 absent | none | — (proposed: no-chain) | #1767 |  |
+| `identity.credential-after-kyc` | A passkey account can be created only after a KYC pass and is bound to the subject reference | 🔴 absent | none | — (proposed: account-native) | #1767 |  |
+| `identity.revocation` | A provider expiry or watchlist push refuses the next request from that subject | 🔴 absent | none | — (proposed: no-chain) | #1767 |  |
+
+### `122-institutional-tenant-manifest` — Institutional tenant manifest
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `tenant.feature-off-absent` | A build with a feature off has none of its routes, nav entries or outside hosts | 🔴 absent | none | — (proposed: no-chain) | #1768 |  |
+
+### `124-hashprice-perp` — HashPerp — the ETC hashprice swap in Trade, behind a fee wrapper
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `hashperp.network-absent` | A network without the market or without the wrapper names what is missing and offers no control that would throw | 🔴 absent | none | — (proposed: no-chain) | #1781 |  |
+
+### `125-wallet-independent-encryption-keys` — Encryption keys that do not depend on the wallet key
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `encryption-keys.create-and-recover` | A wallet member is told how to recover their encryption secret before any data depends on it, then recovers it in a clean browser and opens their backup | 🔴 absent | none | — (proposed: no-chain) | #1785 |  |
+| `encryption-keys.legacy-read` | Private terms and backups encrypted under an earlier key version still open after the member moves to the new key | 🔴 absent | none | — (proposed: no-chain) | #1785 |  |
+| `encryption-keys.missing-secret` | A missing or unreadable secret is stated as that, never as 'no data', and nothing replaces it silently | 🔴 absent | none | — (proposed: no-chain) | #1785 |  |
+
+### `126-retired-key-verdicts-and-frame-reads` — Retired-key verdicts and frame-transaction reads
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `retired-key.verify-onchain` | Verify's on-chain step reports a retired key as retired, and an unreadable account as unverifiable | 🟢 covered | flow | `no-chain` | `30-verify-message.cy.js` (VF-05) |  |
+
+### `127-one-money-screen` — One money screen
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `money.transfer-redirects` | Old Transfer, Bridge, Wrap and Wagers links open the new locations and keep their query and router state | 🟢 covered | flow | `no-chain` | `40-account-add-wrap-move.cy.js` (TRADE-WRAP-03, TRADE-WRAP-04); `23-home-modes.cy.js` (HMM-03) |  |
+| `money.wager-entry` | Every wager type, join, accept and My Wagers is reachable from Payments ▸ Wager | 🟢 covered | flow | `no-chain` | `13-dashboard.cy.js` (DSH-01); `23-home-modes.cy.js` (HMM-06) |  |
+
+### `128-etc-network-edition` — ETC network edition
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `etc-edition.absent-features` | A feature whose contracts or venue are not recorded on the edition's network is absent from the menu, search, its route and its deep link | 🔴 absent | none | — (proposed: no-chain) | #1815 |  |
+| `etc-edition.in-app-only` | Every offered action is completed in the app with outbound navigation blocked | 🔴 absent | none | — (proposed: no-chain) | #1815 |  |
+
 ## Information — read-only surfaces
 
-50 flows — 🟢 50 · 🟡 0 · 🔴 0 · ⚪ 0 · covered-but-not-proven 12
+61 flows — 🟢 58 · 🟡 0 · 🔴 3 · ⚪ 0 · covered-but-not-proven 12
 
 ### `005-multi-recipient-encryption` — Multi-recipient encryption
 
@@ -683,7 +857,7 @@ establish the outcome. They are listed in full at the end of this document.
 
 | Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
 |---|---|---|---|---|---|---|
-| `wagers.empty-and-loading-states` | See honest empty and loading states rather than a blank grid | 🟢 covered | smoke | `no-chain` | `13-dashboard.cy.js` (DSH-08, DSH-09) |  |
+| `wagers.empty-and-loading-states` | See honest empty and loading states rather than a blank grid | 🟢 covered | smoke | `no-chain` | `13-dashboard.cy.js` (DSH-09, DSH-11, DSH-12) |  |
 
 ### `019-wager-auto-views` — Automatic wager views
 
@@ -855,6 +1029,47 @@ establish the outcome. They are listed in full at the end of this document.
 | `news.portfolio-token-card` | Selecting a portfolio token shows that asset's latest news with link-out attribution; an unreadable feed renders a sentence + retry (never an empty feed pretending to be no news), an unmapped asset renders honest absence, and the module off hides the card | 🟢 covered | flow | `no-chain` | `49-token-news.cy.js` (TN-01, TN-03, TN-04, TN-04b, TN-06) |  |
 | `news.trade-pair-feed` | Selecting a trade pair shows the pair's token news below the amount entry under the same three-state honesty; items are text with attribution, never rendered HTML | 🟢 covered | flow | `no-chain` | `49-token-news.cy.js` (TN-05, TN-05b) |  |
 
+### `114-predict-live-markets` — Predict — live markets, market pages and an amount-first ticket
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `predict.browse-by-event` | Find a market by category, search or sort, with the markets of one event on one card | 🟢 covered | flow | `no-chain` | `52-predict-live.cy.js` (PL-01, PL-02, PL-03, PL-04, PL-04b, PL-04c) |  |
+| `predict.market-page` | Open an event by its address and see every outcome, its history, depth, volume, closing time and resolution source | 🟢 covered | flow | `no-chain` | `52-predict-live.cy.js` (PL-05, PL-06, PL-07) |  |
+| `predict.price-trust-state` | A price that stops being confirmed is marked delayed with its age, then last known, and is never drawn as live | 🟢 covered | flow | `no-chain` | `52-predict-live.cy.js` (PL-08) |  |
+| `predict.order-progress` | Follow an order from signed to settled without refreshing, with unconfirmed distinct from failed, surviving a reload | 🟢 covered | flow | `no-chain` | `52-predict-live.cy.js` (PL-13, PL-14, PL-15) |  |
+
+### `115-predict-live-game-views` — Predict — live game views for sports markets
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `predict.game-scoreboard` | A live game's score, period and clock beside its market, marked delayed or last known when it stops being confirmed | 🟢 covered | flow | `no-chain` | `53-predict-game-view.cy.js` (PG-01, PG-02, PG-03, PG-04, PG-05, PG-06) |  |
+| `predict.game-field-and-plays` | A football game's field position, down and distance and last plays, absent with a stated reason when play detail cannot be read | 🟢 covered | flow | `no-chain` | `53-predict-game-view.cy.js` (PG-01, PG-03) |  |
+| `predict.fight-view` | A fight's card, round and clock, per-round figures and official result, with unreported figures absent and never zero | 🟢 covered | flow | `no-chain` | `53-predict-game-view.cy.js` (PG-07, PG-08, PG-09, PG-10) |  |
+
+### `116-multi-naming-services` — Multi-service name resolution (ENS + HENS)
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `naming.unreadable-not-notfound` | An unreachable ETC RPC renders the name as could-not-be-checked, never 'name not found', and yields no address | 🔴 absent | none | — (proposed: no-chain) | #1760 |  |
+
+### `119-api-only-network-access` — Every network call through the FairWins API
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `api.third-parties-through-api` | Prices, history, earn data, Predict reads and a Predict order reach only the app and API origins | 🔴 absent | none | — (proposed: no-chain) | #1765 |  |
+
+### `124-hashprice-perp` — HashPerp — the ETC hashprice swap in Trade, behind a fee wrapper
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `hashperp.market-read` | Trade ▸ Hashprice renders index, mark, funding and open interest from the market's own chain; an unreadable market is stated and shows no zero | 🔴 absent | none | — (proposed: no-chain) | #1781 |  |
+
+### `126-retired-key-verdicts-and-frame-reads` — Retired-key verdicts and frame-transaction reads
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `frame-reads.partial-result` | A frame transaction with one failed and one successful frame shows both results, as neither a full success nor a full failure | 🟢 covered | flow | `no-chain` | `54-frame-reads.cy.js` (FR-01, FR-02) |  |
+
 ## No member consequence
 
 4 flows — 🟢 3 · 🟡 0 · 🔴 1 · ⚪ 0 · covered-but-not-proven 0
@@ -904,6 +1119,7 @@ Listed so the gate can tell "correctly omitted" from "forgotten".
 | `106-gateway-caller-auth` — Gateway caller authentication | Gateway-side caller-identity tiers, quota re-keying and enforcement — server behaviour with no member surface of its own, covered by 34 gateway vitest files (test/identity/). The one member-visible artifact today is the invisible, silently-degrading Turnstile widget (aria-hidden until a surface opts into interactive escalation); member-facing flows arrive when a surface adopts it and when IDENTITY_ENFORCE changes refusal paths on the Predict/Collect/BTC write flows already rowed under specs 055-057/061. |
 | `107-keyed-rpc-access` — Keyed RPC access | Runtime-issued read-only RPC credentials. Dormant end to end until an issuance endpoint is configured (#1438 runbook); every client failure mode falls back to the public default the app uses today, so there is no member-distinguishable flow yet. Covered by gateway vitest (test/access.test.js) and frontend vitest (src/test/network/issuedAccess.test.js); a member-facing degradation-disclosure flow gets a row when the disclosure surface ships. |
 | `112-contract-negative-path-testing` — Contract negative-path test hardening | A contract test-infrastructure spec (coverage policy, revert-assertion gates, fuzz harnesses, adversarial unit tests). It adds no member-facing flow and changes no production bytecode. |
+| `123-hosted-platform-docs` — Docs, blog and principles for the hosted platform | A documentation and constitution spec (README, docs site, blog, constitution amendment). It adds no member-facing flow and changes no app or contract code. |
 
 ## Covered but not proven
 
@@ -916,7 +1132,7 @@ another test added beside it.
 | `receive.show-address-qr` | `011-wallet-address-qr` | smoke | `12-sharing-ui.cy.js` (SHR-05, SHR-06, SHR-07, SHR-08) |
 | `home.quick-actions` | `014-quick-action-dashboard` | smoke | `13-dashboard.cy.js` (DSH-01, DSH-02, DSH-03, DSH-04) |
 | `wagers.browse-grid` | `017-wager-grid-redesign` | smoke | `13-dashboard.cy.js` (DSH-05, DSH-06, DSH-07) |
-| `wagers.empty-and-loading-states` | `018-wager-views-feedback` | smoke | `13-dashboard.cy.js` (DSH-08, DSH-09) |
+| `wagers.empty-and-loading-states` | `018-wager-views-feedback` | smoke | `13-dashboard.cy.js` (DSH-09, DSH-11, DSH-12) |
 | `wagers.auto-view-selection` | `019-wager-auto-views` | smoke | `23-home-modes.cy.js` (HMM-01, HMM-02, HMM-03, HMM-04, HMM-05) |
 | `account.see-stats` | `020-account-stats-dashboard` | smoke | `13-dashboard.cy.js` (DSH-10, DSH-11, DSH-12) |
 | `ui.consistent-controls` | `038-ux-consistency` | smoke | `22-accessibility.cy.js` (A11Y-01, A11Y-02, A11Y-03) |

@@ -31,7 +31,7 @@ import {
 import { getNetwork } from '../../config/networks'
 import { resolveRpcEndpoints } from '../network/rpcEndpoints'
 import { getContractAddressForChain } from '../../config/contracts'
-import { CeremonyCancelled, isTransactComplete } from './credentials'
+import { CeremonyCancelled, isTransactComplete, resolveCredentialManager } from './credentials'
 import { bundlerTransport } from './bundlerTransport.js'
 
 export class ChainNotSupportedError extends Error {
@@ -360,15 +360,25 @@ export async function buildAccount({ chainId, credential, accountAddress, ownerI
   // Own the WebAuthn get() call: viem's default dereferences the result
   // without a null guard, and some browsers (Brave) resolve null on cancel
   // instead of rejecting. The request options viem passes already pin
-  // allowCredentials to this credential.
+  // allowCredentials to this credential. The manager comes from the same seam as
+  // sign-in, so a native shell signs through its bridge (spec 102); on web it is
+  // `navigator.credentials`, as before.
   const getFn =
     deps.getFn ??
     (async (options) => {
-      const credentials = deps.credentials ?? globalThis.navigator?.credentials
+      const credentials = deps.credentials ?? resolveCredentialManager()
       const result = await credentials.get(options)
       if (!result) throw new CeremonyCancelled()
       return result
     })
+  // `beforeSend` runs once the member has confirmed and before anything leaves. It throws to stop.
+  const signFn = deps.beforeSend
+    ? async (options) => {
+        const result = await getFn(options)
+        deps.beforeSend()
+        return result
+      }
+    : getFn
 
   const initialOwnerBytes = publicKeyToOwnerBytes(credential.publicKey)
 
@@ -377,7 +387,7 @@ export async function buildAccount({ chainId, credential, accountAddress, ownerI
       id: credential.credentialId,
       publicKey: initialOwnerBytes,
     },
-    getFn,
+    getFn: signFn,
     rpId: deps.rpId,
   })
 

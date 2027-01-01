@@ -132,6 +132,14 @@ describe('find_in_app (local)', () => {
   })
 
   it('finds off-menu items by their synonyms ("rpc" → Network)', () => {
+    // The encryption key phrase exists for passkey sessions only, so only they are sent to it.
+    localStorage.removeItem('fairwins.passkey.session.v1')
+    const ids = () => findInApp('28 words').hits.map((hit) => hit.id)
+    expect(ids()).not.toContain('encryption-phrase')
+    localStorage.setItem('fairwins.passkey.session.v1', '{"address":"0x1"}')
+    expect(ids()).toContain('encryption-phrase')
+    localStorage.removeItem('fairwins.passkey.session.v1')
+
     const { hits } = findInApp('rpc')
     expect(hits.some((h) => h.navId === 'network')).toBe(true)
     const network = hits.find((h) => h.id === 'network')
@@ -141,6 +149,24 @@ describe('find_in_app (local)', () => {
   it('finds a nav item by its own label and routes to its section', () => {
     const { hits } = findInApp('protect')
     expect(hits[0]).toMatchObject({ id: 'custody', navId: 'custody', path: '/wallet?tab=custody' })
+  })
+
+  it('leaves out a tab this build does not have', () => {
+    const ids = (query) => findInApp(query).hits.map((h) => h.id)
+    try {
+      // A mainnet build records no hashprice market on its own networks, and has no gateway here.
+      vi.stubEnv('VITE_NETWORK_ID', '137')
+      vi.stubEnv('VITE_RELAYER_URL', '')
+      expect(ids('hashprice')).not.toContain('trade-hashprice')
+      expect(ids('hyperliquid')).not.toContain('trade-perps')
+      // The suite's own build is a testnet one with the market on Mordor, and a gateway set here.
+      vi.stubEnv('VITE_NETWORK_ID', '63')
+      vi.stubEnv('VITE_RELAYER_URL', 'https://gateway.example')
+      expect(ids('hashprice')).toContain('trade-hashprice')
+      expect(ids('hyperliquid')).toContain('trade-perps')
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('caps the hit list', () => {

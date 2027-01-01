@@ -37,6 +37,15 @@
   overflow: hidden;
 }
 
+/* An amount with many decimals has to be readable in full: it is what the member is about to send. */
+.amount-keypad-hero.is-long {
+  font-size: clamp(2rem, 9vw, 3rem);
+}
+
+.amount-keypad-hero.is-very-long {
+  font-size: clamp(1.1rem, 5vw, 1.75rem);
+}
+
 .amount-keypad-prefix {
   color: var(--brand-primary);
   opacity: 0.8;
@@ -69,20 +78,21 @@
   gap: 0.25rem;
   padding: 0.1rem 0.55rem;
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-full, 9999px);
+  border-radius: var(--radius-full);
   background: var(--bg-secondary);
   color: var(--text-secondary);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
 }
 
 /* Host-provided currency control slotted under the amount, in place of the
    static token pill (spec 058 feedback). Centers whatever the host renders. */
 .amount-keypad-token-slot {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
 }
 
 /* A currency <select> in the slot reads as a natural part of the hero — no
@@ -99,8 +109,6 @@
   color: var(--text-secondary);
   font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
   text-align: center;
   text-align-last: center;
 }
@@ -112,7 +120,7 @@
 .amount-keypad .amount-keypad-token-slot select:focus-visible {
   outline: 2px solid var(--brand-primary);
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 /* ── Number pad ────────────────────────────────────────────────────── */
@@ -136,7 +144,7 @@
   padding: 0.3rem;
   background: transparent;
   border: none;
-  border-radius: var(--radius-full, 9999px);
+  border-radius: var(--radius-full);
   color: var(--text-primary);
   font-family: inherit;
   font-size: 2.3rem;
@@ -153,7 +161,6 @@
 }
 
 .amount-keypad-key:active:not(:disabled) {
-  transform: scale(0.97);
   background: rgba(var(--brand-primary-rgb), 0.18);
 }
 
@@ -181,17 +188,28 @@
   .amount-keypad-key {
     transition: none;
   }
-  .amount-keypad-key:active:not(:disabled) {
-    transform: none;
-  }
 }
 
 @media (max-width: 640px) {
   .amount-keypad-hero {
     font-size: clamp(3.75rem, 26vw, 6.25rem);
   }
+  /* Without the line height the digit's own line box makes each key taller than the minimum. */
   .amount-keypad-key {
     min-height: 3.2rem;
     font-size: 2.1rem;
+    line-height: 1;
+  }
+}
+
+/* On a laptop or phone screen the whole form has to fit, down to its button. */
+@media (max-height: 900px) {
+  .amount-keypad-pad {
+    gap: 0.25rem;
+  }
+  .amount-keypad .amount-keypad-key {
+    min-height: 44px;
+    padding: 0;
+    line-height: 1;
   }
 }

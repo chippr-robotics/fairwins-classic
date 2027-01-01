@@ -155,6 +155,13 @@ describe('MyAccountView — unified account experience (spec 074)', () => {
     expect(screen.getByText('$12.34')).toBeInTheDocument()
   })
 
+  it('says when that total leaves Bitcoin out (B-042)', () => {
+    usePortfolioMock.mockImplementation(() => ({ ...readyPortfolio(), bitcoinLocked: true }))
+    renderView()
+    expect(screen.getByText('Total without Bitcoin')).toBeInTheDocument()
+    expect(screen.queryByText('Total balance')).not.toBeInTheDocument()
+  })
+
   it('never shows a fabricated $0 on the card while the portfolio loads', () => {
     usePortfolioMock.mockImplementation(() => ({ ...readyPortfolio(), status: 'loading', totalUsd: 0 }))
     renderView()
@@ -341,7 +348,7 @@ describe('MyAccountView — imported/acting accounts get useful stats, not a wag
     useAccountStatsMock.mockImplementation(() => ({ ...baseStats(), isEmpty: true }))
     usePortfolioMock.mockImplementation(() => estatePortfolio())
     renderView('/wallet?tab=account&view=stats')
-    expect(screen.getByText(/across your estate/i)).toBeInTheDocument()
+    expect(screen.getByText(/Breakdown/i)).toBeInTheDocument()
     expect(screen.getByText('Mordor Testnet')).toBeInTheDocument()
     expect(screen.getByText(/no wager activity for this account/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /create a wager/i })).not.toBeInTheDocument()
@@ -351,7 +358,7 @@ describe('MyAccountView — imported/acting accounts get useful stats, not a wag
     useAccountStatsMock.mockImplementation(() => ({ ...baseStats(), isEmpty: true }))
     usePortfolioMock.mockImplementation(() => estatePortfolio())
     renderView('/wallet?tab=account&view=stats')
-    expect(screen.getByText(/across your estate/i)).toBeInTheDocument()
+    expect(screen.getByText(/Breakdown/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /create a wager/i })).toBeInTheDocument()
   })
 
@@ -359,7 +366,7 @@ describe('MyAccountView — imported/acting accounts get useful stats, not a wag
     usePortfolioMock.mockImplementation(() => estatePortfolio())
     renderView('/wallet?tab=account&view=stats')
     expect(screen.getByText(/wallet balance/i)).toBeInTheDocument()
-    expect(screen.getByText(/across your estate/i)).toBeInTheDocument()
+    expect(screen.getByText(/Breakdown/i)).toBeInTheDocument()
   })
 
   it('still shows the estate on Stats when every network failed, beside the honest failure note', () => {
@@ -372,7 +379,7 @@ describe('MyAccountView — imported/acting accounts get useful stats, not a wag
     }))
     usePortfolioMock.mockImplementation(() => estatePortfolio())
     renderView('/wallet?tab=account&view=stats')
-    expect(screen.getByText(/across your estate/i)).toBeInTheDocument()
+    expect(screen.getByText(/Breakdown/i)).toBeInTheDocument()
     expect(screen.getByText(/your networks could not be read/i)).toBeInTheDocument()
   })
 })

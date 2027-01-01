@@ -21,13 +21,17 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useWallet } from '../../hooks/useWalletManagement'
 import { useConnectorAvailability } from '../../hooks/useConnectorAvailability'
-import { getWalletLabel, getWalletIcon } from '../../utils/walletLabel'
+import { getWalletLabel, getWalletIconName } from '../../utils/walletLabel'
 import { knownCredentials, isTransactComplete, forgetCredential } from '../../lib/passkey/credentials'
 import { hasSeenExplainer, markExplainerSeen } from '../../lib/passkey/explainer'
+import { passkeyMakesKey } from '../../config/passkeyMakesKey'
 import { PASSKEY_CONNECTOR_ID } from '../../connectors/passkey'
+import { NATIVE_CAPABILITIES } from '../../lib/native/runtime'
+import NativeCapabilityNotice from '../native/NativeCapabilityNotice'
 import PasskeyExplainer from './PasskeyExplainer'
 import RecoverAccount from './RecoverAccount'
 import './ConnectModal.css'
+import NavIcon from '../nav/NavIcon'
 
 const TYPE_ORDER = { passkey: 0, walletConnect: 1, injected: 2 }
 const FEATURED_TYPES = new Set(['passkey', 'walletConnect'])
@@ -59,6 +63,8 @@ function ConnectModalDialog() {
   // them tells a member with a good account that they have none.
   const [unresolved, setUnresolved] = useState(null)
   const dialogRef = useRef(null)
+  // What the member reads beside the button and what the button asks for must be the same answer (B-040).
+  const [makesKey] = useState(passkeyMakesKey)
 
   // "Back to where this opened" — the methods list normally, the unlock chooser
   // for a returning member (who would otherwise be dropped a step BACKWARDS
@@ -244,7 +250,11 @@ function ConnectModalDialog() {
         aria-busy={isThisConnecting}
       >
         <span className="connect-modal__option-icon" aria-hidden="true">
-          {getWalletIcon(connector)}
+          {connector.icon ? (
+            <img src={connector.icon} alt="" width="24" height="24" />
+          ) : (
+            <NavIcon name={getWalletIconName(connector)} size={22} />
+          )}
         </span>
         <span className="connect-modal__option-name">{getWalletLabel(connector)}</span>
         {isThisConnecting && <span className="connect-modal__status connecting">Connecting...</span>}
@@ -388,14 +398,25 @@ function ConnectModalDialog() {
             >
               {pickerAccounts.length === 0 ? 'I already have a passkey' : 'Use a different passkey…'}
             </button>
+            <NativeCapabilityNotice capability={NATIVE_CAPABILITIES.PASSKEY_PRF} />
             <button
               type="button"
               className="connect-modal__option connect-modal__option--secondary"
               disabled={pendingId !== null}
-              onClick={() => doConnect(PASSKEY_CONNECTOR_ID, { mode: 'sign-up' })}
+              aria-describedby={makesKey ? 'connect-modal-passkey-key' : undefined}
+              onClick={() =>
+                doConnect(PASSKEY_CONNECTOR_ID, { mode: 'sign-up', ...(makesKey && { passkeyMakesKey: true }) })
+              }
             >
               Create a new account
             </button>
+            {makesKey && (
+              <p id="connect-modal-passkey-key" className="connect-modal__hint" data-testid="passkey-key-disclosure">
+                If you create an account, its passkey also opens your Bitcoin wallet and encrypted data, on any device
+                where it syncs and that supports this. Anyone who has the passkey can open them too. Removing it from
+                your account later does not undo that.
+              </p>
+            )}
             {/* Always reaches the full connector list — a returning member who
                 opened straight on the chooser can still pick WalletConnect or a
                 browser wallet from here. */}

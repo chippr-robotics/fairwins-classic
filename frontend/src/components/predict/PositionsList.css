@@ -15,16 +15,8 @@
   justify-content: space-between;
 }
 .predict-positions-header h4 {
+  font-size: 1.125rem;
   margin: 0;
-}
-.predict-positions-refresh {
-  background: transparent;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  color: var(--text-primary);
-  cursor: pointer;
-  font-size: 0.8rem;
-  padding: 0.25rem 0.6rem;
 }
 .predict-positions-status {
   color: var(--text-secondary);
@@ -42,7 +34,7 @@
 .predict-position {
   align-items: center;
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   display: flex;
   gap: 0.6rem;
   padding: 0.5rem 0.7rem;
@@ -60,10 +52,12 @@
 .predict-position-sell {
   background: transparent;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: var(--text-primary);
   cursor: pointer;
   font-weight: 600;
+  min-height: 44px;
+  min-width: 44px;
   padding: 0.3rem 0.8rem;
 }
 .predict-position-sell:disabled {

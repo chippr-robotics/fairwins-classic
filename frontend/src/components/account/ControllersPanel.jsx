@@ -21,14 +21,16 @@ import PropTypes from 'prop-types'
 import { usePasskeyAccount } from '../../hooks/usePasskeyAccount'
 import { useWallet } from '../../hooks/useWalletManagement'
 import { readSession } from '../../connectors/passkey'
-import { createCredential, rememberCredential } from '../../lib/passkey/credentials'
+import { createCredential, passkeyKind, rememberCredential } from '../../lib/passkey/credentials'
+import { accountHasPasskeyKey, accountKeyIsPasskeys, isFirstPasskey } from '../../lib/passkey/passkeyKey'
+import { PASSKEY_KINDS } from '../../lib/passkey/userHandle'
 import {
   encodeAddPasskeyOwner,
   encodeAddWalletOwner,
   encodeRemoveOwner,
   LastControllerError,
 } from '../../lib/passkey/smartAccount'
-import { blobStore, unwrapMasterSeed, wrapForController, revokeController } from '../../lib/passkey/prfKeys'
+import { holdsOnlyCopy, unwrapMasterSeed, wrapForController, revokeController } from '../../lib/passkey/prfKeys'
 import { screenController } from '../../utils/sanctionsScreen'
 import AddressInput from '../ui/AddressInput'
 import AddressBookButton from '../ui/AddressBookButton'
@@ -42,19 +44,28 @@ const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/
 // User-facing guide for how losing/replacing passkeys and recovery via a linked wallet work.
 const RECOVERY_DOCS_URL = 'https://docs.FairWins.app/user-guide/account-recovery/'
 
-/**
- * Is this passkey the last one that can USE a copy of the encryption key? A copy held by a passkey
- * that is not a controller (an addition that never landed) opens nothing, so it does not count.
- */
-function holdsOnlyKeyCopy(account, credentialId, controllers, deps) {
+/** The passkeys that still control the account once `credentialId` is gone. */
+const remainingAfter = (credentialId, controllers) =>
+  controllers.map((c) => c.credentialId).filter((id) => id && id !== credentialId)
+
+/** Whether to warn. Keys we cannot read are not keys we know are safe to lose. */
+function mayHoldOnlyKeyCopy(account, credentialId, controllers, deps) {
   if (!account || !credentialId) return false
   try {
-    const holders = (deps.store ?? blobStore()).listCredentials(account)
-    const usable = (id) => id !== credentialId && controllers.some((c) => c.credentialId === id)
-    return holders.includes(credentialId) && !holders.some(usable)
+    return holdsOnlyCopy({ account, credentialId, remaining: remainingAfter(credentialId, controllers), deps })
   } catch {
-    return false
+    return true
   }
+}
+
+/**
+ * Does this controller make the account's encryption key by itself (B-040)? Its own mark says so. For
+ * one this browser never signed in with, the session's mark says how the account was made.
+ */
+function makesAccountKey(account, controller, sessionId, storage) {
+  if (controller?.kind !== 'passkey' || !account) return false
+  if (passkeyKind(controller.credentialId, storage) === PASSKEY_KINDS.FIRST) return true
+  return accountKeyIsPasskeys(sessionId, storage) && isFirstPasskey(account, controller.ownerBytes)
 }
 
 /** `sendCalls` resolves on failure too. A result with no `state` is not a UserOp: leave it alone. */
@@ -116,7 +127,12 @@ function ControllersPanel({ deps = {}, defaultOpen = false }) {
   const addPasskey = useCallback(
     () =>
       run(async () => {
-        const cred = await (deps.createCredential ?? createCredential)({ label: 'New device', deps })
+        // The passkey this session signed in with, not merely the first one this browser knows.
+        const credentialId = readSession(deps.storage)?.credentialId
+        // On such an account the new passkey must never make a key of its own (B-040).
+        const passkeyKey = accountKeyIsPasskeys(credentialId, deps.storage) || accountHasPasskeyKey(address, deps.storage)
+        const kind = passkeyKey ? PASSKEY_KINDS.ADDED : undefined
+        const cred = await (deps.createCredential ?? createCredential)({ label: 'New device', kind, deps })
         const res = await sendCalls([{ target: address, data: encodeAddPasskeyOwner(cred.publicKey) }])
         // Remember it even when unconfirmed: the change may still land, and this browser is the
         // only place that knows the new passkey's public key.
@@ -126,8 +142,6 @@ function ControllersPanel({ deps = {}, defaultOpen = false }) {
         // confirmation check: an addition that lands late must still find its copy here.
         let granted = false
         if (res?.state !== 'failed') try {
-          // The passkey this session signed in with, not merely the first one this browser knows.
-          const credentialId = readSession(deps.storage)?.credentialId
           const seed = await unwrapMasterSeed({ account: address, credentialId, deps })
           await wrapForController({ account: address, seed, credentialId: cred.credentialId, deps })
           granted = true
@@ -138,7 +152,9 @@ function ControllersPanel({ deps = {}, defaultOpen = false }) {
         if (!granted) {
           setNotice({
             kind: 'info',
-            text: 'Passkey added. It does not hold your encryption key, so it cannot open your Bitcoin wallet, backup or private terms. Keep the device that can.',
+            text: passkeyKey
+              ? 'Passkey added. It does not hold your encryption key, so it cannot open your Bitcoin wallet, backup or private terms. Keep your first passkey, which can.'
+              : 'Passkey added. It does not hold your encryption key, so it cannot open your Bitcoin wallet, backup or private terms. Keep the device that can.',
           })
         }
       }),
@@ -180,13 +196,17 @@ function ControllersPanel({ deps = {}, defaultOpen = false }) {
           ownerBytes: controller.ownerBytes,
           ownerCount: BigInt(account.controllerCount),
         })
-        const keepCopy = holdsOnlyKeyCopy(address, controller.credentialId, account.controllers, deps)
         // Only a removal that is ON CHAIN may drop a wrapped key; `sendCalls` also resolves for
         // one that reverted or has not landed.
         requireIncluded(await sendCalls([{ target: address, data }]))
-        if (controller.credentialId && !keepCopy) {
+        if (controller.credentialId) {
           try {
-            revokeController({ account: address, credentialId: controller.credentialId, deps })
+            revokeController({
+              account: address,
+              credentialId: controller.credentialId,
+              remaining: remainingAfter(controller.credentialId, account.controllers),
+              deps,
+            })
           } catch {
             /* The removal IS on chain. An unreadable key store must not be reported as "nothing changed". */
           }
@@ -450,10 +470,19 @@ function ControllersPanel({ deps = {}, defaultOpen = false }) {
             ? 'This is the key on the device you are using now — after removing it you will need another passkey or linked wallet to sign in.'
             : 'This cannot be undone from here; you would have to add the key back as a new controller.'}
         </p>
-        {holdsOnlyKeyCopy(address, pendingRemoval?.credentialId, account.controllers, deps) && (
+        {mayHoldOnlyKeyCopy(address, pendingRemoval?.credentialId, account.controllers, deps) && (
           <p className="action-sheet__warn">
-            This passkey holds the only copy of your encryption key we can find in this browser. Without it you may
-            lose access to your Bitcoin wallet, backup and private terms for good. Move your bitcoin out first.
+            This passkey may hold the only copy of your encryption key in this browser. Without it you may lose
+            access to your Bitcoin wallet, backup and private terms for good. First sign in with it and write the key
+            down under Encryption key phrase, or move your bitcoin out.
+          </p>
+        )}
+        {makesAccountKey(address, pendingRemoval, readSession(deps.storage)?.credentialId, deps.storage) && (
+          <p className="action-sheet__warn" data-testid="removal-keeps-key">
+            This passkey makes an encryption key by itself, and removing it does not take that key back. Anyone who has
+            the passkey can still open that key’s Bitcoin wallet, and any data locked with it that they can get. Unless
+            you switched to another key, that is the wallet you use now. If someone else may have the passkey, move the
+            bitcoin out of that wallet.
           </p>
         )}
         {busy && <p className="action-sheet__progress">Removing… confirm any prompts.</p>}

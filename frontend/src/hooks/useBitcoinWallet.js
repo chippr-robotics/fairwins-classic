@@ -31,18 +31,22 @@ import { useWallet } from './useWalletManagement'
 import { getNetwork } from '../config/networks'
 import { getActiveBitcoinNetworkId } from '../config/bitcoinNetworks'
 import { capability } from '../lib/passkey/prfKeys'
-import { knownCredentials } from '../lib/passkey/credentials'
-import { readSession } from '../connectors/passkey'
+import { sessionCredential } from '../lib/passkey/sessionCredential'
+import { onSeedChange, withSteadySeed } from '../lib/passkey/seedChange'
+import { seedId } from '../lib/passkey/seedId'
 import { resolveMasterSeed } from '../lib/passkey/encryption'
 import { deriveAccount, receivePubkey, receivePrivkey } from '../lib/bitcoin/derivation'
 import { encodeAddress, formatBip21 } from '../lib/bitcoin/addresses'
 import { createBitcoinWallet, ledgerStore, classifyUtxos, nextIndex } from '../lib/bitcoin/wallet'
 import { balanceComponents } from '../lib/bitcoin/coinSelection'
 import { prepareSend, executeSend, isQuoteFresh } from '../lib/bitcoin/send'
+import { ARRIVAL_GRACE_MS, pendingSendStore } from '../lib/bitcoin/pendingSends'
 import { createBitcoinGatewayClient } from '../lib/bitcoin/gatewayClient'
 
 const DEFAULT_POLL_INTERVAL_MS = 15_000
 const DEFAULT_POLL_MAX_MS = 30 * 60_000
+/** After that, still ask: a send that goes missing late must not keep its coins until a reload. */
+const SLOW_POLL_FACTOR = 20
 
 const GATEWAY_OFF_REASON =
   'The Bitcoin service is temporarily disabled — balances and sends will return when it is back.'
@@ -108,7 +112,8 @@ const internals = {
   pollIntervalMs: DEFAULT_POLL_INTERVAL_MS,
   pollMaxMs: DEFAULT_POLL_MAX_MS,
   locks: new Set(), // "txid:vout" outpoints committed to in-flight sends
-  txLocks: new Map(), // txid → outpoints[] (to release on confirmation)
+  txLocks: new Map(), // txid → outpoints[], until it confirms
+  lost: new Set(), // txids the network no longer knows: they hold no locks, but can come back
   timers: new Map(), // txid → timeout handle (pending-tx polling)
   // Addresses already shown this session per `${networkId}:${type}` — lets the
   // receive type toggle re-show the address it already displayed instead of
@@ -139,9 +144,13 @@ function lockSession() {
   internals.timers.clear()
   internals.locks = new Set()
   internals.txLocks.clear()
+  internals.lost.clear()
   internals.sessionCurrent.clear()
   setView({ ...EMPTY_VIEW })
 }
+
+// Unlocked with a seed this browser has stopped using, the wallet would keep showing its addresses.
+onSeedChange(lockSession)
 
 /** Test-only: reset the shared session between test cases. */
 export function __resetBitcoinWalletForTests() {
@@ -225,18 +234,21 @@ async function initializeSession({ account, networkId }) {
     segwit: deriveAccount(internals.seed, { network: networkId, type: 'segwit' }),
     taproot: deriveAccount(internals.seed, { network: networkId, type: 'taproot' }),
   }
+  // Same output as derivation.addressAt, but from the in-memory account
+  // nodes so discovery loops don't repeat the HKDF + full BIP32 walk. Bound to THESE nodes: a scan
+  // still running after a lock must not derive from the next wallet's.
+  const accounts = internals.accounts
+  const deriveAddress = (type, index) =>
+    encodeAddress(receivePubkey(accounts[type], index).pubkey, {
+      type,
+      network: networkId,
+    })
   internals.wallet = createBitcoinWallet({
     account,
     networkId,
-    // Same output as derivation.addressAt, but from the in-memory account
-    // nodes so discovery loops don't repeat the HKDF + full BIP32 walk.
-    deriveAddress: (type, index) =>
-      encodeAddress(receivePubkey(internals.accounts[type], index).pubkey, {
-        type,
-        network: networkId,
-      }),
+    deriveAddress,
     gateway: internals.gateway,
-    store: internals.store,
+    store: internals.store.forSeed(account, networkId, seedId(internals.seed), deriveAddress),
   })
   internals.sessionCurrent.clear()
   for (const timer of internals.timers.values()) clearTimeout(timer)
@@ -250,8 +262,30 @@ async function initializeSession({ account, networkId }) {
   await refreshSession({ discover: true })
 }
 
-/** Poll a broadcast tx until confirmed (or ~30min), then release its locks. */
-function schedulePoll(txid, startedAt = internals.now()) {
+/** Two sends can name the same coin (one was lost, then came back), so the locks are always recounted. */
+function recountLocks() {
+  internals.locks = new Set([...internals.txLocks].flatMap(([txid, ops]) => (internals.lost.has(txid) ? [] : ops)))
+}
+
+/** The coins on screen, with the locks as they are now. A refresh only ever says so later. */
+function lockedView(txid) {
+  const coins = getSnapshot().coins.map((c) =>
+    internals.locks.has(`${c.txid}:${c.vout}`) && !c.lockedByTx ? { ...c, lockedByTx: txid } : c
+  )
+  return { coins, balances: balanceComponents(coins) }
+}
+
+function setActivityStatus(txid, status) {
+  setView({ activity: getSnapshot().activity.map((e) => (e.txid === txid ? { ...e, status } : e)) })
+}
+
+/**
+ * Poll a broadcast tx until confirmed, then release its locks; after ~30min, less often. One the
+ * network has not known for ARRIVAL_GRACE_MS becomes `unknown`: not pending any more, and not failed
+ * either, because it may still be mined. When it is seen again it takes its coins back: spending them
+ * in another send would replace this one.
+ */
+function schedulePoll(txid, startedAt = internals.now(), missingSince = null) {
   const epoch = internals.epoch
   const timer = setTimeout(async () => {
     internals.timers.delete(txid)
@@ -264,20 +298,36 @@ function schedulePoll(txid, startedAt = internals.now()) {
     }
     if (epoch !== internals.epoch) return
     if (status?.ok && status.confirmed) {
-      const outpoints = internals.txLocks.get(txid) ?? []
-      for (const op of outpoints) internals.locks.delete(op)
       internals.txLocks.delete(txid)
-      setView({
-        activity: getSnapshot().activity.map((e) =>
-          e.txid === txid ? { ...e, status: 'confirmed' } : e
-        ),
-      })
+      internals.lost.delete(txid)
+      recountLocks()
+      pendingSendStore().remove(internals.account, txid)
+      setActivityStatus(txid, 'confirmed')
       refreshSession().catch(() => {})
       return
     }
-    if (internals.now() - startedAt >= internals.pollMaxMs) return // stays honestly 'pending'
-    schedulePoll(txid, startedAt)
-  }, internals.pollIntervalMs)
+    let missing = missingSince
+    if (status?.ok && !status.found) {
+      missing ??= internals.now()
+      if (!internals.lost.has(txid) && internals.now() - missing >= ARRIVAL_GRACE_MS) {
+        internals.lost.add(txid)
+        recountLocks()
+        setActivityStatus(txid, 'unknown')
+        refreshSession().catch(() => {})
+      }
+    } else if (status?.ok) {
+      missing = null
+      // Or the next key switch would count from an earlier miss, and forget this send.
+      pendingSendStore().setMissingSince(internals.account, txid, undefined)
+      if (internals.lost.delete(txid)) {
+        recountLocks()
+        setView(lockedView(txid))
+        setActivityStatus(txid, 'pending')
+        refreshSession().catch(() => {})
+      }
+    }
+    schedulePoll(txid, startedAt, missing)
+  }, internals.pollIntervalMs * (internals.now() - startedAt < internals.pollMaxMs ? 1 : SLOW_POLL_FACTOR))
   internals.timers.set(txid, timer)
 }
 
@@ -302,12 +352,9 @@ export function useBitcoinWallet(deps = {}) {
 
   const credentialInfo = useMemo(() => {
     if (loginMethod !== 'passkey' || !address) return null
-    const known =
-      knownCredentials().find((c) => c.address?.toLowerCase() === address.toLowerCase()) || null
     // Pin ceremonies to the credential this session signed in with (spec 045),
     // falling back to the account's known credential on this browser.
-    const credentialId = readSession()?.credentialId ?? known?.credentialId ?? null
-    return { credentialId, prfCapable: known?.prfCapable ?? false }
+    return sessionCredential(address)
   }, [loginMethod, address])
 
   const sessionMatches =
@@ -331,7 +378,7 @@ export function useBitcoinWallet(deps = {}) {
     const cap = capability({
       account: address,
       credentialId: credentialInfo?.credentialId,
-      prfCapable: credentialInfo?.prfCapable ?? false,
+      prfCapable: credentialInfo?.prfCapable,
     })
     if (cap.state === 'unavailable') {
       return { status: 'unavailable', reason: cap.reason }
@@ -384,7 +431,9 @@ export function useBitcoinWallet(deps = {}) {
     try {
       const resolveSeed = deps.resolveSeed ?? resolveMasterSeed
       // ONE PRF ceremony; the seed lives only in module internals.
-      const seed = await resolveSeed({ account: address, credentialId: credentialInfo?.credentialId })
+      const seed = await withSteadySeed(() =>
+        resolveSeed({ account: address, credentialId: credentialInfo?.credentialId })
+      )
       internals.seed = seed
       internals.gateway = gateway
       internals.store = store
@@ -433,8 +482,11 @@ export function useBitcoinWallet(deps = {}) {
       if (internals.wallet) {
         internals.wallet.setPreferredType(type)
       } else if (address) {
-        const state = store.get(address, networkId)
-        store.set(address, networkId, { ...state, preferredType: type })
+        try {
+          store.set(address, networkId, { ...store.get(address, networkId), preferredType: type })
+        } catch {
+          /* An unreadable ledger is left alone; unlocking says why. The choice lasts this session. */
+        }
       }
       setView({ preferredType: type })
     },
@@ -490,6 +542,10 @@ export function useBitcoinWallet(deps = {}) {
     if (!isQuoteFresh(getSnapshot().feeQuote, internals.now())) {
       return { ok: false, error: 'stale_fee_quote' }
     }
+    // The plan was reviewed; since then a lost send may have come back for the same coins.
+    if (plan.inputs.some((c) => internals.locks.has(`${c.txid}:${c.vout}`))) {
+      return { ok: false, error: 'coins_in_use' }
+    }
     let planToSend = plan
     if (plan.changeSats > 0) {
       // Issue the change address for real, at execute time only. An
@@ -508,20 +564,24 @@ export function useBitcoinWallet(deps = {}) {
       const { privkey, pubkey } = receivePrivkey(accounts[entry.type], entry.index)
       return { privateKey: privkey, publicKey: pubkey, scriptType: scriptTypeOf(entry.type) }
     }
-    const res = await executeSend({ plan: planToSend, keyFor, gateway: internals.gateway })
-    if (!res.ok) return res
+    const { epoch, account } = internals
+    const res = await executeSend({
+      plan: planToSend,
+      keyFor,
+      gateway: internals.gateway,
+      pendingSends: pendingSendStore(),
+      account,
+    })
+    // The wallet was closed or replaced while the broadcast ran. The send stands and is on record;
+    // its coins do not belong in the view of whatever is open now.
+    if (!res.ok || epoch !== internals.epoch) return res
 
     // Lock the spent coins against concurrent sends (FR-014) and record the
     // honest pending activity entry (never shown as final early, FR-009).
-    for (const op of res.lockedOutpoints) internals.locks.add(op)
     internals.txLocks.set(res.txid, res.lockedOutpoints)
-    const coins = getSnapshot().coins.map((c) => {
-      const key = `${c.txid}:${c.vout}`
-      return internals.locks.has(key) && !c.lockedByTx ? { ...c, lockedByTx: res.txid } : c
-    })
+    recountLocks()
     setView({
-      coins,
-      balances: balanceComponents(coins),
+      ...lockedView(res.txid),
       activity: [
         {
           txid: res.txid,

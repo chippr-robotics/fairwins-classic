@@ -55,6 +55,12 @@ vi.mock('../../hooks/useActiveAccount', () => ({
 const effectiveHolder = { address: '0xabc', isActingAccount: false, type: 'personal' }
 vi.mock('../../hooks/useEffectiveAccount', () => ({ useEffectiveAccount: () => effectiveHolder }))
 
+const PERSONAL = { id: 'personal', kind: 'personal', address: '0xabc', label: 'Personal wallet' }
+const accountHolder = { accounts: [PERSONAL], currentId: 'personal', hasChoices: false, choose: vi.fn() }
+vi.mock('../../hooks/useAccountSwitcher', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useAccountSwitcher: () => accountHolder,
+}))
 const btcHolder = { status: 'idle', networkId: null, balances: { spendableSats: 0 } }
 vi.mock('../../hooks/useBitcoinWallet', () => ({ useBitcoinWallet: () => btcHolder }))
 vi.mock('../../components/wallet/BitcoinSendPanel', () => ({
@@ -283,7 +289,7 @@ describe('the group confirm discloses the whole payment', () => {
     fireEvent.click(payButton())
     const rail = screen.getByTestId('group-pay-rail')
     expect(rail).toHaveTextContent(/you pay/i)
-    expect(rail).not.toHaveTextContent(/gasless/i)
+    expect(rail).not.toHaveTextContent(/sponsored|gasless/i)
   })
 
   it('says a sequential run is N transactions that continue past a failure', async () => {

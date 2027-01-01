@@ -3,6 +3,7 @@ import { useSwitchChain } from 'wagmi'
 import { useNavigate } from 'react-router-dom'
 import { getSelectableNetworks, getNetwork } from '../../config/networks'
 import { getNetworkFeatures } from '../../config/networkCapabilities'
+import { payAssetPath } from '../../config/appNav'
 import {
   BITCOIN_NETWORKS,
   getActiveBitcoinNetworkId,
@@ -40,7 +41,7 @@ const BITCOIN_FEATURE_TAGS = [
  * (network-registry rule 2), and its string id must never reach an EVM seam.
  * The card for the app's current testnet/mainnet mode (`actionable`) carries a
  * "Use <network>" action that deep-links to the Bitcoin wallet surface —
- * Transfer, where the BTC asset's send/receive/balance live — which is exactly
+ * Payments, where the BTC asset's send/receive/balance live — which is exactly
  * how the Bitcoin surfaces have always activated (per feature, never by
  * mutating a global chain id). The pair's other side renders display-only so
  * only ONE Bitcoin network is ever offered (constitution III: the active
@@ -53,9 +54,7 @@ function BitcoinNetworkCard({ net, actionable = false, onOpen }) {
       <div className="network-card-header">
         <div className="network-card-title">
           <span className="network-name">{net.name}</span>
-          <span className={`network-kind ${net.isTestnet ? 'testnet' : 'mainnet'}`}>
-            {net.isTestnet ? 'Testnet' : 'Mainnet'}
-          </span>
+          {net.isTestnet && <span className="network-kind">Testnet</span>}
         </div>
         {actionable ? (
           <button
@@ -71,51 +70,54 @@ function BitcoinNetworkCard({ net, actionable = false, onOpen }) {
         )}
       </div>
 
-      <ul className="network-feature-tags">
-        {BITCOIN_FEATURE_TAGS.map((feature) => {
-          const supported = Boolean(net.capabilities?.[feature.key])
-          return (
-            <li
-              key={feature.key}
-              className={`network-tag ${supported ? 'available' : 'unavailable'}`}
-              title={`${feature.description} ${supported ? '(Supported)' : '(Not supported on Bitcoin)'}`}
-            >
-              <span className="network-tag-icon" aria-hidden="true">
-                {supported ? '✓' : '—'}
-              </span>
-              <span className="network-tag-label">{feature.label}</span>
-            </li>
-          )
-        })}
-      </ul>
+      <details className="network-details">
+        <summary>
+          Details<span className="sr-only"> for {net.name}</span>
+        </summary>
+        <ul className="network-feature-tags">
+          {BITCOIN_FEATURE_TAGS.map((feature) => {
+            const supported = Boolean(net.capabilities?.[feature.key])
+            return (
+              <li
+                key={feature.key}
+                className={`network-tag ${supported ? 'available' : 'unavailable'}`}
+                title={`${feature.description} ${supported ? '(Supported)' : '(Not supported on Bitcoin)'}`}
+              >
+                <span className="network-tag-icon" aria-hidden="true">
+                  {supported ? '✓' : '—'}
+                </span>
+                <span className="network-tag-label">{feature.label}</span>
+              </li>
+            )
+          })}
+        </ul>
 
-      <dl className="network-docs">
-        <div className="network-doc-row">
-          <dt>Native currency</dt>
-          <dd>BTC (Bitcoin)</dd>
-        </div>
-        {net.explorer?.baseUrl && (
+        <dl className="network-docs">
           <div className="network-doc-row">
-            <dt>Explorer</dt>
-            <dd>
-              <a href={net.explorer.baseUrl} target="_blank" rel="noopener noreferrer">
-                {net.explorer.name || 'Block explorer'}
-              </a>
-            </dd>
+            <dt>Native currency</dt>
+            <dd>BTC (Bitcoin)</dd>
           </div>
-        )}
-        <div className="network-doc-row">
-          <dt>Wallet</dt>
-          <dd>Requires a FairWins passkey on a PRF-capable device.</dd>
-        </div>
-      </dl>
+          {net.explorer?.baseUrl && (
+            <div className="network-doc-row">
+              <dt>Explorer</dt>
+              <dd>
+                <a href={net.explorer.baseUrl} target="_blank" rel="noopener noreferrer">
+                  {net.explorer.name || 'Block explorer'}
+                </a>
+              </dd>
+            </div>
+          )}
+          <div className="network-doc-row">
+            <dt>Wallet</dt>
+            <dd>Needs a FairWins passkey on a device that supports encryption keys.</dd>
+          </div>
+        </dl>
+      </details>
 
       <p className="network-display-only-note">
         {actionable
-          ? 'Bitcoin has no wallet network switch — "Use" opens the wallet\'s Transfer surface, ' +
-            'where Bitcoin send, receive and balances live. Members always pay the Bitcoin network fee.'
-          : 'Bitcoin has no wallet network switch — it activates per feature (portfolio, send, ' +
-            'receive). Members always pay the Bitcoin network fee.'}
+          ? 'Send and receive Bitcoin in Payments. You always pay the Bitcoin network fee.'
+          : `Not available while your wallet is on a ${net.isTestnet ? 'main' : 'test'} network.`}
       </p>
     </li>
   )
@@ -156,7 +158,7 @@ function NetworkPanel() {
     // Type guard at the boundary: a Bitcoin string id activates its own
     // surface by navigation and must never fall through to wagmi switchChain.
     if (!isBitcoinNetworkId(id)) return
-    navigate('/wallet?tab=paytransfer')
+    navigate(payAssetPath(id, 'BTC'))
   }
   const pendingChainId = isPending ? variables?.chainId : null
   const { entryFor, describe, save, reset, probe, reloadRecommended } = useRpcEndpoints()
@@ -164,13 +166,12 @@ function NetworkPanel() {
 
   return (
     <div className="network-settings" role="tabpanel">
-      <div className="section">
-        <h3>Network</h3>
+      <div>
+        <h3 className="section-title">Network</h3>
         {/* The tags and the endpoint rows below explain themselves; what a member cannot see from
             the list is the one surprising fact — that they rarely need to switch at all. */}
         <p className="section-description">
-          Your assets carry their own network, so you only need to switch when sending on one your
-          wallet is not already on.
+          You only need to switch when you send on a network your wallet is not already on.
         </p>
 
         {reloadRecommended && (
@@ -204,11 +205,10 @@ function NetworkPanel() {
                 <div className="network-card-header">
                   <div className="network-card-title">
                     <span className="network-name">{net.name}</span>
-                    <span
-                      className={`network-kind ${net.isTestnet ? 'testnet' : 'mainnet'}`}
-                    >
-                      {net.isTestnet ? 'Testnet' : 'Mainnet'}
-                    </span>
+                    {net.isTestnet && <span className="network-kind">Testnet</span>}
+                    {route.source === 'member' && (
+                      <span className="network-custom-endpoint">Custom endpoint</span>
+                    )}
                   </div>
                   {isActive ? (
                     <span className="network-active-badge">Connected</span>
@@ -225,115 +225,120 @@ function NetworkPanel() {
                   )}
                 </div>
 
-                <ul className="network-feature-tags">
-                  {features.map((feature) => (
-                    <li
-                      key={feature.key}
-                      className={`network-tag ${feature.deployed ? 'available' : 'unavailable'}`}
-                      title={`${feature.description} ${feature.deployed ? '(Deployed)' : '(Not deployed)'}`}
-                    >
-                      <span className="network-tag-icon" aria-hidden="true">
-                        {feature.deployed ? '✓' : '—'}
-                      </span>
-                      <span className="network-tag-label">{feature.label}</span>
-                    </li>
-                  ))}
-                </ul>
+                <details className="network-details">
+                  <summary>
+                    Details<span className="sr-only"> for {net.name}</span>
+                  </summary>
+                  <ul className="network-feature-tags">
+                    {features.map((feature) => (
+                      <li
+                        key={feature.key}
+                        className={`network-tag ${feature.deployed ? 'available' : 'unavailable'}`}
+                        title={`${feature.description} ${feature.deployed ? '(Deployed)' : '(Not deployed)'}`}
+                      >
+                        <span className="network-tag-icon" aria-hidden="true">
+                          {feature.deployed ? '✓' : '—'}
+                        </span>
+                        <span className="network-tag-label">{feature.label}</span>
+                      </li>
+                    ))}
+                  </ul>
 
-                <dl className="network-docs">
-                  <div className="network-doc-row">
-                    <dt>Native currency</dt>
-                    <dd>
-                      {net.nativeCurrency?.symbol}
-                      {net.nativeCurrency?.name ? ` (${net.nativeCurrency.name})` : ''}
-                    </dd>
-                  </div>
-                  {net.stablecoin && (
+                  <dl className="network-docs">
                     <div className="network-doc-row">
-                      <dt>Stablecoin</dt>
+                      <dt>Native currency</dt>
                       <dd>
-                        {net.stablecoin.name} ({net.stablecoin.symbol})
+                        {net.nativeCurrency?.symbol}
+                        {net.nativeCurrency?.name ? ` (${net.nativeCurrency.name})` : ''}
                       </dd>
                     </div>
-                  )}
-                  {net.explorer?.baseUrl && (
-                    <div className="network-doc-row">
-                      <dt>Explorer</dt>
-                      <dd>
-                        <a
-                          href={net.explorer.baseUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {net.explorer.name || 'Block explorer'}
-                        </a>
-                      </dd>
-                    </div>
-                  )}
-                  {net.isTestnet && net.resources?.faucet && (
-                    <div className="network-doc-row">
-                      <dt>Faucet</dt>
-                      <dd>
-                        <a
-                          href={net.resources.faucet}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {`Get test ${net.nativeCurrency?.symbol || 'tokens'}`}
-                        </a>
-                      </dd>
-                    </div>
-                  )}
-                  {net.capabilities?.dex && net.dexProvider?.url && (
-                    <div className="network-doc-row">
-                      <dt>Swap</dt>
-                      <dd>
-                        <a
-                          href={net.dexProvider.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {`Open ${net.dexProvider.name} ↗`}
-                        </a>
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-
-                {/* Endpoint row: which route this network's reads actually take, always
-                    redacted (a provider URL routinely carries the API key in its path). */}
-                <div className="network-endpoint-row">
-                  <div className="network-endpoint-summary">
-                    <span className={`network-endpoint-source ${route.source}`}>
-                      {route.source === 'member' ? 'Your endpoint' : 'App default'}
-                    </span>
-                    <span className="network-endpoint-url">{route.primary || 'No endpoint configured'}</span>
-                    {route.failover && (
-                      <span className="network-endpoint-failover">failover {route.failover}</span>
+                    {net.stablecoin && (
+                      <div className="network-doc-row">
+                        <dt>Stablecoin</dt>
+                        <dd>
+                          {net.stablecoin.name} ({net.stablecoin.symbol})
+                        </dd>
+                      </div>
                     )}
-                    {route.hasAuth && <span className="network-endpoint-auth-badge">API key</span>}
-                  </div>
-                  <button
-                    type="button"
-                    className="network-endpoint-edit-btn"
-                    onClick={() => setEditingChainId(editing ? null : net.chainId)}
-                    aria-expanded={editing}
-                    aria-label={`${editing ? 'Close' : 'Edit'} ${net.name} endpoints`}
-                  >
-                    {editing ? 'Close' : 'Edit endpoints'}
-                  </button>
-                </div>
+                    {net.explorer?.baseUrl && (
+                      <div className="network-doc-row">
+                        <dt>Explorer</dt>
+                        <dd>
+                          <a
+                            href={net.explorer.baseUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {net.explorer.name || 'Block explorer'}
+                          </a>
+                        </dd>
+                      </div>
+                    )}
+                    {net.isTestnet && net.resources?.faucet && (
+                      <div className="network-doc-row">
+                        <dt>Faucet</dt>
+                        <dd>
+                          <a
+                            href={net.resources.faucet}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {`Get test ${net.nativeCurrency?.symbol || 'tokens'}`}
+                          </a>
+                        </dd>
+                      </div>
+                    )}
+                    {net.capabilities?.dex && net.dexProvider?.url && (
+                      <div className="network-doc-row">
+                        <dt>Swap</dt>
+                        <dd>
+                          <a
+                            href={net.dexProvider.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {`Open ${net.dexProvider.name}`}
+                          </a>
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
 
-                {editing && (
-                  <NetworkEndpointForm
-                    network={net}
-                    entry={entry}
-                    onSave={(next) => save(net.chainId, next)}
-                    onReset={() => reset(net.chainId)}
-                    onProbe={(next) => probe(net.chainId, next)}
-                    onCancel={() => setEditingChainId(null)}
-                  />
-                )}
+                  {/* Endpoint row: which route this network's reads actually take, always
+                      redacted (a provider URL routinely carries the API key in its path). */}
+                  <div className="network-endpoint-row">
+                    <div className="network-endpoint-summary">
+                      <span className={`network-endpoint-source ${route.source}`}>
+                        {route.source === 'member' ? 'Your endpoint' : 'App default'}
+                      </span>
+                      <span className="network-endpoint-url">{route.primary || 'No endpoint configured'}</span>
+                      {route.failover && (
+                        <span className="network-endpoint-failover">failover {route.failover}</span>
+                      )}
+                      {route.hasAuth && <span className="network-endpoint-auth-badge">API key</span>}
+                    </div>
+                    <button
+                      type="button"
+                      className="network-endpoint-edit-btn"
+                      onClick={() => setEditingChainId(editing ? null : net.chainId)}
+                      aria-expanded={editing}
+                      aria-label={`${editing ? 'Close' : 'Edit'} ${net.name} endpoints`}
+                    >
+                      {editing ? 'Close' : 'Edit endpoints'}
+                    </button>
+                  </div>
+
+                  {editing && (
+                    <NetworkEndpointForm
+                      network={net}
+                      entry={entry}
+                      onSave={(next) => save(net.chainId, next)}
+                      onReset={() => reset(net.chainId)}
+                      onProbe={(next) => probe(net.chainId, next)}
+                      onCancel={() => setEditingChainId(null)}
+                    />
+                  )}
+                </details>
               </li>
             )
           })}

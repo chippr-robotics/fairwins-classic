@@ -1,6 +1,6 @@
 # Multi-stage build for React frontend with Vite
 # Stage 1: Build the React application
-FROM node:22.23.3-alpine3.24 AS build
+FROM node:22.23.5-alpine3.24 AS build
 
 # Build from the REPO ROOT, not frontend/ (spec 075). There is one root lockfile now, so
 # `COPY frontend/package*.json` matched only package.json and `npm ci` failed outright with
@@ -114,6 +114,11 @@ ARG VITE_STAGING_BANNER
 # trading reachable, so it is deliberately absent from every cloudbuild until that is a decision
 # someone has made on purpose.
 ARG VITE_PERPS_MANAGE_ENABLED
+# New passkey accounts whose passkey makes their encryption key (B-040). Unset (the default) => new
+# accounts keep a random key saved in one browser. A mark set at creation cannot be taken back, so it
+# is deliberately absent from every cloudbuild until the device protocol in
+# docs/runbooks/native-release-operations.md has passed.
+ARG VITE_PASSKEY_MAKES_KEY_ENABLED
 # Release identity (spec 076, FR-029/FR-032). Baked in at build so the running app can name the
 # release it came from. VITE_APP_VERSION is the tag at the built commit, or empty when the commit
 # is not a published release — in which case the app reports `unreleased+<sha>` rather than the
@@ -148,6 +153,7 @@ ENV VITE_SPONSOR_PAYMASTER_POLYGON=${VITE_SPONSOR_PAYMASTER_POLYGON}
 ENV VITE_SPONSOR_PAYMASTER_AMOY=${VITE_SPONSOR_PAYMASTER_AMOY}
 ENV VITE_STAGING_BANNER=${VITE_STAGING_BANNER}
 ENV VITE_PERPS_MANAGE_ENABLED=${VITE_PERPS_MANAGE_ENABLED}
+ENV VITE_PASSKEY_MAKES_KEY_ENABLED=${VITE_PASSKEY_MAKES_KEY_ENABLED}
 ENV VITE_APP_VERSION=${VITE_APP_VERSION}
 ENV VITE_GIT_SHA=${VITE_GIT_SHA}
 

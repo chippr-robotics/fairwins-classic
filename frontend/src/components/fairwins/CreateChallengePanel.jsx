@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
+import { useIncompleteLock } from '../../hooks/useIncompleteLock'
 import { isAddress } from 'viem'
 import { useSwitchChain } from 'wagmi'
 import { useOpenChallengeCreate, OPEN_RESOLUTION_TYPES } from '../../hooks/useOpenChallengeCreate'
@@ -30,14 +31,13 @@ const BackIcon = () => (
 )
 
 /**
- * CreateChallengePanel (spec 053) — the reusable open-challenge create panel, extracted from the
- * Open Challenge modal so it can render inline on the home screen (`embedded`) or inside the modal
- * chrome (`OpenChallengeModal`). Create a code-gated wager with no named opponent (Silver+).
+ * CreateChallengePanel (spec 053) — the open-challenge create form, shown on Payments ▸ Wager.
+ * Create a code-gated wager with no named opponent (Silver+).
  * Oracle settlement (spec 041, Polymarket) is a third, network-gated resolution path (spec 052)
  * that swaps to a market-search step when chosen. Taking a challenge lives in the unified lookup.
  *
  * Props:
- *   - embedded: render inline (home) vs. inside the modal shell (styling hook only).
+ *   - embedded: render inline, with no modal chrome around it (styling hook only).
  *   - onClose: dismiss (modal mode).
  *   - onDone: called after a successful create (defaults to onClose).
  *   - initialResolutionType: preselect a resolution path (e.g. oracle from the ticker).
@@ -51,7 +51,7 @@ function CreateChallengePanel({
   onOracleModeChange,
   // Connection is injected by the host so the panel stays presentational (and testable
   // without a WalletProvider). Defaults to connected: hosts that only mount it post-connect
-  // (e.g. the modal opened from the dashboard) need no wiring. The home screen passes the
+  // need no wiring. The home screen passes the
   // live state + a connect handler so tapping the primary button opens the connect panel as
   // part of the create flow (spec 053 feedback), then continues to create once connected.
   isConnected = true,
@@ -166,7 +166,11 @@ function CreateChallengePanel({
     ? `${market.question} — creator takes ${sideName(side)} · settled automatically by Polymarket`
     : ''
 
-  const canCreate = Number(stake) > 0 && !busy && Boolean(stakeAsset) && !chainGateActive && (
+  const incompleteLock = useIncompleteLock(
+    JSON.stringify([description, stake, selectedAssetKey, resolutionType, arbitrator, market?.conditionId ?? null, side]),
+  )
+
+  const canCreate = !incompleteLock.locked && Number(stake) > 0 && !busy && Boolean(stakeAsset) && !chainGateActive && (
     isOracle
       ? Boolean(market && oracleTimeline?.eligible && side !== '')
       : (description.trim().length > 0 && arbitratorValid && deadlinesValid)
@@ -269,6 +273,7 @@ function CreateChallengePanel({
       const res = await createOpenChallenge(payload, (p) => setProgress(p))
       setResult(res)
     } catch (err) {
+      incompleteLock.note(err)
       setError(err.message)
     } finally {
       setProgress(null)
@@ -454,7 +459,7 @@ function CreateChallengePanel({
           <label htmlFor="oc-desc" className="sr-only">What&apos;s the wager?</label>
           <input
             id="oc-desc" type="text" maxLength={200} className="fm-pay-memo-input" required
-            placeholder="Add a note — e.g. I'm betting NO that it rains in Denver tomorrow"
+            placeholder="What are you wagering on?"
             value={description} onChange={(e) => setDescription(e.target.value)} disabled={busy}
           />
         </div>
@@ -485,7 +490,7 @@ function CreateChallengePanel({
           </button>
         ) : (
           <button type="submit" className="fm-btn-primary" disabled={!canCreate}>
-            {busy ? 'Opening…' : 'Lock in!'}
+            {busy ? 'Creating…' : 'Create wager'}
           </button>
         )}
       </div>

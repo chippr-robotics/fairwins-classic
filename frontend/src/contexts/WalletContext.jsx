@@ -18,6 +18,7 @@ import {
 import { hasRoleOnChain } from '../utils/blockchainService'
 import { WalletContext } from './WalletContext'
 import { beginTx, publishLifecycle, failTx } from '../lib/passkey/txProgressBus'
+import { useOnRequestSettled } from '../hooks/useOnRequestSettled'
 
 /** Strict chain name — never `getNetwork()`, which names the DEFAULT network for an unknown id. */
 const strictChainName = (id) => NETWORKS[Number(id)]?.name || `chain ${Number(id)}`
@@ -122,7 +123,7 @@ export function WalletProvider({ children }) {
         const out = capability({
           account: address,
           credentialId: cred?.credentialId,
-          prfCapable: cred?.prfCapable ?? false,
+          prfCapable: cred?.prfCapable,
         })
         if (!cancelled) setAccountCapabilities({ encryption: out.state, encryptionReason: out.reason })
       } catch {
@@ -160,13 +161,16 @@ export function WalletProvider({ children }) {
    * this path today (the two callers that pass it are on the passkey rail), so refusing costs
    * nothing now and converts a silent wrong-chain send into a stated refusal later.
    *
+   * `beforeSend` option (passkey only): called after the member confirmed and before anything is
+   * sent. It throws to stop the batch when what was confirmed is no longer true.
+   *
    * It refuses rather than switching ON PURPOSE. `sendCalls` is the SUBMISSION primitive;
    * `lib/chains/submitOn.js#settleWalletOn` is the chain-landing primitive, and composing them is
    * the caller's job — which is exactly what `useEarnSend.sendOnChain` and `useWrapNative` already
    * do. Switching from in here would inject a wallet prompt into a path that has never prompted.
    */
   const sendCalls = useCallback(
-    async (calls, { onState, chainId: chainOverride } = {}) => {
+    async (calls, { onState, chainId: chainOverride, beforeSend } = {}) => {
       if (!calls?.length) throw new Error('sendCalls: empty batch')
       if (loginMethod === 'passkey') {
         const batchChainId = chainOverride ?? chainId
@@ -202,6 +206,7 @@ export function WalletProvider({ children }) {
             calls,
             credentialId: readSession()?.credentialId,
             onState: observe,
+            beforeSend,
           })
         } catch (err) {
           // A throw (revert surfaced, or no submission path) never reaches the
@@ -570,6 +575,8 @@ export function WalletProvider({ children }) {
     if (!address) return
     await loadRoles(address, chainId)
   }, [address, chainId, loadRoles])
+
+  useOnRequestSettled(refreshRoles)
 
   // Fetch wallet balances
   const fetchBalances = useCallback(async (walletAddress) => {

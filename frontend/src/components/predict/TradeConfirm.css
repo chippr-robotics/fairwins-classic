@@ -21,12 +21,14 @@
 .trade-confirm {
   background: var(--surface-color, var(--bg-secondary));
   border: 1px solid var(--border-color);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   color: var(--text-primary);
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
+  max-height: calc(100dvh - 2rem);
   max-width: 28rem;
+  overflow-y: auto;
   padding: 1rem 1.1rem 1.2rem;
   position: relative;
   width: 100%;
@@ -42,15 +44,17 @@
   justify-content: space-between;
 }
 .trade-confirm-header h3 {
-  font-size: 1.02rem;
+  font-size: 1rem;
   margin: 0;
 }
 .trade-confirm-close {
   background: transparent;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: var(--text-primary);
   cursor: pointer;
+  min-height: 44px;
+  min-width: 44px;
   padding: 0.3rem 0.7rem;
 }
 
@@ -72,10 +76,14 @@
   gap: 0.5rem;
 }
 .trade-confirm-amount-row input {
+  background: var(--input-bg);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
   flex: 1;
   font-size: 1rem;
+  min-height: 44px;
+  min-width: 0;
   padding: 0.5rem 0.6rem;
 }
 .trade-confirm-price {
@@ -116,15 +124,15 @@
 
 .trade-confirm-warn {
   background: var(--warning-bg);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: var(--warning-text);
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   margin: 0;
   padding: 0.45rem 0.6rem;
 }
 .trade-confirm-fee-note {
   color: var(--text-secondary);
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   margin: 0;
 }
 
@@ -136,28 +144,31 @@
 .trade-confirm-cancel {
   background: transparent;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   cursor: pointer;
+  min-height: 44px;
   padding: 0.5rem 1rem;
 }
 .trade-confirm-submit {
   background: var(--primary-button);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: var(--primary-button-text);
   cursor: pointer;
   font-weight: 600;
+  min-height: 44px;
   padding: 0.5rem 1.1rem;
 }
+/* No opacity: index.css already re-points the whole fill/label set at the disabled pair, and dimming that again
+   is the half-measure the brand rules rule out. */
 .trade-confirm-submit:disabled {
   cursor: default;
-  opacity: 0.55;
 }
 
 .trade-confirm-blocked,
 .trade-confirm-error {
   background: var(--bg-tertiary);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 0.6rem 0.75rem;
 }
 .trade-confirm-blocked p,

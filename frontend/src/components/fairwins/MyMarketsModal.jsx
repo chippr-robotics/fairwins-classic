@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { throwUnlessSettled } from '../../hooks/relayOutcome'
 import { decodeEventLog, encodeFunctionData, zeroAddress } from 'viem'
 import { readContract, normalizeAbi } from '../../lib/chains/readContract'
 import { errorParser } from '../../lib/evm/revertParser'
@@ -30,6 +31,7 @@ import OpponentName from './OpponentName'
 import { useOpponentName } from '../../hooks/useOpponentName'
 import './MyMarketsModal.css'
 import './WagerRow.css'
+import { incompleteOutcomeMessage } from '../../lib/chains/receiptOutcome'
 
 /**
  * Passkey rail for a single WagerRegistry write (spec 041/050): a passkey smart-account session has
@@ -198,7 +200,8 @@ function MyMarketsModal({
   }, [])
   useEffect(() => {
     if (!toast) return
-    const id = setTimeout(() => setToast(null), 2600)
+    // A sentence that says what may have happened needs longer than a two-word confirmation.
+    const id = setTimeout(() => setToast(null), Math.max(2600, toast.length * 70))
     return () => clearTimeout(id)
   }, [toast])
 
@@ -832,8 +835,7 @@ function MyMarketsModal({
 
   const handleMarketAccepted = () => {
     handleCloseAcceptance()
-    // Refresh markets data
-    fetchMarketsData()
+    refreshFriendMarkets?.()
   }
 
   const handleClearAllExpired = useCallback((markets) => {
@@ -848,6 +850,12 @@ function MyMarketsModal({
   // in-flight claim and its error map back to the right row.
   const [claimingId, setClaimingId] = useState(null)
   const [claimError, setClaimError] = useState(null)
+  // Spec 126: wagers whose last money action may have taken effect in part, id -> sentence. Kept for
+  // as long as the modal is open, so none of that wager's money buttons offers it again.
+  const [incompleteById, setIncompleteById] = useState({})
+  const noteIncomplete = useCallback((id, message) => {
+    setIncompleteById((current) => ({ ...current, [String(id)]: message }))
+  }, [])
 
   // Gasless claimPayout (spec 035/036): relayed where the relayer serves the chain (user pays no gas),
   // transparent self-submit otherwise. One in-flight claim at a time (claimingId), so one hook suffices.
@@ -941,20 +949,33 @@ function MyMarketsModal({
         const data = registryCall('claimPayout', [wagerId])
         const res = await submitAsActive({ to: registryAddr, value: 0n, data })
         markWagerRead?.(id)
-        fireToast(res?.txHash ? 'Winnings claimed 🎉' : 'Claim submitted — confirming…')
+        fireToast(res?.txHash ? 'Winnings claimed' : 'Claim submitted — confirming…')
         await refreshFriendMarkets?.()
         return
       }
       const result = isPasskey
         ? await sendRegistryCall(sendCalls, targetChainId, 'claimPayout', [wagerId])
         : await claimPayoutTx.run(wagerId)
-      if (result?.error) throw result.error
+      throwUnlessSettled(result)
       // Pull fresh on-chain data so the claimed wager flips to paid (which
       // hides the Claim affordances) and clear its unread activity.
       markWagerRead?.(id)
-      fireToast(result?.txHash ? 'Winnings claimed 🎉' : 'Claim submitted — confirming…')
+      fireToast(result?.txHash || result?.via === 'relay' ? 'Winnings claimed' : 'Claim submitted — confirming…')
       await refreshFriendMarkets?.()
     } catch (err) {
+      const partial = incompleteOutcomeMessage(err)
+      if (partial) {
+        // A request still kept on this device is asked about by the same button, so it stays.
+        if (!err.resumable) noteIncomplete(id, partial)
+        fireToast(partial)
+        await refreshFriendMarkets?.()
+        return
+      }
+      if (err?.cancelled || err?.notSent) {
+        fireToast(err.message)
+        await refreshFriendMarkets?.()
+        return
+      }
       const reason = err?.reason || err?.shortMessage || err?.data?.message || err?.message || ''
       const lower = reason.toLowerCase()
       let message
@@ -1048,13 +1069,26 @@ function MyMarketsModal({
       const result = isPasskey
         ? await sendRegistryCall(sendCalls, targetChainId, 'claimRefund', [wagerId])
         : await claimRefundRowTx.run(wagerId)
-      if (result?.error) throw result.error
+      throwUnlessSettled(result)
       // Pull fresh on-chain data so the refunded wager leaves the list and clear
       // its unread activity.
       markWagerRead?.(id)
       fireToast(result?.txHash ? 'Refund claimed' : 'Refund submitted — confirming…')
       await refreshFriendMarkets?.()
     } catch (err) {
+      const partial = incompleteOutcomeMessage(err)
+      if (partial) {
+        // A request still kept on this device is asked about by the same button, so it stays.
+        if (!err.resumable) noteIncomplete(id, partial)
+        fireToast(partial)
+        await refreshFriendMarkets?.()
+        return
+      }
+      if (err?.cancelled || err?.notSent) {
+        fireToast(err.message)
+        await refreshFriendMarkets?.()
+        return
+      }
       const reason = err?.reason || err?.shortMessage || err?.data?.message || err?.message || ''
       const lower = reason.toLowerCase()
       let message
@@ -1126,7 +1160,7 @@ function MyMarketsModal({
       const result = isPasskey
         ? await sendRegistryCall(sendCalls, targetChainId, 'claimRefund', [wagerId])
         : await claimRefundRowTx.run(wagerId)
-      if (result?.error) throw result.error
+      throwUnlessSettled(result)
       // A txHash is the ONLY evidence the refund landed. The relay rail can also
       // come back `{status:'pending'}` (poll budget exhausted) or
       // `{status:'expired'}` (the signed intent passed validBefore and can now
@@ -1149,6 +1183,19 @@ function MyMarketsModal({
       dismissMarket(market.id)
       await refreshFriendMarkets?.()
     } catch (err) {
+      const partial = incompleteOutcomeMessage(err)
+      if (partial) {
+        // A request still kept on this device is asked about by the same button, so it stays.
+        if (!err.resumable) noteIncomplete(id, partial)
+        fireToast(partial)
+        await refreshFriendMarkets?.()
+        return
+      }
+      if (err?.cancelled || err?.notSent) {
+        fireToast(err.message)
+        await refreshFriendMarkets?.()
+        return
+      }
       const reason = err?.reason || err?.shortMessage || err?.data?.message || err?.message || ''
       const lower = reason.toLowerCase()
       let message
@@ -1375,6 +1422,8 @@ function MyMarketsModal({
                 <div role="tabpanel" className="mm-panel">
                   {selectedMarket ? (
                     <MarketDetailView
+                      incompleteMessage={incompleteById[String(selectedMarket?.id)] ?? null}
+                      onIncomplete={noteIncomplete}
                       /* Remount when the wager changes. Feed navigation can swap
                          selectedMarketId while this view is mounted, and every
                          piece of its state is per-wager — concealed terms, and
@@ -1400,7 +1449,7 @@ function MyMarketsModal({
                       claimError={claimError}
                       onRefunded={() => {
                         setSelectedMarketId(null)
-                        fetchMarketsData?.()
+                        refreshFriendMarkets?.()
                       }}
                     />
                   ) : categorizedMarkets.participating.length === 0 ? (
@@ -1412,6 +1461,7 @@ function MyMarketsModal({
                     </div>
                   ) : (
                     <WagerTable
+                      incompleteById={incompleteById}
                       onDecrypt={handleDecryptMarket}
                       isDecrypting={isMarketDecrypting}
                       onView={handleMarketView}
@@ -1447,6 +1497,8 @@ function MyMarketsModal({
                 <div role="tabpanel" className="mm-panel">
                   {selectedMarket ? (
                     <MarketDetailView
+                      incompleteMessage={incompleteById[String(selectedMarket?.id)] ?? null}
+                      onIncomplete={noteIncomplete}
                       /* Remount when the wager changes. Feed navigation can swap
                          selectedMarketId while this view is mounted, and every
                          piece of its state is per-wager — concealed terms, and
@@ -1470,11 +1522,11 @@ function MyMarketsModal({
                       signer={signer}
                       onWithdraw={() => {
                         setSelectedMarketId(null)
-                        fetchMarketsData?.()
+                        refreshFriendMarkets?.()
                       }}
                       onRefunded={() => {
                         setSelectedMarketId(null)
-                        fetchMarketsData?.()
+                        refreshFriendMarkets?.()
                       }}
                     />
                   ) : categorizedMarkets.created.length === 0 ? (
@@ -1486,6 +1538,7 @@ function MyMarketsModal({
                     </div>
                   ) : (
                     <WagerTable
+                      incompleteById={incompleteById}
                       onDecrypt={handleDecryptMarket}
                       isDecrypting={isMarketDecrypting}
                       onView={handleMarketView}
@@ -1517,6 +1570,8 @@ function MyMarketsModal({
                 <div role="tabpanel" className="mm-panel">
                   {selectedMarket ? (
                     <MarketDetailView
+                      incompleteMessage={incompleteById[String(selectedMarket?.id)] ?? null}
+                      onIncomplete={noteIncomplete}
                       /* Remount when the wager changes. Feed navigation can swap
                          selectedMarketId while this view is mounted, and every
                          piece of its state is per-wager — concealed terms, and
@@ -1547,6 +1602,7 @@ function MyMarketsModal({
                     </div>
                   ) : (
                     <WagerTable
+                      incompleteById={incompleteById}
                       onDecrypt={handleDecryptMarket}
                       isDecrypting={isMarketDecrypting}
                       onView={handleMarketView}
@@ -1572,6 +1628,8 @@ function MyMarketsModal({
                 <div role="tabpanel" className="mm-panel">
                   {selectedMarket ? (
                     <MarketDetailView
+                      incompleteMessage={incompleteById[String(selectedMarket?.id)] ?? null}
+                      onIncomplete={noteIncomplete}
                       /* Remount when the wager changes. Feed navigation can swap
                          selectedMarketId while this view is mounted, and every
                          piece of its state is per-wager — concealed terms, and
@@ -1602,6 +1660,7 @@ function MyMarketsModal({
                     </div>
                   ) : (
                     <WagerTable
+                      incompleteById={incompleteById}
                       onDecrypt={handleDecryptMarket}
                       isDecrypting={isMarketDecrypting}
                       onView={handleMarketView}
@@ -1631,10 +1690,8 @@ function MyMarketsModal({
           market={resolutionMarket}
           account={account}
           onClose={() => setShowResolutionModal(false)}
-          onResolved={() => {
-            setShowResolutionModal(false)
-            fetchMarketsData()
-          }}
+          onResolved={() => setShowResolutionModal(false)}
+          onSubmitted={refreshFriendMarkets}
           signer={signer}
         />
       )}
@@ -1709,7 +1766,9 @@ function MarketDetailView({
   onRefunded,
   onClaimPayout,
   claimingId,
-  claimError
+  claimError,
+  incompleteMessage = null,
+  onIncomplete
 }) {
   const isCreator = market.creator?.toLowerCase() === account?.toLowerCase()
 
@@ -1824,9 +1883,10 @@ function MarketDetailView({
       const result = isPasskey
         ? await sendRegistryCall(sendCalls, targetChainId, 'cancelOpen', [wagerId])
         : await cancelOpenTx.run(wagerId)
-      if (result?.error) throw result.error
-      if (result?.txHash) {
-        setWithdrawTxHash(result.txHash)
+      throwUnlessSettled(result)
+      // A relayed result that got this far is settled, with or without a hash to link to.
+      if (result?.txHash || result?.via === 'relay') {
+        setWithdrawTxHash(result.txHash ?? null)
         setWithdrawSuccess(true)
         onWithdraw?.(market)
       } else {
@@ -1835,6 +1895,16 @@ function MarketDetailView({
         setWithdrawError('Still processing — check back in a moment.')
       }
     } catch (err) {
+      const partial = incompleteOutcomeMessage(err)
+      if (partial) {
+        if (err.resumable) setWithdrawError(partial)
+        else onIncomplete?.(market.id, partial)
+        return
+      }
+      if (err?.cancelled || err?.notSent) {
+        setWithdrawError(err.message)
+        return
+      }
       const reason = err?.reason || err?.data?.message || err?.message || ''
       if (reason.includes('user rejected') || reason.includes('ACTION_REJECTED')) {
         setWithdrawError('Transaction was cancelled in your wallet.')
@@ -1924,15 +1994,25 @@ function MarketDetailView({
       const result = isPasskey
         ? await sendRegistryCall(sendCalls, targetChainId, 'claimRefund', [wagerId])
         : await claimRefundTx.run(wagerId)
-      if (result?.error) throw result.error
-      if (result?.txHash) {
-        setRefundTxHash(result.txHash)
+      throwUnlessSettled(result)
+      if (result?.txHash || result?.via === 'relay') {
+        setRefundTxHash(result.txHash ?? null)
         setRefundSuccess(true)
         onRefunded?.(market)
       } else {
         setRefundError('Still processing — check back in a moment.')
       }
     } catch (err) {
+      const partial = incompleteOutcomeMessage(err)
+      if (partial) {
+        if (err.resumable) setRefundError(partial)
+        else onIncomplete?.(market.id, partial)
+        return
+      }
+      if (err?.cancelled || err?.notSent) {
+        setRefundError(err.message)
+        return
+      }
       const reason = err?.reason || err?.shortMessage || err?.message || ''
       if (err?.code === 'ACTION_REJECTED' || err?.code === 4001 ||
           reason.toLowerCase().includes('user rejected')) {
@@ -2186,7 +2266,10 @@ function MarketDetailView({
 
       {/* Actions */}
       <div className="mm-detail-actions">
-        {showClaimButton && (
+        {incompleteMessage && (
+          <p className="mm-withdraw-error" role="alert">{incompleteMessage}</p>
+        )}
+        {showClaimButton && !incompleteMessage && (
           <div className="mm-claim-section">
             <button
               type="button"
@@ -2217,7 +2300,7 @@ function MarketDetailView({
             )}
           </div>
         )}
-        {isCreatorView && isCreator && (market.computedStatus || market.status) === MarketStatus.PENDING_ACCEPTANCE && !withdrawSuccess && (
+        {isCreatorView && isCreator && (market.computedStatus || market.status) === MarketStatus.PENDING_ACCEPTANCE && !withdrawSuccess && !incompleteMessage && (
           <div className="mm-withdraw-section">
             <button
               type="button"
@@ -2289,7 +2372,7 @@ function MarketDetailView({
             )}
           </div>
         )}
-        {showRefundButton && (
+        {showRefundButton && !incompleteMessage && (
           <div className="mm-refund-section">
             <button
               type="button"
@@ -2335,6 +2418,7 @@ function ResolutionModal({
   account,
   onClose,
   onResolved,
+  onSubmitted,
   signer,
 }) {
   const [selectedOutcome, setSelectedOutcome] = useState(null)
@@ -2343,6 +2427,13 @@ function ResolutionModal({
   const [error, setError] = useState(null)
   const [txHash, setTxHash] = useState(null)
   const [step, setStep] = useState('select') // 'select', 'confirm', 'success'
+  // Spec 126: the last attempt may have taken effect in part, so it cannot be sent again from here.
+  const [incomplete, setIncomplete] = useState(false)
+  // Read the list again as soon as this lands, not when "Done" is pressed: the dialog can be left
+  // by other routes, and the wager would keep its old status until the next timed refresh.
+  useEffect(() => {
+    if (step === 'success') onSubmitted?.()
+  }, [step, onSubmitted])
   // For a draw on a participant wager, the first call only PROPOSES (awaiting the
   // counterparty); the second SETTLES. Detected from the WagerDrawn event below.
   const [drawSettled, setDrawSettled] = useState(false)
@@ -2565,7 +2656,7 @@ function ResolutionModal({
         const result = isPasskey
           ? await sendRegistryCall(sendCalls, targetChainId, 'declareDraw', [market.id])
           : await declareDrawTx.run(market.id)
-        if (result?.error) throw result.error
+        throwUnlessSettled(result)
         if (result?.txHash) setTxHash(result.txHash)
         setStep('success')
         return
@@ -2608,12 +2699,23 @@ function ResolutionModal({
       const result = isPasskey
         ? await sendRegistryCall(sendCalls, targetChainId, 'declareWinner', [market.id, winner])
         : await declareWinnerTx.run(market.id, winner)
-      if (result?.error) throw result.error
+      throwUnlessSettled(result)
       if (result?.txHash) setTxHash(result.txHash)
 
       setStep('success')
     } catch (err) {
       console.error('Error resolving market:', err)
+
+      const partial = incompleteOutcomeMessage(err)
+      if (partial) {
+        setIncomplete(!err.resumable)
+        setError(partial)
+        return
+      }
+      if (err?.cancelled || err?.notSent) {
+        setError(err.message)
+        return
+      }
 
       const errStr = [err.reason, err.shortMessage, err.message, err.data?.message].filter(Boolean).join(' ')
       let errorData = err.data
@@ -2825,7 +2927,7 @@ function ResolutionModal({
                   type="button"
                   className="mm-btn-primary"
                   onClick={handleSubmit}
-                  disabled={submitting}
+                  disabled={submitting || incomplete}
                 >
                   {submitting ? (
                     <>

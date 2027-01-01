@@ -124,6 +124,7 @@ nav:
     - Perps (specs 082 + 083): developer-guide/perps.md
     - Platform Fees (FeeRouter): developer-guide/platform-fees.md
     - Funding Pools (spec 103): developer-guide/funding-pools.md
+    - Hashprice Perp (spec 124): developer-guide/hashprice-perp.md
     - Mini-Apps (spec 073): developer-guide/miniapps.md
     - Member API (spec 095): developer-guide/member-api.md
     - Caller identity (specs 106/107): developer-guide/caller-identity.md
@@ -146,6 +147,7 @@ nav:
     - Testing: developer-guide/testing.md
     - Coverage & Audit Gates: developer-guide/coverage-and-audit-gates.md
     - Multi-Agent Development Flow: developer-guide/multi-agent-workflow.md
+    - Sprint Cadence: developer-guide/sprint-cadence.md
     - Contributing: developer-guide/contributing.md
   - Security Testing:
     - Overview: security/index.md
@@ -172,6 +174,7 @@ nav:
     - Paymaster Operations: runbooks/paymaster-operations.md
     - Callsign Operations: runbooks/callsigns-operations.md
     - Fee Operations: runbooks/fee-operations.md
+    - HashPerp Operations: runbooks/hashperp-operations.md
     - Perps Operations: runbooks/perps-operations.md
     - Mini-App Registry Operations: runbooks/miniapp-registry-operations.md
     - Member API Operations (spec 095): runbooks/member-api-operations.md
@@ -209,6 +212,7 @@ nav:
     - Dex v3 Integration Analysis: research/dex-v3-integration-analysis.md
     - Alternative Approaches (Appendix): research/dex-v3-alternative-approaches.md
     - GutterToken Assistant Integration: research/guttertoken-assistant-integration.md
+    - Frame Transactions and PQ Signatures: research/frame-transactions-and-pq-signatures.md
   - Reference:
     - API Reference: reference/api.md
     - Contract Interfaces: reference/contracts.md

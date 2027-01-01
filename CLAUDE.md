@@ -35,18 +35,22 @@ and two of its rules change what you do on step 2:
   regenerated `e2e-coverage-matrix.md` (`npm run e2e:matrix`; `check:e2e-matrix`
   fails a spec dir with no row) — label it `spec-reservation`, merge it, then plan.
   `npm run check:specs` (CI job *Spec Registry*) fails the second claimant.
-- **An issue's state is its ASSIGNEE, its linked PRs and whether it is closed** —
-  never a status label. There is no Projects v2 write tool (`issue_write` reaches
-  Type, Priority, Effort and the dates; Status lives on the project item), and this
-  repo deliberately does NOT paper over that with a mirrored `status:*` label: that
-  is a second copy of state GitHub already holds, and it reads as "in progress"
-  forever once an agent stops mid-task. Claim by **assigning yourself**, release it
-  by unassigning if you walk away, and close by putting **`Closes #N`** in the PR
-  body. GitHub itself honours closing keywords only on the DEFAULT branch (`main`)
-  and every feature PR here targets `staging`, so `close-linked-issues.yml` does it
-  on the staging merge instead — **read the issue back afterwards** to confirm it
-  actually closed. The project board moves itself — GitHub's built-in *item closed* /
-  *PR merged* workflows set Done — so never claim you moved a card.
+- **Work is claimed in the shared BACKLOG, not by an issue assignee** (amended 2026-11-29). All
+  engineering work lives in `backlog.yaml` on the `tracker-fairwins` branch of the private
+  `chippr-robotics/chippr-tf-modules` repo — claims, status, priority and weekly sprint — driven by
+  the `fairwins-backlog` skill (`.claude/skills/fairwins-backlog/`). **Claim before you start**
+  (`backlog claim B-NNN --agent <who>`; exit 3 = someone else holds it, stop), keep the status
+  current, **heartbeat daily**, add the follow-ups you find, and release what you abandon. A claim
+  with no heartbeat in 24 h turns STALE in plain view — that expiry is what the rejected `status:*`
+  label lacked, so it is not a mirror: there is still NO status label, and nothing copies the
+  backlog onto issues or the board. GitHub issues stay the place for discussion, bug reports and
+  **`Closes #N`**: GitHub honours closing keywords only on `main`, so `close-linked-issues.yml`
+  closes on the `staging` merge — **read the issue back afterwards**. Never claim you moved a card.
+- **Work runs in weekly sprints** (`docs/developer-guide/sprint-cadence.md`): `fairwins-sprint-plan`
+  at the start, `fairwins-sprint-close` (the `conductor` agent) promotes `staging` → `main` at the
+  end, `fairwins-release-announcement` (`crier`, drafts only) and `fairwins-sprint-retro` follow.
+  Merging a promotion or release-record PR, tags, release dispatches and anything published are
+  one-way doors that wait for the user's explicit yes, whatever standing merge permission exists.
 
 Branch from `staging`, never from `main`. Delegated work gets a **sub-issue**, and a
 subagent's report is a claim — read the diff and run the gates before accepting it.
@@ -118,12 +122,13 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   in `ci-manager.yml`: it had none, so a PR that only reserved a number ran ZERO
   jobs — and with required checks in force `skipped` satisfies them, so the one PR
   type whose entire purpose is claiming a number was the one type the gate could
-  never see. **There is NO status mirror, on purpose.** An agent cannot
+  never see. **There is NO status mirror, on purpose** (and since 2026-11-29 the claim itself lives in the
+  heartbeated backlog, not the assignee — see the top of this file). An agent cannot
   write the project's Status field, and the fix is not a `status:*` label copied onto
   the board by a workflow — that was built for this feature and deliberately removed.
   A mirror is a second copy of state the repo already holds and it drifts the instant
   an agent stops mid-task, leaving the board confidently wrong. State is read from
-  the **assignee** (the claim — release it if you abandon the work), the **linked
+  the **backlog claim** (heartbeated — release it if you abandon the work), the **linked
   PRs**, and **open/closed**. Note the MCP server exposes no Projects v2 tool, but the
   GraphQL API does (`updateProjectV2ItemFieldValue`, `project` scope, **classic PAT or
   GitHub App token — never `GITHUB_TOKEN`**); we deliberately drive nothing with it,
@@ -295,6 +300,66 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   a plain-link fallback (never blocked). Module optional (`PERPS_ENABLED`) — off ⇒ 503
   `perps_unconfigured`, SPA hides the tab; testnet cohort ⇒ honest mainnet-only notice, never
   cross-cohort data. See `docs/developer-guide/perps.md` + `specs/082-perps-trade-view/`.
+- **Hashprice (spec 124) puts ONE ACCOUNT PER MEMBER in front of HashPerp, never a router.**
+  HashPerp (chippr-robotics/hash_perp v0.4.0, immutable, no owner, unaudited research code) keys every
+  balance and position to `msg.sender` and has no `…For` path, so whatever sits in front of it OWNS
+  what it forwards. A shared router would hold every member's margin under one HashPerp balance that
+  third-party calls credit in blocks it never sees — a custody ledger that cannot be reconciled — and
+  is refused. Each member gets an immutable ERC-1167 `HashPerpAccount` (template key
+  `hashPerpAccountImpl`) created by the UUPS `HashPerpAccountFactory` (`hashPerpAccountFactory` /
+  `hashPerpAccountFactoryImpl`). Five rules:
+  (1) **The account has NO operator, rescue function, recipient parameter or upgrade path, and
+  `owner` never changes** — the absence is the design; coin leaves to the owner (`withdraw`, `sweep`)
+  and, for the fee of a request to open, to the FeeRouter treasury, and nowhere else.
+  (2) **The factory is read in ONE place, opening** (`openTerms`: pause, sanctions, rate, treasury).
+  Close, margin, deposit, poke and withdraw never read it, so for an account that EXISTS a pause, a
+  broken FeeRouter, a reverting treasury or a hostile factory upgrade can stop or price its next
+  position and nothing else. Never add a factory read to an exit path, and never call the pause
+  "trading paused". **Do not shorten that to "an upgrade cannot touch member funds"** — the first
+  draft did, and review caught it: the admin and upgrader ARE trusted with the code of every account
+  created after a template change or upgrade (only `hashPerp()` is checked), with the coin of a first
+  open (`createAccountAndOpen` passes `msg.value` through factory code), and with what `accountOf`
+  answers. In the app, **no address is used until the account ITSELF names the member as `owner()`**
+  — the factory's answer included — and an address confirmed that way is remembered on the device
+  (`hashperp_accounts`, public, not in the backup) and KEPT while it names the member: a factory that
+  cannot be read (`factoryUnread`) or that later answers differently (`factoryDisagrees`) removes the
+  ticket, never the exits, and never overwrites the remembered address. A device that has not yet
+  confirmed an account still depends on the factory to find it.
+  (3) **Fee = FeeRouter service `hashperp.open`, `ConfigOnly`, cap 250 bps, rate 0 at launch, on
+  ENTRY NOTIONAL ONLY**, in the chain's native coin, computed by the ACCOUNT (the factory supplies a
+  rate and a payee, never an amount), bound by `MAX_FEE_BPS` in the account's code and by the
+  member's `maxFeeBps`. **`maxFeeBps` alone is NOT the consent here**: the member types a size in
+  hashrate, so the fee's base is the index at inclusion, and a rate ceiling bounds the amount only
+  when the base is a number the member typed (the spec-060 wrappers). The account also takes
+  `maxFee` in wei and reverts `FeeAboveMaximum` above it; the app passes the quote plus 10% and sends
+  exactly that for the fee, so it cannot be made up from margin or the balance at the market, and the
+  ticket states the ceiling in coin. The unused part is credited to the account. The app quotes from
+  the router the FACTORY holds (`lib/hashperp/reads.js#readOpenFeeQuote`), not the configured one.
+  (4) **The market's address is DERIVED, never typed.** `deployments/hashperp-create2.json` holds the
+  CREATE2 inputs (Arachnid proxy, salt, init-code hash per network); `npm run hashperp:predict --
+  --check` and `test/hashperp/Create2Record.test.js` fail on an address that disagrees with them or
+  with `frontend/src/config/hashPerp.js`. **A derived address is not a deployment**: Mordor 63 is
+  deployed; Ethereum Classic 61 is a PREDICTION from a draft parameter set (`0xebcD…2c68`), its
+  `hashPerp` key stays EMPTY until code exists there, and a changed parameter is a changed address.
+  (5) **Availability is two facts**: market recorded ⇒ the Trade ▸ Hashprice tab and a read-only
+  market; factory recorded ⇒ trading. The factory is recorded on Mordor 63 only. **The tab follows
+  the WALLET's network first, then the build's cohort** (`hashPerpChainIdFor`, one hook
+  `useHashPerpChainId` for the tab, the view and the drawer's search): a mainnet build shows it to
+  a wallet on Mordor and to nobody else, named and marked as a test network. That is one network's
+  market on its own screen, so it is not a cross-cohort read; do not extend it to totals,
+  membership, the mini-app registry or screening, which stay cohort-bound. HashPerp itself is
+  not compiled by this repo (0.8.28/`shanghai` vs 0.8.24/`paris`): tests deploy the recorded
+  `test/hashperp/fixtures/HashPerpHarness.json`, and `IHashPerp.sol` is the only Solidity held about
+  it. ETC and Mordor have no bundler, so a session with no signer is told so in place of the button
+  (the rail comes from `resolveWriteRail`, signer first). **Positions are never trusted to one
+  list**: HashPerp has no per-owner index and reorders its list when a position closes, so every page
+  is read at ONE block, the account's own `OpenRequested` log completes the list past the 500 bound,
+  and when that log is unread the list says it may be missing positions and offers lookup by number.
+  A close sends only what the account's balance lacks, so an empty wallet does not block an exit. Not
+  done here: on-chain Cypress coverage and the legal amendment (the texts describe perps as
+  third-party venues) — both are prerequisites of any network whose coin has value. See
+  `docs/developer-guide/hashprice-perp.md` + `docs/runbooks/hashperp-operations.md` +
+  `specs/124-hashprice-perp/`.
 - **Platform fees (spec 060) have ONE source of truth: the `FeeRouter`** (UUPS proxy, deployment keys
   `feeRouter` / `feeRouterImpl`, `contracts/fees/`). Every configurable fee lives there as a
   `bytes32 serviceId` (keccak of e.g. `earn.lend`, `polymarket.taker`) with a per-service hard cap
@@ -358,7 +423,7 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   silently on refusal (a per-row alert names both chains). `operateAsVault({ address, chainIds })`:
   `active.chainId` follows the wallet's chain where the vault exists, else the pin; vault-mode
   `submit` switches first (settle loop, `useEarnSend.sendOnChain` precedent) and keeps spec 088's
-  no-fall-through. Cosmetics stay ONE address-keyed profile. Balances in Wrap/Transfer/asset picker
+  no-fall-through. Cosmetics stay ONE address-keyed profile. Balances in Wrap/Pay/asset picker
   render through `lib/format/amount.js#formatUnitsForDisplay` (null stays null, never `|| 0`; what is
   SENT is never rounded). See `docs/developer-guide/protect-policies.md` § "One vault, every network"
   + `specs/102-multisig-chain-abstraction/`.
@@ -440,7 +505,7 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   `docs/developer-guide/legacy-account-recovery.md` + `specs/062-legacy-account-recovery/`.
 - **Bridging + supplied liquidity (spec 067) route through TWO UUPS routers that never take custody.**
   `BridgeRouter` (`bridgeRouter`/`bridgeRouterImpl`, Across Protocol V3) powers the **Bridge** tab inside
-  **Transfer**; `LiquidityRouter` (`liquidityRouter`/`liquidityRouterImpl`, Uniswap V3 + Across HubPool)
+  **Trade**; `LiquidityRouter` (`liquidityRouter`/`liquidityRouterImpl`, Uniswap V3 + Across HubPool)
   powers the **Supply** section inside **Earn**. Both are now deployed and recorded on all five EVM
   mainnets (1/10/137/8453/42161); the admin handoff off the deployer EOA is still outstanding (issue
   #966), so treat `DEFAULT_ADMIN_ROLE` on these routers as held by a single hot key until that lands.
@@ -558,8 +623,8 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   **Wagers is deliberately NOT a mini-app and must not be converted** — most of its file closure
   is shared with the host-retained `HomeScreen`/Trade surfaces, because
   `HomeScreen` is itself a wager surface, so a package would mean two copies of `WagerTable`/
-  `wagerVm`/`wagerCardHelpers` drifting apart. It lives at **Finance ▸ Transfer ▸ Wagers**
-  (`WAGERS_VIEW`/`WAGERS_PATH` in `config/appNav.js`, rendered by `PayTransferPanel`); `/wagers`
+  `wagerVm`/`wagerCardHelpers` drifting apart. It is **Payments ▸ Wager**
+  (`WAGERS_VIEW`/`WAGERS_PATH` in `config/appNav.js`, rendered by `HomeScreen`, spec 127); `/wagers`
   redirects there. See the FR-030 amendment in `specs/073-miniapp-platform/spec.md`.
   See `docs/developer-guide/miniapps.md` + `docs/runbooks/miniapp-registry-operations.md` +
   `specs/073-miniapp-platform/`.
@@ -826,9 +891,11 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   (4) **LABELS COME FROM BOUNDED ENUMERATIONS** (`schema.js`) — never a member address, wager id or
   tx hash, which makes series count a function of usage and outgrows the tier in days.
   (5) **`infra/grafana/` IS GENERATED AND COMMITTED** — never hand-edit it (C5 regenerate-and-diff),
-  and a dashboard edited in the Grafana UI is drift that the next provision overwrites. Four sources
+  and a dashboard edited in the Grafana UI is drift that the next provision overwrites. Five sources
   are catalogued `planned` — they show as NOT YET LIVE, declare no metric, and contribute nothing to
-  any total — and they split three ways: `miniapp licenses` / `wager platform fee` exist NOWHERE (no
+  any total — and they split four ways: `fee-hashperp-open` (spec 124) is a REGISTERED FeeRouter service
+  that no collector can read, because the member's own account charges it in the chain's native coin and
+  the router emits no `FeeCharged`; `miniapp licenses` / `wager platform fee` exist NOWHERE (no
   contract has a fee); `assistant-model-api` is **built and offered on no deployment** (spec 095, flag
   commented out in `infra/vm/gateway/docker-compose.yml`; `x402-agent-payments` sat beside it until
   its deployment switched it on and promoted it to `live` in the same change); and
@@ -933,6 +1000,12 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   were scripts nobody was required to run, and the mini-app one reported "output bytes unchanged"
   after a *failed* build. A gate firing here is not a chore — getting it green means deliberately
   re-recording a baseline, i.e. accepting that deployed bytecode or a published package changed.
+  **The mini-app bytes follow rolldown, not vite**
+  (measured 2026-12-25: vite 8.3.8 on rolldown 1.2.8 reproduces every committed file, on 1.2.19 it
+  does not), so the root `overrides` holds `vite` ▸ `rolldown` at `1.2.8` — below vite's declared
+  floor, on purpose, so vite can take security fixes without an on-chain re-publish — and vite is
+  declared `~8.3.8`, not a caret, so a re-resolve cannot pair a newer minor with the held bundler.
+  Raising or removing that hold IS the toolchain byte move (#1707, runbook §7.1), never a routine bump.
   See `specs/075-monorepo-workspaces/`.
 
 - **End-to-end coverage has a source of truth, and assertion depth is a separate fact from coverage
@@ -1204,9 +1277,113 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   `docs/developer-guide/token-news.md` + `specs/109-token-news/` (research.md carries the probe
   evidence).
 
+- **Predict's live surface (spec 114) is built on ONE price type, and the order path NEVER sends twice.**
+  Browse (events, quick filters), the event page, the amount-first ticket and order progress sit in
+  front of the spec-057 signing path, which is unchanged in what it signs. Seven rules, each of which
+  was got wrong once here:
+  (1) **Every price is a `PriceReading`** (`lib/markets/priceReading.js`): `live` (confirmed ≤ 5 s
+  ago), `delayed` (≤ 30 s), `last-known`, `unknown`. Only `live` is `plannable`. Age is measured on
+  the SERVER's clock (`lib/markets/serverClock.js`, monotonic) — never the device's, which a member
+  can set. A reading that is not live draws NO figure: `planForTicket` returns `{ status: 'not-live' }`
+  and nothing else, and Review is disabled.
+  (2) **One poller, ten keys.** `lib/markets/feed.js` is the single seam every reading comes through
+  (≤ 10 tokens a request, 2 s, inside the gateway's 60/min Predict quota). A surface subscribes; it
+  never fetches books itself. An optional FairWins-operated market feed can replace the poll behind
+  that seam later; nothing above it changes.
+  (3) **What is shown is what is signed.** Money is decimal strings and BigInt up to ONE boundary,
+  `toSdkNumber` in `lib/predict/clobSession.js`, which refuses a value that does not print back the
+  same. The amount the member GIVES is exact; the derived minimum they receive is exact below 100,000
+  units and shown as "about" — that bound is measured in `signedAmounts.test.js` against the real SDK.
+  A fuzz there once "proved" exactness over 240 orders that were all sells on one tick: assert that
+  every branch of a fuzz ran.
+  (4) **The limit is the guarantee.** A marketable order is fill-and-kill (`FAK`, never `FOK`) at the
+  REVIEWED limit; Sign re-plans against the current reading twice and signs the reviewed limit or
+  nothing. A named price rests (`GTC`) on the tick it was reviewed on.
+  (5) **An answer that never arrived is not a failure.** `readPostFailure` is the one reading of the
+  venue's answer: a 4xx or `success: false` is a refusal; a 5xx, a 408 or no HTTP status is
+  `outcomeUnknown` — a terminal state with NO way back to Sign, on both tickets. Never route it to an
+  error with a retry: the same fill-and-kill order sent twice can fill twice. `signAndPost` and
+  `confirm` hold ref locks because state cannot stop two calls made in one render.
+  (6) **The exchange is stated or asked, never guessed.** `negRisk` picks the contract that verifies
+  the signature. A boolean from the listing is used; anything else is asked of the venue
+  (`resolveNegRisk`), and an answer that is not a boolean signs nothing. A position's `false` is not
+  a statement.
+  (7) **The tracker reads, and concludes only what the venue said.** Build → hash → post makes the
+  order's id known before the post, so an unconfirmed order is LOOKED UP (`lookupOrder`) and never
+  re-sent; `usePredictOrders` takes no submit function, holds a signer that refuses to sign, and
+  never prompts. It never says "filled" or "settled" beyond the venue's "matched", and it NEVER
+  concludes "not delivered" from absence — "not found, no trade names it" also describes an order
+  that filled, and that has not been checked against a funded account (T036a). `predict_orders_v1`
+  is device-only, public facts only, and **deliberately absent from `lib/backup/syncedObjects.js`**.
+  Fees follow spec 057: the builder fee is its own line; a buy's fee lines and total come from ONE
+  quote so the column adds up; every figure names USDC; Polymarket's own fee is in no figure and is
+  named beside each figure it would change unless its rate was READ as zero (an unread rate is not a
+  zero). The gateway routes (`/events`, `/books`, `/prices-history`, `/discover`) deploy separately
+  from the app, so every surface falls back to the spec-057 list and fixed-price ticket on a 404 —
+  and that fallback follows rules (5)–(7) too. See `docs/developer-guide/predict-polymarket.md` +
+  `specs/114-predict-live-markets/`.
+
+- **There is ONE send form and ONE wager entry point, and both are Payments (spec 127).** `/app` is
+  Pay | Request | Wager with the mode in the URL (`?mode=`); the Transfer section is retired. Four rules:
+  (1) **Never add a second send form.** The two that existed drifted until only one could choose the
+  sending account and only the other could read a payment request. A new way to send is a control in
+  `PayPanel`. (2) **Build links with `config/appNav.js`** (`homeModePath`, `payAssetPath`, `WAGERS_PATH`,
+  `TRADE_BRIDGE_PATH`), never a literal path. (3) **`LegacyMoneyRedirects.jsx` stays**: `/wagers` and
+  `?tab=paytransfer` are in shared links and on printed cards, and a redirect keeps the query and the
+  router state, because a shared challenge's four words ride in the query. (4) **Trade is not gated by
+  the tenant's `swap` feature** — only its Swap tab is; Wrap and Bridge remain. **Max comes from
+  the option's `exactBalance` string, never from the float `balance`** (`maxAmountString`). See `docs/developer-guide/home-pay-request.md` +
+  `specs/127-one-money-screen/`.
+
+- **Live game views (spec 115) are INFORMATION BESIDE A MARKET, and the freshest source leads.**
+  The Predict event page shows a scoreboard, and for football a field and the last plays, from the
+  fifth read proxy (`services/relay-gateway/src/sports/`, `SPORTS_ENABLED`, default off ⇒
+  `503 sports_unconfigured`). Six rules, each measured or got wrong once:
+  (1) **The play source leads where it is read; a venue reading is NEVER live.** Polymarket's game
+  feed speaks about a game only when it changes, on whole-minute ticks, and ran a median 34 s and up
+  to 203 s BEHIND ESPN, never ahead (research.md R1). FR-008 originally put the venue's score on top
+  and called the plays "possibly behind" — the wrong way round — and was amended. `TRUST_BOUNDS`
+  (`sports/bounds.js`, mirrored in `lib/sports/gameReading.js`) is the one statement: plays live
+  ≤ 30 s, delayed ≤ 120 s; venue `liveMs: null`, delayed ≤ 75 s. Do not give the venue a live bound.
+  (2) **A venue reading has two times.** `changedAt` is the game's last frame; `confirmedAt` is the
+  connection's last frame of any kind (a bare `null` about every 15 s), and only when the game's
+  frame arrived on the connection that is open now — a reconnect re-sends nothing. The chip for a
+  venue reading shows no age: "Delayed · 6 s" would say the score is 6 s late, which nobody measured.
+  (3) **A number exists only where a source gave one.** `Number('')` is 0; go through
+  `normalize.js#intOrNull`. A venue score is `{home, away}` only for a league in `leagues.js` whose
+  ordering was measured (NFL is away-home); everything else is `scoreText`, shown unparsed.
+  (4) **"Ended" needs the play source's own `completed`.** ESPN files a postponed or cancelled game
+  under the same `post` state as a finished one. And ended is the GAME's state — no surface says
+  anything about the market's resolution.
+  (5) **A device's claim never outlives its request.** The detail route takes `league/home/away/start`
+  so the play source can be matched before the venue speaks (it sends nothing on connect). Nothing is
+  keyed by `gameId` from a claim — that would let one request decide what everyone sees for a game.
+  A partial claim is a 400, so the app sends all three or none.
+  (6) **Module off costs ONE request, ever.** `lib/sports/gameFeed.js` shares an in-flight read and
+  remembers a missing module (404, `sports_unconfigured`) until reload; a pause is not remembered.
+  Found by running the Cypress spec, not by the unit tests: StrictMode mounts an effect twice.
+  Nothing under `lib/sports/` or `components/predict/game/` may be imported by a ticket, plan or
+  trade module (`src/test/sports/gameBoundary.test.js`), and the view has no control to press, no
+  motion on a score and no call to action. Neither source is under a service agreement: each fails
+  alone, is named, and has an off-switch (`SPORTS_PLAYS_ENABLED`, `SPORTS_KILLSWITCH`). Adding a
+  league means verifying its score order AND its team codes against the play source at the same
+  moment.
+  **The fight view (slice 3) is BUILT AND OFF** — its own flag (`SPORTS_FIGHT_ENABLED`, off ⇒
+  `503 sports_fight_unconfigured` on the fight route only), remembered separately by the app so the
+  fight view being absent never stops a game view asking. It was built from COMPLETED cards: nothing
+  about a live fight (round, clock, mid-round figures, the venue's live frame) has been observed, and
+  research R3 decides when it is switched on. Three sources: the card source leads status, round and
+  clock; the figures source alone knows a draw or a no contest (the card source marks a draw, a no
+  contest and a fight not yet fought identically — never infer "no winner, so a draw"); the venue's
+  word is its own (it lists as cancelled a fight both other sources record as fought, so `cancelled`
+  is always attributed, never stated). Figures are sixteen keys of ours, a number the source reported
+  or `null`, side by side — no total, no percentage, no highlight of the larger number, no "leading".
+  A finished game or fight inside its bounds reads "Up to date", not "Delayed". See
+  `docs/developer-guide/live-game-views.md` + `specs/115-predict-live-game-views/`.
+
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/109-token-news/plan.md
+at specs/126-retired-key-verdicts-and-frame-reads/plan.md
 <!-- SPECKIT END -->
 - **Workstation credentials live in Secret Manager, never in `.env` (spec 097).** The machine the
   platform is administered FROM is a production surface — it can read a funded deploy key that also

@@ -1,48 +1,10 @@
-/* Pay & Transfer wallet section — theme-aware, maps onto the shared app CSS variables. */
 
-.pt-root {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.pt-intro {
-  color: var(--color-text-secondary, var(--text-secondary));
-  font-size: 0.95rem;
-  margin: 0 0 0.25rem;
-}
-
-/* Tabs */
-.pt-tabs {
-  display: flex;
-  gap: 0.25rem;
-  border-bottom: 1px solid var(--color-border, var(--border-color));
-}
-.pt-tab {
-  appearance: none;
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  color: var(--color-text-secondary, var(--text-secondary));
-  cursor: pointer;
-  font-size: 1rem;
-  font-weight: 600;
-  padding: 0.6rem 1rem;
-}
-.pt-tab.active {
-  color: var(--color-primary, var(--brand-primary));
-  border-bottom-color: var(--color-primary, var(--brand-primary));
-}
-.pt-tab:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
-}
 
 /* Form */
 .pt-form {
   display: flex;
   flex-direction: column;
-  gap: 1.1rem;
+  gap: 1rem;
 }
 .pt-field {
   display: flex;
@@ -50,43 +12,13 @@
   gap: 0.4rem;
 }
 .pt-label {
-  color: var(--color-primary, var(--brand-primary));
+  color: var(--text-primary);
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: 0.9375rem;
 }
 .pt-hint {
   color: var(--color-text-tertiary, var(--text-muted));
-  font-size: 0.8rem;
-}
-
-/* Asset toggle */
-.pt-assets {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.6rem;
-}
-.pt-asset {
-  border: 1px solid var(--color-border, var(--border-color));
-  border-radius: 12px;
-  background: var(--color-surface, var(--surface-color));
-  padding: 0.75rem 0.9rem;
-  cursor: pointer;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-}
-.pt-asset.active {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 1px var(--color-primary) inset;
-}
-.pt-asset-sym {
-  font-weight: 700;
-  color: var(--color-text, var(--text-primary));
-}
-.pt-asset-bal {
-  font-size: 0.8rem;
-  color: var(--color-text-secondary, var(--text-secondary));
+  font-size: 0.8125rem;
 }
 
 /* To — address entry row (AddressInput + address book + QR scan) */
@@ -109,7 +41,7 @@
   height: 44px;
   background: var(--color-surface, var(--surface-color));
   border: 1px solid var(--color-border, var(--border-color));
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   color: var(--color-text-secondary, var(--text-secondary));
   cursor: pointer;
 }
@@ -133,7 +65,7 @@
   align-items: center;
   gap: 0.5rem;
   border: 1px solid var(--color-border, var(--border-color));
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   padding: 0.1rem 0.75rem;
   background: var(--color-surface, var(--surface-color));
 }
@@ -157,7 +89,7 @@
   appearance: none;
   border: 1px solid var(--color-border);
   background: transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: var(--color-primary);
   cursor: pointer;
   font-size: 0.75rem;
@@ -165,199 +97,11 @@
   padding: 0.2rem 0.5rem;
 }
 
-/* From (static row when there are no vaults to choose between) */
-.pt-from {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-family: var(--font-mono);
-  color: var(--color-text-secondary, var(--text-secondary));
-  font-size: 0.9rem;
-}
-.pt-from-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-family: var(--font-sans, system-ui, sans-serif);
-  color: var(--color-text, var(--text-primary));
-  font-weight: 600;
-}
-.pt-from-tag {
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  padding: 0.1rem 0.4rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--brand-secondary) 18%, transparent);
-  color: var(--brand-secondary);
-}
-.pt-from-addr {
-  color: var(--color-text-secondary, var(--text-secondary));
-}
-.pt-from-current {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
-/* Dropdowns (asset + from) — theme-aware custom listbox */
-.pt-select {
-  position: relative;
-}
-.pt-select-trigger {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-  border: 1px solid var(--color-border, var(--border-color));
-  border-radius: 12px;
-  background: var(--color-surface, var(--surface-color));
-  color: var(--color-text, var(--text-primary));
-  padding: 0.75rem 0.9rem;
-  cursor: pointer;
-  text-align: left;
-  font: inherit;
-}
-.pt-select-trigger:hover:not(:disabled) {
-  border-color: var(--color-primary, var(--brand-primary));
-}
-.pt-select-trigger:focus-visible {
-  outline: 2px solid var(--color-primary, var(--brand-primary));
-  outline-offset: -1px;
-}
-.pt-select-trigger:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-.pt-select-current {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  min-width: 0;
-}
-.pt-select-sym {
-  font-weight: 700;
-  color: var(--color-text, var(--text-primary));
-}
-.pt-select-sub {
-  font-size: 0.8rem;
-  color: var(--color-text-secondary, var(--text-secondary));
-}
-.pt-select-chevron {
-  color: var(--color-text-secondary, var(--text-secondary));
-  flex: none;
-}
-.pt-select-list {
-  list-style: none;
-  margin: 0.35rem 0 0;
-  padding: 0.25rem;
-  position: absolute;
-  z-index: 1100;
-  left: 0;
-  right: 0;
-  max-height: 280px;
-  overflow: auto;
-  background: var(--color-surface, var(--surface-color, var(--bg-secondary)));
-  color: var(--color-text, var(--text-primary));
-  border: 1px solid var(--color-border, var(--border-color));
-  border-radius: 12px;
-  box-shadow: var(--shadow-lg, 0 10px 15px rgba(0, 0, 0, 0.1));
-}
-.pt-select-option {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  background: none;
-  border: none;
-  border-radius: 8px;
-  text-align: left;
-  cursor: pointer;
-  padding: 0.55rem 0.6rem;
-  font: inherit;
-  color: inherit;
-}
-.pt-select-option:hover,
-.pt-select-option:focus-visible {
-  background: var(--color-surface-secondary, var(--bg-primary));
-  outline: none;
-}
-.pt-select-option.active {
-  box-shadow: 0 0 0 1px var(--color-primary, var(--brand-primary)) inset;
-}
-.pt-select-option-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin-left: auto;
-}
-.pt-select-network {
-  font-size: 0.75rem;
-  color: var(--color-text-secondary, var(--text-secondary));
-  background: var(--color-surface-secondary, var(--bg-primary));
-  border-radius: 999px;
-  padding: 0.1rem 0.5rem;
-}
-.pt-select-gasless {
-  color: var(--color-success, var(--semantic-win));
-  font-size: 0.85rem;
-}
-.pt-select-bal {
-  flex-basis: 100%;
-  font-size: 0.8rem;
-  color: var(--color-text-secondary, var(--text-secondary));
-}
-.pt-from-trigger .pt-from-current {
-  font-size: 0.95rem;
-}
-.pt-from-option {
-  flex-wrap: nowrap;
-}
-
-/* Badges */
-.pt-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 0.2rem 0.6rem;
-  width: fit-content;
-}
-.pt-badge-gasless {
-  background: color-mix(in srgb, var(--color-success) 15%, transparent);
-  color: var(--color-success);
-}
-.pt-badge-fee {
-  background: var(--color-surface-secondary, var(--bg-primary));
-  color: var(--color-text-secondary, var(--text-secondary));
-}
-/* Group pay (spec 058): the To field is recipient one of several. 0.75rem is small text, so the
-   label takes --accent-color (Teal 700), never --brand-primary — see the brand ladder rule. */
-.pt-badge-multi {
-  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
-  color: var(--accent-color);
-}
-
-/* A field label that carries a marker beside it. Without this the badge would become its own row:
-   .pt-field is a flex COLUMN. */
-.pt-label-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
 /* Notices */
 .pt-notice {
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   padding: 0.7rem 0.9rem;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
 }
 .pt-notice-error {
   background: color-mix(in srgb, var(--color-error, var(--danger-color)) 12%, transparent);
@@ -380,11 +124,12 @@
 .pt-btn {
   appearance: none;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--radius-md);
   cursor: pointer;
-  font-size: 1rem;
-  font-weight: 700;
-  padding: 0.85rem 1.5rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0.6rem 1.25rem;
   flex: 1;
 }
 .pt-btn-primary {
@@ -404,7 +149,7 @@
 /* Preview summary */
 .pt-preview {
   border: 1px solid var(--color-border, var(--border-color));
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   padding: 1rem;
   display: flex;
   flex-direction: column;
@@ -415,7 +160,7 @@
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
 }
 .pt-preview-row .k {
   color: var(--color-text-secondary, var(--text-secondary));
@@ -427,7 +172,7 @@
   word-break: break-all;
 }
 .pt-preview-amount {
-  font-size: 1.6rem;
+  font-size: 1.75rem;
   font-weight: 800;
   color: var(--color-primary);
 }
@@ -444,10 +189,10 @@
   min-height: 44px;
   padding: 0.6rem 0.5rem;
   border: 1px solid var(--color-border, var(--border-color));
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--color-surface, var(--surface-color));
   color: var(--color-text, var(--text-primary));
-  font-size: 0.95rem;
+  font-size: 0.9375rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -457,7 +202,8 @@
 .pt-wrap-dir.active {
   border-color: var(--color-primary, var(--brand-primary));
   background: var(--bg-tertiary);
-  color: var(--color-primary, var(--brand-primary));
+  /* Text under 18px takes the accent token: brand teal on this fill misses 4.5:1. */
+  color: var(--accent-color);
 }
 .pt-wrap-dir:disabled {
   opacity: 0.6;
@@ -472,47 +218,16 @@
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
-  padding: 0.65rem 0.75rem;
-  border: 1px solid var(--color-border, var(--border-color));
-  border-radius: 10px;
-  background: var(--color-surface-secondary, var(--surface-color, var(--bg-secondary)));
   min-width: 0;
 }
 .pt-wrap-balance-sym {
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--color-text-secondary, var(--text-secondary));
 }
 .pt-wrap-balance-val {
-  font-size: 1.05rem;
-  font-weight: 700;
+  font-size: 1rem;
+  font-weight: 600;
   color: var(--color-text, var(--text-primary));
   overflow-wrap: anywhere;
-}
-
-/* ── Wagers view (spec 073) ───────────────────────────────────────────────────────────────────
-   Dashboard was built for the absolute `/wagers` route, so it brings page chrome with it: its own
-   horizontal padding and a `height:100%; overflow-y:auto` scroll region. Inside a tab panel that
-   padding doubles up with the wallet page's, and the nested scroller would trap the wheel wherever
-   an ancestor happens to have a definite height. Both are neutralised here rather than in
-   Dashboard.css, which still has to serve the surface it was written for (the same split
-   HomeScreen.css already uses). The specificity is deliberate — `.dashboard-container` sets these
-   on the element itself, so a single class cannot outrank it without the parent in the selector. */
-.pt-wagers .dashboard-container {
-  padding: 0;
-  height: auto;
-  overflow-y: visible;
-  max-width: none;
-}
-
-/* "Quick Actions" was the title of a page that no longer exists, and as an <h1> two levels into a
-   tab panel it is also a second top-level heading on the document. The heading goes; the header ROW
-   stays, because it also carries the Demo Mode badge — hiding the whole row would take a live
-   status indicator with it. */
-/* The header is hidden here unconditionally. This was
-   `.dashboard-header:not(:has(.demo-mode-badge))`, which only held while a demo badge could
-   exist; with demo mode removed the guard is always true, so it is written plainly rather than
-   left as a condition that reads as if it still discriminates. */
-.pt-wagers .dashboard-header {
-  display: none;
 }

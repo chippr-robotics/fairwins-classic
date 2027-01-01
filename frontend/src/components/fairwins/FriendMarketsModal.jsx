@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useIncompleteLock } from '../../hooks/useIncompleteLock'
 import { useWallet, useWeb3 } from '../../hooks'
 import { useEncryption } from '../../hooks/useEncryption'
 import { useFriendMarketCreation } from '../../hooks/useFriendMarketCreation'
@@ -42,11 +43,14 @@ import AmountKeypad from '../ui/AmountKeypad'
 import { getTransactionUrl } from '../../config/blockExplorer'
 import TransactionProgress from './TransactionProgress'
 import './FriendMarketsModal.css'
+import { NATIVE_CAPABILITIES, passkeyKeyGap } from '../../lib/native/runtime'
+import NativeCapabilityNotice from '../native/NativeCapabilityNotice'
+import { isIncompleteOutcome } from '../../lib/chains/receiptOutcome'
 
 // Stake token options derived from the active chain's tokens. The token
 // metadata is sourced from useDex() at render time so the Testnet/Mainnet
 // toggle picks up the right addresses without a reload.
-const CUSTOM_TOKEN_OPTION = { id: 'CUSTOM', symbol: 'Custom', name: 'Custom Token', address: '', icon: '🔧' }
+const CUSTOM_TOKEN_OPTION = { id: 'CUSTOM', symbol: 'Custom', name: 'Custom Token', address: '' }
 
 // Participant-resolved (people settle it) resolution types, in enum order.
 // Oracle-resolved types are computed per-chain at render time (adapter-gated).
@@ -123,20 +127,6 @@ const RESOLUTION_TAB_LABELS = {
   [ResolutionType.UMA]: 'UMA',
 }
 
-// Glyphs paired with each tab label. The participant settlers use plain emoji;
-// the oracle tabs share a single oracle glyph (no Polymarket logo asset ships
-// with the app yet — swap in an <img> here when one does).
-const RESOLUTION_TAB_ICONS = {
-  [ResolutionType.Creator]: '👤',
-  [ResolutionType.Opponent]: '👥',
-  [ResolutionType.Either]: '🤝',
-  [ResolutionType.ThirdParty]: '⚖️',
-  [ResolutionType.Polymarket]: '🔮',
-  [ResolutionType.ChainlinkDataFeed]: '🔮',
-  [ResolutionType.ChainlinkFunctions]: '🔮',
-  [ResolutionType.UMA]: '🔮',
-}
-
 // End-date timeline formatters (compact-chips redesign) live in
 // wagerTimeline.js so the open-challenge deadline timeline reuses them.
 
@@ -161,7 +151,9 @@ function FriendMarketsModal({
   resolutionCategory = 'all',
   initialPolymarketMarket = null
 }) {
-  const { isConnected, account } = useWallet()
+  const { isConnected, account, loginMethod } = useWallet()
+  // Every wager made here is encrypted, so in an app that cannot ask the passkey it could only fail at the end.
+  const passkeyGap = passkeyKeyGap(loginMethod)
   const { signer, isCorrectNetwork, switchNetwork, chainId } = useWeb3()
 
   // Declared up here (ahead of the resolution-option memos) because those memos
@@ -339,6 +331,11 @@ function FriendMarketsModal({
     txHash: null,
     error: null
   })
+
+  // Spec 126. `acceptanceDeadline` is recomputed by the app on submit, so it is not an input.
+  const incompleteLock = useIncompleteLock(
+    JSON.stringify([isOpen, { ...formData, acceptanceDeadline: undefined }]),
+  )
 
   // QR Scanner state
   const [qrScannerOpen, setQrScannerOpen] = useState(false)
@@ -877,7 +874,6 @@ function FriendMarketsModal({
           return {
             symbol: 'Custom',
             address: formData.customStakeTokenAddress,
-            icon: '🔧',
             decimals: 18 // Default to 18 for custom tokens
           }
         }
@@ -1055,12 +1051,20 @@ function FriendMarketsModal({
       setCreationStep('success')
     } catch (error) {
       console.error('Error creating friend market:', error)
+      // B-054: a request kept on this device is asked about by the same button, so it stays usable.
+      if (!error.resumable) incompleteLock.note(error)
       const errorMessage = error.message || 'Failed to create wager. Please try again.'
       setErrors({ submit: errorMessage })
       // Reset step to 'idle' so the error banner is visible
       // (TransactionProgress unmounts when submitting=false, and
       // the error banner only shows when txProgress.step === 'idle')
-      setTxProgress({ step: 'idle', message: '', txHash: null, error: errorMessage })
+      setTxProgress({
+        step: 'idle',
+        message: '',
+        txHash: null,
+        error: errorMessage,
+        incompleteOutcome: isIncompleteOutcome(error),
+      })
     } finally {
       setSubmitting(false)
     }
@@ -1138,7 +1142,16 @@ function FriendMarketsModal({
         <div className="fm-content">
           <div className="fm-panel">
               {/* Form Step */}
-              {creationStep === 'form' && (
+              {creationStep === 'form' && passkeyGap && (
+                <div className="fm-form fm-passkey-gap">
+                  <NativeCapabilityNotice capability={NATIVE_CAPABILITIES.PASSKEY_PRF} />
+                  <p className="fm-hint">
+                    An open challenge does not need this. Its terms are locked with a four-word code, not with your
+                    passkey.
+                  </p>
+                </div>
+              )}
+              {creationStep === 'form' && !passkeyGap && (
                 <form className="fm-form" onSubmit={handleSubmit}>
                   <div className="fm-form-grid">
                     {/* Settlement source + market selection — surfaced at the very
@@ -1161,7 +1174,6 @@ function FriendMarketsModal({
                             options={resolutionTabTypes.map((t) => ({
                               value: t,
                               label: RESOLUTION_TAB_LABELS[t],
-                              icon: RESOLUTION_TAB_ICONS[t],
                               disabled: isTabLocked(t),
                               disabledReason: isTabLocked(t) ? oracleAvailability[t]?.lockedReason : undefined,
                             }))}
@@ -1496,7 +1508,7 @@ function FriendMarketsModal({
                           >
                             {STAKE_TOKEN_OPTIONS.map(token => (
                               <option key={token.id} value={token.id}>
-                                {token.icon} {token.symbol}
+                                {token.symbol}
                               </option>
                             ))}
                           </select>
@@ -1783,14 +1795,12 @@ function FriendMarketsModal({
                                 End-to-end encrypted. Only participants can decrypt wager details.
                               </p>
 
-                              <div className="fm-encryption-subhead">What gets encrypted?</div>
-                              <div className="fm-encryption-fields">
-                                <div className="fm-field-encrypted"><span className="fm-field-icon">🔒</span><span>Bet description &amp; terms</span></div>
-                                <div className="fm-field-encrypted"><span className="fm-field-icon">🔒</span><span>Wager metadata</span></div>
-                                <div className="fm-field-public"><span className="fm-field-icon">🌐</span><span>Participant addresses</span></div>
-                                <div className="fm-field-public"><span className="fm-field-icon">🌐</span><span>Stake amount &amp; token</span></div>
-                                <div className="fm-field-public"><span className="fm-field-icon">🌐</span><span>Wager timing</span></div>
-                              </div>
+                              <dl className="fm-encryption-fields">
+                                <dt>Encrypted</dt>
+                                <dd>Description, terms and wager metadata</dd>
+                                <dt>Public</dt>
+                                <dd>Participant addresses, stake, token and timing</dd>
+                              </dl>
 
                               {!encryptionInitialized && !encryptionInitializing && (
                                 <div className="fm-encryption-warning">
@@ -1841,6 +1851,7 @@ function FriendMarketsModal({
                       type="friend_market"
                       currentStep={submitting ? txProgress.step : 'idle'}
                       error={txProgress.error}
+                      incompleteOutcome={txProgress.incompleteOutcome}
                       txHash={txProgress.txHash}
                       isNativeToken={formData.stakeTokenId === 'NATIVE'}
                       pendingState={!submitting && pendingTransaction ? {
@@ -1893,7 +1904,7 @@ function FriendMarketsModal({
                     <button
                       type="submit"
                       className="fm-btn-primary"
-                      disabled={submitting || !isConnected || !isCorrectNetwork}
+                      disabled={submitting || !isConnected || !isCorrectNetwork || incompleteLock.locked}
                     >
                       {submitting ? (
                         <>

@@ -8,9 +8,7 @@ import { useActiveAccount } from '../../hooks/useActiveAccount'
 import { useNotification } from '../../hooks/useUI'
 import { getNetwork } from '../../config/networks'
 import { formatUnitsForDisplay } from '../../lib/format/amount'
-// The view is built on the Transfer section's `pt-*` vocabulary. It used to inherit this
-// stylesheet from PayTransferPanel; now that it also mounts under Trade (release 1.14.0) it
-// carries its own import so its styles never depend on which section mounted first.
+import { isIncompleteOutcome } from '../../lib/chains/receiptOutcome'
 import './PayTransfer.css'
 
 /**
@@ -148,6 +146,8 @@ export default function WrapView() {
       }
     } catch (err) {
       setFormError(err?.shortMessage || err?.message || 'The transaction failed.')
+      // Spec 126 — part of it may have taken effect: one tap must not send it again.
+      if (isIncompleteOutcome(err)) setAmount('')
     }
   }, [wrapping, wrapper, amount, fromSymbol, toSymbol, showNotification])
 
@@ -224,8 +224,8 @@ export default function WrapView() {
           </button>
         </div>
         <span className="pt-hint">
-          {wrappedSymbol} is {networkName}&apos;s wrapped {nativeSymbol} — the ERC-20 form of the
-          coin, redeemable one-for-one at any time. Wrapping never changes how much you hold.
+          {wrappedSymbol} is the token form of {nativeSymbol} on {networkName}. You can swap it back
+          one-for-one at any time.
         </span>
       </div>
 
@@ -294,16 +294,12 @@ export default function WrapView() {
       {/* What it costs. Wrapping mints 1:1, so the ONLY thing worth previewing is the fee. */}
       <div className="pt-preview" aria-live="polite">
         <div className="pt-preview-row">
-          <span className="k">You {wrapping ? 'wrap' : 'unwrap'}</span>
-          <span className="v">{amount || '0'} {fromSymbol}</span>
-        </div>
-        <div className="pt-preview-row">
           <span className="k">You receive</span>
           <span className="v">{amount || '0'} {toSymbol}</span>
         </div>
         <div className="pt-preview-row">
           <span className="k">Rate</span>
-          <span className="v">1:1 — no price, no slippage</span>
+          <span className="v">1:1</span>
         </div>
         <div className="pt-preview-row">
           <span className="k">Fee</span>

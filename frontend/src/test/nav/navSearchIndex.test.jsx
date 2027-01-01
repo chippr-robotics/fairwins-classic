@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import AppNavDrawer from '../../components/nav/AppNavDrawer'
+import { WalletContext } from '../../contexts/WalletContext.js'
 import { NavDrawerProvider } from '../../contexts/NavDrawerContext.jsx'
 import { useNavDrawer } from '../../contexts/NavDrawerContext.js'
 import { __resetFavoriteAppsForTests } from '../../lib/miniapps/favorites'
@@ -19,6 +20,17 @@ import {
 } from '../../config/navSearchIndex'
 import { queryTerms, scoreEntry, rankEntries } from '../../lib/nav/navSearch'
 import { filterNavGroups, MATCH_LIMIT } from '../../lib/nav/filterNav'
+import { destinationAvailable, CONDITIONAL_DESTINATION_IDS } from '../../lib/nav/destinationAvailability'
+
+// The network the wallet is on. `undefined` is a session with no wallet, which the app answers
+// with the build's own network.
+const walletChain = vi.hoisted(() => ({ current: undefined }))
+vi.mock('../../hooks/useWalletChainId', () => ({ useWalletChainId: () => walletChain.current }))
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  walletChain.current = undefined
+})
 
 /*
  * Cross-app nav search: the menu answers for what is INSIDE each section, not only for the words
@@ -38,14 +50,16 @@ function LocationProbe() {
   return <div data-testid="loc">{location.pathname}{location.search}{location.hash}</div>
 }
 
-function renderDrawer(route = '/app') {
+function renderDrawer(route = '/app', loginMethod = 'injected') {
   return render(
     <MemoryRouter initialEntries={[route]}>
-      <NavDrawerProvider>
-        <OpenOnMount />
-        <AppNavDrawer />
-        <LocationProbe />
-      </NavDrawerProvider>
+      <WalletContext.Provider value={{ loginMethod }}>
+        <NavDrawerProvider>
+          <OpenOnMount />
+          <AppNavDrawer />
+          <LocationProbe />
+        </NavDrawerProvider>
+      </WalletContext.Provider>
     </MemoryRouter>
   )
 }
@@ -59,7 +73,7 @@ const shortcuts = () =>
 // Every tab WalletPage can render, so a destination cannot point at a section that does not exist.
 const KNOWN_TABS = new Set([
   'home', 'portfolio', 'account', 'membership', 'network', 'settings', 'security', 'earn', 'trade',
-  'collectibles', 'predict', 'paytransfer', 'custody', 'addressbook', 'reports', 'apps',
+  'collectibles', 'predict', 'custody', 'addressbook', 'reports', 'apps',
   // Spec 104 — Tools ▸ Assistant, the tab the `assistant-prefs` / `guttertoken-key` / `api-access`
   // cards moved onto out of Settings.
   'assistant',
@@ -192,7 +206,7 @@ describe('filterNavGroups with the index', () => {
       ['hyperliquid', 'trade'],
       ['uniswap', 'trade'],
       ['merkl', 'earn'],
-      ['across', 'paytransfer'],
+      ['across', 'trade'],
       ['gnosis safe', 'custody'],
       ['seed phrase', 'security'],
     ]
@@ -278,6 +292,8 @@ describe('AppNavDrawer — searching protocols and services', () => {
   })
 
   it('finds venues and services by the name members know them by', () => {
+    // Perps is a tab only where the gateway is configured, and search follows the tab.
+    vi.stubEnv('VITE_RELAYER_URL', 'https://gateway.example')
     // Collect and Predict are chain-gated and absent from this render, which is exactly right —
     // their terms are covered against the full menu in the filterNavGroups suite above.
     const cases = [
@@ -308,5 +324,76 @@ describe('AppNavDrawer — searching protocols and services', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Earn$/ }))
     expect(screen.getByTestId('loc')).toHaveTextContent(pathForNavItem('earn'))
     expect(destinationById('earn')).toBeNull()
+  })
+})
+
+/*
+ * A destination can be hidden while its nav item survives: Trade is always there, its Perps and
+ * Hashprice tabs are not. A result for a tab that does not exist lands the member on Swap, which
+ * is what happened on a mainnet build before this (B-047).
+ */
+describe('search follows the tabs that exist', () => {
+  it('names only real destinations', () => {
+    for (const id of CONDITIONAL_DESTINATION_IDS) expect(destinationById(id), id).not.toBeNull()
+  })
+
+  it('treats a destination with no condition as available', () => {
+    expect(destinationAvailable(destinationById('trade-swap'))).toBe(true)
+    expect(destinationAvailable(destinationById('trade-swap'), { chainId: 137 })).toBe(true)
+  })
+
+  it('offers a passkey-only card to passkey sessions and to nobody else', () => {
+    const card = NAV_DESTINATIONS.find((d) => d.passkeyOnly)
+    expect(card, 'the index has a passkey-only destination').toBeTruthy()
+    expect(destinationAvailable(card)).toBe(false)
+    expect(destinationAvailable(card, { isPasskey: false })).toBe(false)
+    expect(destinationAvailable(card, { isPasskey: true })).toBe(true)
+  })
+
+  it('offers Hashprice in a mainnet build only on the network that has the market', () => {
+    vi.stubEnv('VITE_NETWORK_ID', '137')
+    const hashprice = destinationById('trade-hashprice')
+    expect(destinationAvailable(hashprice, { chainId: 137 })).toBe(false)
+    expect(destinationAvailable(hashprice, { chainId: 61 })).toBe(false)
+    expect(destinationAvailable(hashprice)).toBe(false)
+    expect(destinationAvailable(hashprice, { chainId: 63 })).toBe(true)
+  })
+
+  it('offers Perps only where the gateway is configured', () => {
+    const perps = destinationById('trade-perps')
+    vi.stubEnv('VITE_RELAYER_URL', '')
+    expect(destinationAvailable(perps)).toBe(false)
+    vi.stubEnv('VITE_RELAYER_URL', 'https://gateway.example')
+    expect(destinationAvailable(perps)).toBe(true)
+  })
+
+  it('does not show a Hashprice shortcut in the drawer of a mainnet build off the market network', () => {
+    vi.stubEnv('VITE_NETWORK_ID', '137')
+    renderDrawer()
+    type('hashprice')
+    expect(shortcuts()).not.toContain('Hashprice')
+  })
+
+  it('shows the Hashprice shortcut in a mainnet build once the wallet is on the market network', () => {
+    vi.stubEnv('VITE_NETWORK_ID', '137')
+    walletChain.current = 63
+    renderDrawer()
+    type('hashprice')
+    expect(shortcuts()).toContain('Hashprice')
+  })
+
+  it('shows the Hashprice shortcut where the build has the market', () => {
+    // The suite's own build is a testnet one with the market on Mordor.
+    renderDrawer()
+    type('hashprice')
+    expect(shortcuts()).toContain('Hashprice')
+  })
+})
+
+describe('nav search — a card only passkey sessions have', () => {
+  it.each([['passkey', true], ['injected', false]])('%s sessions are offered the encryption key phrase: %s', (loginMethod, offered) => {
+    renderDrawer('/app', loginMethod)
+    type('28 words')
+    expect(shortcuts().includes('Encryption key phrase')).toBe(offered)
   })
 })

@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { inIosApp } from './native/support/iosApp'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import WalletPage from '../pages/WalletPage'
@@ -172,6 +173,9 @@ beforeEach(() => {
   localStorage.clear()
 })
 
+// A deep link scrolls to its card on a timer, which any test here can outlive; jsdom cannot scroll.
+Element.prototype.scrollIntoView = () => {}
+
 describe('WalletPage — address QR entry point', () => {
   // Show QR Code (and pool phrase language) live in the Settings tab's "Wallet"
   // card. Settings is reached from the account button, so the panel is deep-linked
@@ -266,8 +270,7 @@ describe('WalletPage — section routing', () => {
   it('deep-links to the Membership section via ?tab=membership', () => {
     const { container } = renderPage(connectedWalletContext, '/wallet?tab=membership')
     expect(container.querySelector('.membership-section')).toBeTruthy()
-    // The Membership panel renders its own "Your Roles" / "Membership" headings.
-    expect(screen.getByRole('heading', { name: /your roles/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Membership' })).toBeInTheDocument()
   })
 
   it('does not render a duplicate in-page section title', () => {
@@ -324,7 +327,7 @@ describe('WalletPage — Settings tab', () => {
     const summaries = Array.from(
       container.querySelectorAll('.settings-section .acc__summary')
     ).map((el) => el.textContent)
-    expect(summaries).toContain('Testnet tokens hidden · Zero balances hidden')
+    expect(summaries).toContain('Testnet tokens hidden, zero balances hidden')
     expect(summaries).toContain('All categories')
     // Menu density (spec 081) states its current value in the header like every other card.
     expect(summaries).toContain('Comfortable')
@@ -420,38 +423,87 @@ describe('WalletPage — Recovery tab deep links', () => {
   })
 })
 
+describe('WalletPage — encryption key in the iOS app', () => {
+  it.each([['passkey', false], ['injected', true]])('%s session: registering offered = %s', (loginMethod, offered) =>
+    inIosApp(async () => {
+      renderPage({ ...connectedWalletContext, signer: {}, provider: {}, loginMethod }, '/wallet?tab=security#encryption-key')
+      const heading = screen.getByRole('button', { name: /^encryption key(?! phrase)/i })
+      const card = document.getElementById(heading.getAttribute('aria-controls'))
+      expect(await within(card).findByText('Not registered')).toBeInTheDocument() // the fact stays
+      expect(within(card).queryByRole('button', { name: /register encryption key/i }) !== null).toBe(offered)
+      expect(within(card).queryAllByText(/a passkey cannot unlock Bitcoin, private wagers/)).toHaveLength(offered ? 0 : 1)
+      expect(within(card).queryByText(/derived from your/) !== null).toBe(offered)
+      fireEvent.click(heading) // folded, it shows its summary
+      expect(heading).toHaveTextContent(offered ? /Not initialized/ : /Not available in this app/)
+      expect(heading.textContent.includes('Not registered')).toBe(offered) // the warning badge
+    }))
+})
+
 // B-038: a first key is made only when the member says this is their first time.
 describe('WalletPage — creating a first encryption key', () => {
-  // The deep link scrolls to its card on a timer, which these tests outlive; jsdom cannot scroll.
-  beforeEach(() => {
-    Element.prototype.scrollIntoView = vi.fn()
-  })
-  afterEach(() => {
-    delete Element.prototype.scrollIntoView
-  })
-
-  const ask = async () => {
+  const ask = async (extra = {}, title = /first time/i) => {
     registerKeyNow.mockReset().mockRejectedValueOnce(
-      Object.assign(new Error('no key here'), { name: 'EncryptionUnavailable', code: 'not-found', canCreate: true })
+      Object.assign(new Error('no key here'), { name: 'EncryptionUnavailable', code: 'not-found', canCreate: true, ...extra })
     )
     renderPage({ ...connectedWalletContext, signer: {} }, '/wallet?tab=security#encryption-key')
     fireEvent.click(await screen.findByRole('button', { name: /register encryption key/i }))
-    return screen.findByRole('dialog', { name: /first time/i })
+    return screen.findByRole('dialog', { name: title })
   }
+
+  it.each([
+    ['later-passkey', /not the one your account was made with.*second, different one/i],
+    ['no-mark', /provider did not tell us.*do not create a key here/i],
+    [null, null],
+  ])('says why the answer may be no (%s)', async (doubt, says) => {
+    const sheet = await ask({ doubt })
+    if (says) expect(sheet).toHaveTextContent(says)
+    else expect(sheet).not.toHaveTextContent(/do not create a key here/i)
+  })
+
+  // B-040: for a passkey that makes its account's key the question is a different one.
+  it('a passkey that makes the key gets its own question, alone, and only a yes goes on', async () => {
+    const about = [{ code: 'passkey-key-asked' }, /use the key your passkey makes/i]
+    const sheet = await ask(...about)
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    fireEvent.click(within(sheet).getByRole('button', { name: /i use another key/i }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(registerKeyNow).toHaveBeenCalledTimes(1)
+
+    registerKeyNow.mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'EncryptionUnavailable', canCreate: true, ...about[0] }))
+    fireEvent.click(screen.getByRole('button', { name: /register encryption key/i }))
+    const again = await screen.findByRole('dialog', { name: about[1] })
+    registerKeyNow.mockResolvedValueOnce({ alreadyRegistered: false })
+    fireEvent.click(within(again).getByRole('button', { name: /use my passkey.s key/i }))
+    await waitFor(() => expect(registerKeyNow).toHaveBeenLastCalledWith({ createSeed: true, allowElsewhere: false }))
+  })
 
   it('asks, and "used it before" creates nothing', async () => {
     const sheet = await ask()
     fireEvent.click(within(sheet).getByRole('button', { name: /used it before/i }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(registerKeyNow).toHaveBeenCalledTimes(1)
-    expect(registerKeyNow).toHaveBeenLastCalledWith({ createSeed: false })
+    expect(registerKeyNow).toHaveBeenLastCalledWith({ createSeed: false, allowElsewhere: false })
   })
 
   it('"First time" creates it', async () => {
     const sheet = await ask()
     registerKeyNow.mockResolvedValueOnce({ alreadyRegistered: false })
     fireEvent.click(within(sheet).getByRole('button', { name: /create my key/i }))
-    await waitFor(() => expect(registerKeyNow).toHaveBeenLastCalledWith({ createSeed: true }))
+    await waitFor(() => expect(registerKeyNow).toHaveBeenLastCalledWith({ createSeed: true, allowElsewhere: false }))
+  })
+
+  it('a different key on another network is registered here only if the member says so', async () => {
+    registerKeyNow.mockReset().mockRejectedValueOnce(
+      Object.assign(new Error('Another encryption key is registered on Polygon.'), { canAllowElsewhere: true })
+    )
+    renderPage({ ...connectedWalletContext, signer: {} }, '/wallet?tab=security#encryption-key')
+    fireEvent.click(await screen.findByRole('button', { name: /register encryption key/i }))
+    const sheet = await screen.findByRole('dialog', { name: /register this key here/i })
+    expect(sheet).toHaveTextContent('Another encryption key is registered on Polygon.')
+    expect(registerKeyNow).toHaveBeenCalledTimes(1)
+    registerKeyNow.mockResolvedValueOnce({ alreadyRegistered: false })
+    fireEvent.click(within(sheet).getByRole('button', { name: /register it here/i }))
+    await waitFor(() => expect(registerKeyNow).toHaveBeenLastCalledWith({ createSeed: false, allowElsewhere: true }))
   })
 
   it('a key known to exist elsewhere is explained, with no offer to create one', async () => {

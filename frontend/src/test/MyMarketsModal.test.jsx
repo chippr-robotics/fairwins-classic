@@ -25,6 +25,13 @@ vi.mock('../hooks/useWagerActivity', () => ({
   useWagerActivityOptional: () => wagerActivityCtx
 }))
 
+// The acceptance flow has its own tests; here only what My Wagers does once it succeeds matters.
+vi.mock('../components/fairwins/MarketAcceptanceModal', () => ({
+  default: ({ marketId, onAccepted }) => (
+    <button type="button" onClick={() => onAccepted(marketId)}>Accept lands</button>
+  ),
+}))
+
 // Mock hooks
 vi.mock('../hooks', () => ({
   useWallet: vi.fn(() => ({
@@ -75,6 +82,7 @@ vi.mock('../hooks/useEncryption', () => ({
 
 import { useWallet, useWeb3 } from '../hooks'
 import { useLazyMarketDecryption } from '../hooks/useEncryption'
+import { incompleteError, INCOMPLETE_SENTENCE } from './fixtures/frameTransactions'
 
 describe('MyMarketsModal', () => {
   const mockOnClose = vi.fn()
@@ -1379,6 +1387,179 @@ describe('MyMarketsModal', () => {
       await user.click(screen.getByRole('tab', { name: /created/i }))
       expect(await screen.findByText('Wager five on Base')).toBeInTheDocument()
       expect(await screen.findByText('Wager five on Arbitrum')).toBeInTheDocument()
+    })
+  })
+
+  describe('an incomplete outcome (spec 126)', () => {
+    const me = '0x1234567890123456789012345678901234567890'
+    const other = '0xABCDEF1234567890ABCDEF1234567890ABCDEF12'
+    const passkey = (sendCalls) => {
+      useWallet.mockReturnValue({ isConnected: true, account: me, chainId: 63 })
+      useWeb3.mockReturnValue({ signer: null, loginMethod: 'passkey', sendCalls, chainId: 63, isCorrectNetwork: true, switchNetwork: vi.fn() })
+    }
+
+    const claim = async (sendCalls) => {
+      passkey(sendCalls)
+      const user = userEvent.setup()
+      const won = {
+        id: '42', description: 'Won Wager', creator: me, opponent: other, participants: [me, other],
+        status: 'resolved', marketType: 'friend', winner: me, paid: false, chainId: 63,
+        endDate: new Date(Date.now() - 3_600_000).toISOString(),
+      }
+      await act(async () => {
+        renderWithProviders(<MyMarketsModal isOpen onClose={mockOnClose} friendMarkets={[won]} />, {
+          uiContext: { ...defaultUIContext, showNotification: vi.fn() },
+          walletContext: { ...defaultWalletContext, loginMethod: 'passkey', sendCalls, chainId: 63 },
+        })
+      })
+      await user.click(screen.getByRole('tab', { name: /history/i }))
+      await user.click(await screen.findByRole('button', { name: /^claim$/i }))
+      return user
+    }
+
+    it('claims once', async () => {
+      const sendCalls = vi.fn().mockRejectedValue(incompleteError())
+      const user = await claim(sendCalls)
+      await waitFor(() => expect(sendCalls).toHaveBeenCalledTimes(1))
+      await waitFor(() => {
+        const again = screen.queryByRole('button', { name: /^claim$/i })
+        expect(again === null || again.disabled).toBe(true)
+      })
+      const again = screen.queryByRole('button', { name: /^claim$/i })
+      if (again) await user.click(again) // EITHER-WAY: gone or inert; the count below is the claim
+      expect(sendCalls).toHaveBeenCalledTimes(1)
+    })
+
+    it('offers no claim in the detail view either', async () => {
+      const sendCalls = vi.fn().mockRejectedValue(incompleteError())
+      const user = await claim(sendCalls)
+      await waitFor(() => expect(sendCalls).toHaveBeenCalledTimes(1))
+      await user.click(screen.getByText('Won Wager'))
+      expect(await screen.findByText('Back to list')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /claim/i })).toBeNull()
+      expect(screen.getAllByText(INCOMPLETE_SENTENCE).length).toBeGreaterThan(0)
+    })
+
+    // B-054: a gasless request still kept on this device is asked about by the same button.
+    const unanswered = () => Object.assign(incompleteError(), { resumable: true })
+
+    it('keeps the claim button for an unanswered request the same button can check', async () => {
+      const sendCalls = vi.fn().mockRejectedValue(unanswered())
+      const user = await claim(sendCalls)
+      await waitFor(() => expect(sendCalls).toHaveBeenCalledTimes(1))
+      await user.click(await screen.findByRole('button', { name: /^claim$/i }))
+      await waitFor(() => expect(sendCalls).toHaveBeenCalledTimes(2))
+    })
+
+    it('keeps the claim retry after an ordinary failure', async () => {
+      const sendCalls = vi.fn().mockRejectedValue(new Error('the node refused it'))
+      const user = await claim(sendCalls)
+      await waitFor(() => expect(sendCalls).toHaveBeenCalledTimes(1))
+      await user.click(await screen.findByRole('button', { name: /^claim$/i }))
+      await waitFor(() => expect(sendCalls).toHaveBeenCalledTimes(2))
+    })
+
+    const resolve = async (sendCalls, options) => {
+      passkey(sendCalls)
+      const user = userEvent.setup()
+      const active = {
+        id: '8', description: 'Either Bet', creator: me, opponent: other, participants: [me, other],
+        resolutionType: 0, status: 'active', marketType: 'friend', tradingEndTime: Date.now() - 86_400_000, chainId: 63,
+      }
+      await act(async () => {
+        renderWithProviders(<MyMarketsModal isOpen onClose={mockOnClose} friendMarkets={[active]} />, options)
+      })
+      await user.click(screen.getByRole('tab', { name: /created/i }))
+      await user.click(await screen.findByRole('button', { name: /^resolve$/i }))
+      await user.click(await screen.findByText(/Draw — both parties refunded/i))
+      await user.click(screen.getByRole('button', { name: 'Continue' }))
+      const confirm = screen.getByRole('button', { name: 'Confirm Resolution' })
+      await user.click(confirm)
+      return { user, confirm }
+    }
+
+    it('reads the wagers again as soon as a resolution lands, before Done is pressed', async () => {
+      const refresh = vi.fn()
+      const sendCalls = vi.fn().mockResolvedValue({ txHash: '0x' + 'a'.repeat(64) })
+      await resolve(sendCalls, { friendMarketsContext: { ...defaultFriendMarketsContext, refresh } })
+      expect(await screen.findByRole('button', { name: 'Done' })).toBeInTheDocument()
+      expect(refresh).toHaveBeenCalledTimes(1)
+    })
+
+    describe('reads the wagers again once', () => {
+      const day = 86_400_000
+      const offer = {
+        id: '9', description: 'Open Offer', participants: [me, other], resolutionType: 0,
+        marketType: 'friend', status: 'pending_acceptance', chainId: 63,
+        acceptanceDeadline: Date.now() + day, tradingEndTime: Date.now() + 2 * day,
+      }
+      const openRow = async (market, tab) => {
+        const refresh = vi.fn()
+        const sendCalls = vi.fn().mockResolvedValue({ txHash: '0x' + 'a'.repeat(64) })
+        passkey(sendCalls)
+        const user = userEvent.setup()
+        await act(async () => {
+          renderWithProviders(<MyMarketsModal isOpen onClose={mockOnClose} friendMarkets={[market]} />, {
+            friendMarketsContext: { ...defaultFriendMarketsContext, refresh },
+          })
+        })
+        await user.click(screen.getByRole('tab', { name: tab }))
+        return { user, refresh, sendCalls }
+      }
+
+      it('an offer is accepted', async () => {
+        const { user, refresh } = await openRow({ ...offer, creator: other, opponent: me }, /participating/i)
+        await user.click(await screen.findByRole('button', { name: /^view offer$/i }))
+        expect(refresh).not.toHaveBeenCalled()
+        await user.click(await screen.findByRole('button', { name: 'Accept lands' }))
+        expect(refresh).toHaveBeenCalledTimes(1)
+      })
+
+      it('an offer is withdrawn', async () => {
+        const { user, refresh, sendCalls } = await openRow({ ...offer, creator: me, opponent: other }, /created/i)
+        await user.click(await screen.findByText('Open Offer'))
+        await user.click(await screen.findByRole('button', { name: /withdraw offer/i }))
+        await waitFor(() => expect(sendCalls).toHaveBeenCalledTimes(1))
+        await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+      })
+
+      it.each([
+        ['created', me, other, /created/i],
+        ['participating', other, me, /participating/i],
+      ])('a stake is reclaimed from the %s list', async (_list, creator, opponent, tab) => {
+        const unresolved = { ...offer, description: 'Unresolved', creator, opponent, status: 'pending_resolution', tradingEndTime: Date.now() - 9 * day }
+        const { user, refresh, sendCalls } = await openRow(unresolved, tab)
+        await user.click(await screen.findByText('Unresolved'))
+        await user.click(await screen.findByRole('button', { name: /refund|reclaim/i }))
+        await waitFor(() => expect(sendCalls).toHaveBeenCalledTimes(1))
+        await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+      })
+    })
+
+    it('resolves once', async () => {
+      const sendCalls = vi.fn().mockRejectedValue(incompleteError())
+      const { user, confirm } = await resolve(sendCalls)
+      expect(await screen.findByText(INCOMPLETE_SENTENCE)).toBeInTheDocument()
+      expect(confirm).toBeDisabled()
+      await user.click(confirm)
+      expect(sendCalls).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps Confirm usable for an unanswered request the same button can check', async () => {
+      const sendCalls = vi.fn().mockRejectedValue(Object.assign(incompleteError(), { resumable: true }))
+      const { user, confirm } = await resolve(sendCalls)
+      expect(await screen.findByText(INCOMPLETE_SENTENCE)).toBeInTheDocument()
+      expect(confirm).toBeEnabled()
+      await user.click(confirm)
+      await waitFor(() => expect(sendCalls).toHaveBeenCalledTimes(2))
+    })
+
+    it('keeps the resolution retry and text after an ordinary failure', async () => {
+      const sendCalls = vi.fn().mockRejectedValue(new Error('the node refused it'))
+      const { user } = await resolve(sendCalls)
+      expect(await screen.findByText('the node refused it')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Confirm Resolution' }))
+      await waitFor(() => expect(sendCalls).toHaveBeenCalledTimes(2))
     })
   })
 })

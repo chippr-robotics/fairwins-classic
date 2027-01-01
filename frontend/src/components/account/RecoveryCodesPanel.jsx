@@ -1,5 +1,7 @@
 import { useState, useCallback } from 'react'
 import PropTypes from 'prop-types'
+import { NATIVE_CAPABILITIES } from '../../lib/native/runtime'
+import NativeCapabilityNotice from '../native/NativeCapabilityNotice'
 import AccordionSection from './AccordionSection'
 import { useOpenChallengeCodeVault } from '../../hooks/useOpenChallengeCodeVault'
 import '../fairwins/FriendMarketsModal.css'
@@ -14,7 +16,7 @@ import '../fairwins/OpenChallengeModal.css'
  * migration and the existing unlock (one wallet signature) is preserved.
  */
 export default function RecoveryCodesPanel({ defaultOpen = false }) {
-  const { canUse, recoverCodes, busy } = useOpenChallengeCodeVault()
+  const { canUse, passkeyGap, recoverCodes, busy, someLocked } = useOpenChallengeCodeVault()
   const [entries, setEntries] = useState(null) // null = not unlocked yet
   const [error, setError] = useState(null)
   const [copiedCode, setCopiedCode] = useState(null)
@@ -41,6 +43,16 @@ export default function RecoveryCodesPanel({ defaultOpen = false }) {
   if (!canUse) {
     body = (
       <p className="fm-hint">Sign in to recover the open-challenge codes you saved on this device.</p>
+    )
+  } else if (passkeyGap) {
+    body = (
+      <>
+        <NativeCapabilityNotice capability={NATIVE_CAPABILITIES.PASSKEY_PRF} />
+        <p className="fm-hint">
+          This app cannot keep a copy of a code, or open one. When you create an open challenge here, save its
+          four words yourself.
+        </p>
+      </>
     )
   } else if (entries == null) {
     body = (
@@ -113,7 +125,14 @@ export default function RecoveryCodesPanel({ defaultOpen = false }) {
       <p className="section-description">
         Recover the four-word codes for open challenges you created and backed up on this device.
       </p>
-      <div className="fm-form">{body}</div>
+      <div className="fm-form">
+        {body}
+        {entries != null && someLocked && (
+          <p className="fm-hint" role="status">
+            Some codes saved here are locked with an encryption key this browser cannot open. They are kept.
+          </p>
+        )}
+      </div>
     </AccordionSection>
   )
 }

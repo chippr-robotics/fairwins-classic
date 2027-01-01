@@ -21,7 +21,7 @@
 .market-detail {
   background: var(--surface-color, var(--bg-secondary));
   border: 1px solid var(--border-color);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   color: var(--text-primary);
   display: flex;
   flex-direction: column;
@@ -42,23 +42,23 @@
   justify-content: space-between;
 }
 .market-detail-header h3 {
-  font-size: 1.05rem;
+  font-size: 1rem;
   margin: 0;
 }
 .market-detail-close {
   background: transparent;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: var(--text-primary);
   cursor: pointer;
+  min-height: 44px;
+  min-width: 44px;
   padding: 0.3rem 0.7rem;
 }
 .market-detail-category {
   color: var(--text-secondary);
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   margin: 0;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
 }
 
 .market-detail-outcomes {
@@ -72,8 +72,9 @@
 .market-detail-outcome {
   align-items: center;
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   display: flex;
+  flex-wrap: wrap;
   gap: 0.6rem;
   justify-content: space-between;
   padding: 0.55rem 0.7rem;
@@ -91,9 +92,11 @@
 }
 .market-detail-buy,
 .market-detail-sell {
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   font-weight: 600;
+  min-height: 44px;
+  min-width: 44px;
   padding: 0.35rem 0.8rem;
 }
 .market-detail-buy {
@@ -109,12 +112,15 @@
 .market-detail-buy:disabled,
 .market-detail-sell:disabled {
   cursor: default;
+}
+/* The Buy fill is re-pointed to the disabled pair by index.css; only the outlined Sell needs to dim itself. */
+.market-detail-sell:disabled {
   opacity: 0.5;
 }
 
 .market-detail-closed {
   background: var(--bg-tertiary);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 0.6rem 0.75rem;
 }
 .market-detail-closed p {

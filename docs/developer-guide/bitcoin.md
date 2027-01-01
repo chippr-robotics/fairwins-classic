@@ -41,8 +41,26 @@ Normative contracts live in `specs/061-bitcoin-transactions/contracts/`:
 - **Address rotation.** Fresh receive address per request (never repeated);
   the persisted ledger is a cache — gap-limit-20 discovery rebuilds addresses
   and the never-decreasing cursor in any browser that holds the account's
-  master seed. The seed itself does **not** travel yet: its wrapped copy is in
-  one browser (see `passkey-accounts.md`, B-038).
+  master seed. The seed does not travel by itself: its wrapped copy is in one
+  browser until the member restores it from the 28-word phrase. The exception is
+  an account whose first passkey makes the seed (B-040), which opens the same
+  wallet wherever that passkey syncs (see `passkey-accounts.md`).
+- **One ledger per seed (B-041).** `account:network` is the ledger of the wallet
+  last opened here, stamped with its `seedId`; another seed's is parked at
+  `account:network:<seedId>`. `ledgerStore().forSeed` swaps them on unlock. An
+  entry from before this is carried over only when the open seed derives the
+  same address at the same index; the rest waits under `unattributed` for the
+  seed that owns it, so nothing is dropped and no address is issued twice. A
+  ledger that cannot be read is refused and left alone, and the wallet does not open.
+- **A send is on record before it is broadcast (B-042).** `pendingSends.js` keeps the
+  transaction id on this device until it confirms or the network has not known it for
+  10 minutes. It outlives a reload, and warns before an encryption key switch while a
+  send is on its way. It is only a warning: writing it can never stop a send.
+- **"Not known" is not "failed".** `tx_not_found` can mean not arrived yet, replaced or
+  evicted, and the transaction may still be mined. After 10 minutes the wallet releases
+  the coins and stops calling the send pending. If the network sees it again, it is
+  pending again and takes its coins back: another send with them would replace it. It never invites the member to resend.
+  Any other 404 says nothing about the transaction.
 - **Stamps fail-safe.** A coin is spendable only when positively verified
   stamp-free. Degraded/unavailable Stamps recognition ⇒ coins classify
   `unverified` and are protected (excluded from sends and spendable balance,

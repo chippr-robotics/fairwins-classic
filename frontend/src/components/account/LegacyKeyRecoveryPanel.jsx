@@ -41,6 +41,7 @@ import {
   sweepAllAssets,
 } from '../../lib/recovery/legacyKeys'
 import { readSession } from '../../connectors/passkey'
+import { nativeCapability, NATIVE_CAPABILITIES } from '../../lib/native/runtime'
 import { suggestWords, applySuggestion, currentWord, unknownWordsIn } from '../../lib/recovery/bip39Suggest'
 import './LegacyKeyRecoveryPanel.css'
 
@@ -112,7 +113,10 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
   // always reflects the CURRENT session — a memo keyed on deps.readSession alone
   // went stale across sign-in/out and account switches.
   const sessionCredentialId = (deps.readSession ?? readSession)()?.credentialId || null
-  const biometricAvailable = loginMethod === 'passkey' && Boolean(sessionCredentialId)
+  const biometricAvailable =
+    loginMethod === 'passkey' &&
+    Boolean(sessionCredentialId) &&
+    nativeCapability(NATIVE_CAPABILITIES.PASSKEY_PRF).state === 'available'
   const [protectMode, setProtectMode] = useState('passkey') // 'passkey' | 'passphrase'
 
   // Save-to-address-book state (on the SAVED screen).
@@ -322,7 +326,7 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
       })
       setOutcomes(results)
       setPhase('idle')
-      const anyFail = results.some((r) => r.status === 'failed')
+      const anyFail = results.some((r) => r.status === 'failed' || r.status === 'uncertain')
       if (!anyFail) setStep('done')
     } catch (e) {
       setPhase('idle')
@@ -378,7 +382,13 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
           <li key={`${o.asset.symbol}-${i}`} className={`lkr-outcome lkr-outcome--${o.status}`}>
             <span className="lkr-outcome__sym">{o.asset.symbol}</span>
             <span className="lkr-outcome__status">
-              {o.status === 'sent' ? '✓ sent' : o.status === 'skipped' ? 'skipped' : `failed${o.error ? ` — ${o.error}` : ''}`}
+              {o.status === 'sent'
+                ? '✓ sent'
+                : o.status === 'skipped'
+                  ? 'skipped'
+                  : o.status === 'uncertain'
+                    ? o.error
+                    : `failed${o.error ? ` — ${o.error}` : ''}`}
             </span>
           </li>
         ))}
@@ -792,14 +802,16 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
               <button type="button" className="btn" onClick={closeWizard} disabled={busy}>
                 {outcomes && outcomes.length ? 'Close' : 'Do this later'}
               </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={busy || !destTarget || !quote || quote.holdings.length === 0 || noNativeForGas}
-                onClick={doSweep}
-              >
-                {phase === 'sweeping' ? 'Transferring…' : 'Transfer all'}
-              </button>
+              {!outcomes?.some((o) => o.status === 'uncertain') && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busy || !destTarget || !quote || quote.holdings.length === 0 || noNativeForGas}
+                  onClick={doSweep}
+                >
+                  {phase === 'sweeping' ? 'Transferring…' : 'Transfer all'}
+                </button>
+              )}
             </div>
           </div>
         )}

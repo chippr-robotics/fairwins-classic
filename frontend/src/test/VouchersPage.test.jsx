@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 // Mock the data hooks so we can render VouchersPage deterministically (spec 026).
@@ -22,6 +22,7 @@ import { useWallet } from '../hooks/useWalletManagement'
 import { useVouchers } from '../hooks/useVouchers'
 import { getCurrentDocument } from '../utils/legalDocs'
 import VouchersPage from '../pages/VouchersPage'
+import { announceSettled } from '../lib/relay/sentIntent'
 
 function renderPage(initialEntries = ['/vouchers']) {
   return render(
@@ -55,7 +56,7 @@ describe('VouchersPage (spec 026)', () => {
     renderPage()
     expect(screen.getByRole('heading', { name: /Membership Vouchers/i })).toBeInTheDocument()
     expect(screen.getByRole('note', { name: /privacy/i })).toBeInTheDocument()
-    expect(screen.getByText(/pseudonymity, not cryptographic anonymity/i)).toBeInTheDocument()
+    expect(screen.getByText(/transfer stays visible/i)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /Buy a voucher/i })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /Redeem a voucher/i })).toBeInTheDocument()
     // All four tiers are offered.
@@ -67,6 +68,16 @@ describe('VouchersPage (spec 026)', () => {
     expect(screen.getByText(/Gift to address/i)).toBeInTheDocument()
     // Flush the initial vouchers load so the effect's state update is settled.
     await waitFor(() => expect(screen.getByText(/don’t have any vouchers to redeem/i)).toBeInTheDocument())
+  })
+
+  it('re-reads the held vouchers when the notice settles a request (B-054)', async () => {
+    const listMyVouchers = vi.fn().mockResolvedValue([])
+    useVouchers.mockReturnValue({ ...baseVouchers, listMyVouchers })
+    renderPage()
+    await waitFor(() => expect(listMyVouchers).toHaveBeenCalled())
+    const before = listMyVouchers.mock.calls.length
+    await act(async () => announceSettled({ action: 'redeemVoucher', chainId: 137 }, 'executed'))
+    expect(listMyVouchers.mock.calls.length).toBeGreaterThan(before)
   })
 
   it('tells the user when they have no vouchers to redeem', async () => {
@@ -214,7 +225,7 @@ describe('VouchersPage (spec 026)', () => {
   it('shows an honest "not available on this network" notice when the voucher is undeployed', () => {
     useVouchers.mockReturnValue({ ...baseVouchers, voucherAvailable: false })
     renderPage()
-    expect(screen.getByText(/aren’t available on this network yet/i)).toBeInTheDocument()
+    expect(screen.getByText(/aren’t available on this network/i)).toBeInTheDocument()
   })
 
   it('keeps a disconnected visitor here with a connect prompt instead of bouncing them to landing', () => {

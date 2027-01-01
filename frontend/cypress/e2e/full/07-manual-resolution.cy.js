@@ -80,7 +80,7 @@ function createWager(config = {}) {
   // block that used to uncheck it was a no-op guarded by `if (length > 0)`, so it silently did
   // nothing while the spec read as though it controlled encryption. (#1028)
 
-  cy.get('.fm-btn-primary', { timeout: 10000 }).should('not.be.disabled').click()
+  cy.get('[role="dialog"] .fm-btn-primary', { timeout: 10000 }).should('not.be.disabled').click()
 
   cy.contains('Wager Created', { timeout: 60000 }).should('exist')
 
@@ -415,10 +415,15 @@ describe('Manual Resolution', () => {
     resolveWithOutcome('Pass')
     // resolveWithOutcome already polls wagerInfo until status === Resolved (3) — the chain fact.
 
-    // And it shows up as resolved in History immediately, with no extra wait beyond that.
+    // And History lists it, because the app read the list again when the resolution landed. Closing and
+    // reopening My Wagers restarts its 30 s timed refresh, so a wait under 30 s cannot be satisfied by
+    // that. The wait covers the app's own limit for one read of every network (20 s).
+    cy.contains('.mm-sub-modal button', /^done$/i, { timeout: 20000 }).click()
+    cy.get('.mm-close-btn[aria-label="Close modal"]').click()
+    cy.get('.my-markets-modal').should('not.exist')
     cy.openMyWagers('history')
-    cy.get('.mm-panel, [role="tabpanel"]', { timeout: 10000 })
-      .find('.status-resolved, :contains("Resolved")', { timeout: 10000 })
+    cy.get('.mm-panel', { timeout: 10000 })
+      .find('.status-resolved, :contains("Resolved")', { timeout: 25000 })
       .should('have.length.greaterThan', 0)
   })
 

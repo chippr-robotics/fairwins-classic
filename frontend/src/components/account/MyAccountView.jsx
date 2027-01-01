@@ -25,7 +25,7 @@ import './MyAccountView.css'
  * acting account; the active card carries the portfolio total). Bottom half:
  * ONE of three views of the selected account — Portfolio (the default),
  * Activity (the ledger feed), or Stats (tiles + P&L chart + breakdowns) —
- * driven by `?view=` so each is deep-linkable (the PayTransferPanel idiom).
+ * driven by `?view=` so each is deep-linkable (the TradeSection idiom).
  * The switcher is WalletPage's bottom icon bar on mobile and the tab strip
  * here on desktop; exactly one is visible at any width (the strip hides
  * ≤768px in CSS, SectionIconNav renders only ≤768px).
@@ -232,18 +232,18 @@ function MyAccountView() {
       )}
 
       <div className="my-account-sticky" ref={stickyRef}>
-        <AccountCardsCarousel activeTotalUsd={activeTotalUsd} />
+        <AccountCardsCarousel activeTotalUsd={activeTotalUsd} withoutBitcoin={Boolean(portfolio.bitcoinLocked)} />
 
-        {/* Desktop view switcher (the pt-tabs idiom); hidden ≤768px where
+        {/* Desktop view switcher (the shared section tabs); hidden ≤768px where
             WalletPage's bottom icon bar carries the same three views. */}
-        <div className="my-account-tabs" role="tablist" aria-label="Account views">
+        <div className="my-account-tabs section-tabs" role="tablist" aria-label="Account views">
           {ACCOUNT_VIEWS.map((v) => (
             <button
               key={v.id}
               type="button"
               role="tab"
               aria-selected={view === v.id}
-              className={`my-account-tab ${view === v.id ? 'active' : ''}`}
+              className={`section-tab ${view === v.id ? 'active' : ''}`}
               onClick={() => setView(v.id)}
             >
               {v.label}

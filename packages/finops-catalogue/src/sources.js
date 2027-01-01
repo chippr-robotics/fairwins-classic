@@ -45,7 +45,7 @@ const VENDOR = 3600 // vendor APIs with hourly-or-worse granularity
 const DAILY_ISH = 6 * 3600 // BigQuery billing export: lags hours, is billable to query
 
 /**
- * The 8 FeeRouter services (spec 060). These are generated rather than hand-listed so that the id,
+ * The FeeRouter services (spec 060; `hashperp.open` is spec 124 and is the one NOT read). These are generated rather than hand-listed so that the id,
  * the label and the on-chain service id cannot drift apart — the gate cross-checks this set against
  * the contracts and against the frontend FEE_SERVICES table.
  *
@@ -60,9 +60,41 @@ const FEE_SERVICES = [
   { id: 'fee-bridge-transfer', serviceLabel: 'bridge.transfer', label: 'Bridge — transfer fee', chains: [POLYGON] },
   { id: 'fee-liquidity-deposit', serviceLabel: 'liquidity.deposit', label: 'Supply — liquidity deposit fee', chains: [POLYGON] },
   { id: 'fee-perps-hl-builder', serviceLabel: 'perps.hyperliquid.builder', label: 'Perps — Hyperliquid builder fee', chains: [POLYGON] },
+  // spec 124. REGISTERED, NOT READ — and the reason is structural, not a missing endpoint. Every
+  // service above is charged THROUGH the FeeRouter in USDC and announces itself with `FeeCharged`.
+  // This one is charged in the chain's NATIVE COIN by the member's own HashPerpAccount, straight to
+  // `feeRouter.treasury()`; the router is read for the rate and the payee and emits nothing. The
+  // `feeRouter` collector would scan for an event that cannot exist and report a confident 0.
+  // The record of what was taken is `HashPerpAccount.OpenRequested(…, fee, treasury)`, one event per
+  // member account, on chains (61/63) the exporter holds no provider for — and on Mordor the coin is
+  // a testnet coin with no value, which must never be summed into a revenue line.
+  {
+    id: 'fee-hashperp-open',
+    serviceLabel: 'hashperp.open',
+    label: 'Hashprice — open fee (native coin)',
+    planned:
+      'REGISTERED, NOT READ. The `hashperp.open` FeeRouter service (spec 124) prices the fee a member pays when ' +
+      'requesting a HashPerp position: floor(notional x bps), in the chain\'s native coin (METC on Mordor, ETC on ' +
+      'Ethereum Classic), sent by the member\'s own HashPerpAccount directly to the FeeRouter treasury. The rate is ' +
+      '0 bps at launch and the cap is 250. It is NOT a FeeRouter `FeeCharged` amount and NOT USDC, so no collector ' +
+      'here can read it: the facts live in each account\'s `OpenRequested` event. Shown as not-yet-read and excluded ' +
+      'from every total; promoting it means a native-coin collector over the factory\'s accounts on Ethereum Classic.',
+  },
 ]
 
-const feeSources = FEE_SERVICES.map(({ id, serviceLabel, label, chains }) => ({
+const feeSources = FEE_SERVICES.map(({ id, serviceLabel, label, chains, planned: plannedMeaning }) => plannedMeaning ? {
+  id,
+  kind: 'revenue',
+  status: 'planned',
+  label,
+  metric: null,
+  collector: 'none',
+  serviceLabel,
+  interval: DAILY_ISH,
+  credential: null,
+  docs: 'finops-operations.md#planned-sources',
+  meaning: plannedMeaning,
+} : ({
   id,
   kind: 'revenue',
   status: 'live',
@@ -550,6 +582,69 @@ const vendors = [
       'surprise (research R7). No revenue entry pairs with it: the module carries no fee, no referral, no ' +
       'payee env, so C2b has nothing to claim. Gateway request volume shows in gateway-upstream-usage ' +
       'under the news upstream label.',
+  },
+  {
+    id: 'espn-sports-api',
+    kind: 'cost',
+    status: 'live',
+    label: 'ESPN sports API',
+    metric: 'fairwins_finops_cost_usd_total',
+    unit: 'USD',
+    basis: 'modelled',
+    collector: 'flatSubscription', // keyless public API, no billing API — the declared plan IS the model
+    interval: VENDOR,
+    credential: null,
+    docs: 'finops-operations.md#sports-sources-cost',
+    meaning:
+      'The play-by-play source behind the relay-gateway live game views (spec 115): ESPN\'s public site API, ' +
+      'read by the gateway (scoreboard cached >= 10 s, summary >= 5 s, single-flight) so upstream load is a ' +
+      'function of games being viewed, never of members. Keyless and on NO service agreement: the modelled ' +
+      'figure is $0 by declared plan rate, and the entry exists so the dependency is VISIBLE — if ESPN ever ' +
+      'prices, restricts or reshapes the API, this line is where the change lands rather than a surprise. ' +
+      'No revenue entry pairs with it: the module carries no fee, no referral, no payee env, so C2b has ' +
+      'nothing to claim. Gateway request volume shows in gateway-upstream-usage under the sports upstream label.',
+  },
+  {
+    id: 'polymarket-sports-feed',
+    kind: 'cost',
+    status: 'live',
+    label: 'Polymarket sports feed',
+    metric: 'fairwins_finops_cost_usd_total',
+    unit: 'USD',
+    basis: 'modelled',
+    collector: 'flatSubscription', // keyless public WebSocket, no billing API — the declared plan IS the model
+    interval: VENDOR,
+    credential: null,
+    docs: 'finops-operations.md#sports-sources-cost',
+    meaning:
+      'The live score/clock source behind the relay-gateway live game views (spec 115): the venue\'s public ' +
+      'sports WebSocket, held as ONE upstream connection by the gateway (opened on the first request, closed ' +
+      'after five idle minutes). Keyless and on NO service agreement: $0 by declared plan rate, catalogued so ' +
+      'the dependency is VISIBLE — a provider with a service agreement is added later behind the same seam, ' +
+      'and this line is where that change lands. No revenue entry pairs with it (no fee, no payee env). It is ' +
+      'distinct from the venue\'s trading API the Predict surface already uses.',
+  },
+  {
+    id: 'ufc-fight-data',
+    kind: 'cost',
+    status: 'live',
+    label: 'UFC fight data',
+    metric: 'fairwins_finops_cost_usd_total',
+    unit: 'USD',
+    basis: 'modelled',
+    collector: 'flatSubscription', // keyless public JSON, no billing API — the declared plan IS the model
+    interval: VENDOR,
+    credential: null,
+    docs: 'finops-operations.md#sports-sources-cost',
+    meaning:
+      'The per-round figures and official result source behind the relay-gateway FIGHT view (spec 115 slice 3): ' +
+      'UFC\'s own public live JSON (event cards and per-fight round figures), read by the gateway only for fights ' +
+      'being viewed (final fights and cards are read once and kept; a bounded id probe finds new cards, because the ' +
+      'source has no index). Keyless and on NO service agreement: $0 by declared plan rate, catalogued so the ' +
+      'dependency is VISIBLE — if the source prices, restricts or reshapes the API, this line is where it lands. The ' +
+      'fight view itself ships switched off (SPORTS_FIGHT_ENABLED) until a live card has been observed; the entry is ' +
+      'live because the code path exists and its source is read when the switch is on. No revenue entry pairs with it ' +
+      '(no fee, no payee env). Gateway request volume shows in gateway-upstream-usage under the sports upstream label.',
   },
   {
     id: 'gateway-upstream-usage',

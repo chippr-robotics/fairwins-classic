@@ -385,7 +385,7 @@ Cypress.Commands.add('assertActiveAccount', (address) => {
   const short = `${address.slice(0, 6)}`
   /*
    * SCROLL TO THE TOP FIRST. The account button lives in a POSITION:FIXED header
-   * (HeaderBar.css:2). Callers routinely arrive here having scrolled — cy.registerEncryptionKeyViaUI
+   * (Header.css). Callers routinely arrive here having scrolled — cy.registerEncryptionKeyViaUI
    * scrollIntoView()s a control far down the Recovery accordion — and Cypress then refuses the
    * click with "not visible because its ancestor has `position: fixed` CSS property and it is
    * overflowed by other elements". That is what failed 02-membership's `before all` hook, taking
@@ -502,13 +502,13 @@ Cypress.Commands.add('verifyNetwork', (expectedChainId = Number(Cypress.env('NET
 })
 
 /*
- * WAGERS_PATH, inlined from src/config/appNav.js:74.
+ * WAGERS_PATH, inlined from src/config/appNav.js.
  *
  * Deliberately NOT imported: appNav.js -> config/tenant.js imports the Vite virtual module
  * `virtual:tenant`, and the Cypress preprocessor has no plugin that can resolve it — importing it
  * fails the whole spec bundle. src/test/ guards the real value; this is a copy under test.
  */
-const WAGERS_PATH = '/wallet?tab=paytransfer&view=wagers'
+const WAGERS_PATH = '/app?mode=wager'
 
 /*
  * Resolution-type labels, from FriendMarketsModal.jsx RESOLUTION_TYPE_LABELS. Keyed by the numeric
@@ -533,19 +533,14 @@ const RESOLUTION_TYPE_LABELS = {
  */
 Cypress.Commands.add('selectResolutionType', (type) => {
   const label = RESOLUTION_TYPE_LABELS[type] || type
-  cy.contains('[role="radiogroup"] [role="radio"]', label, { timeout: 10000 })
+  cy.contains('[role="dialog"] [role="radiogroup"] [role="radio"]', label, { timeout: 10000 })
     .click({ force: true })
     .should('have.attr', 'aria-checked', 'true')
 })
 
 /**
- * Visit the wager surface.
- *
- * Spec 073 moved wager creation off `/fairwins` (which still exists and renders HomeScreen) to
- * Finance > Transfer > Wagers. Every quick-action card — Friends Decide, Oracle Settles, Make an
- * Offer, My Wagers — is rendered by Dashboard, and Dashboard is mounted ONLY by PayTransferPanel
- * under `?view=wagers`. Specs that kept visiting /fairwins were asking a page that had stopped
- * hosting those controls to produce them.
+ * Visit the wager surface: the Wager mode of Payments (spec 127). The mode is in the URL because the
+ * default one is a device preference.
  */
 Cypress.Commands.add('visitWagers', () => {
   cy.visit(WAGERS_PATH)
@@ -576,14 +571,14 @@ Cypress.Commands.add('navigateAndVerify', (path, urlPattern) => {
  * @param {'oneVsOne'|'oracle'|'offer'} type
  */
 Cypress.Commands.add('openCreateWagerModal', (type = 'oneVsOne') => {
-  const buttonMap = {
-    oneVsOne: /friends decide|1v1|create wager/i,
-    oracle: /oracle settles/i,
-    offer: /make an offer/i,
+  const titles = {
+    oneVsOne: 'Friends Decide (1v1)',
+    oracle: 'Oracle Settles (1v1)',
+    offer: 'Make an Offer',
   }
 
-  const pattern = buttonMap[type] || buttonMap.oneVsOne
-  cy.contains('button, [role="button"]', pattern, { timeout: 10000 })
+  // The card, not any button: the open-challenge form on the same page has its own "Create wager".
+  cy.contains('.quick-action-card', titles[type] || titles.oneVsOne, { timeout: 10000 })
     .should('be.visible')
     .click({ force: true })
 
@@ -681,6 +676,27 @@ Cypress.Commands.add('enterAmountViaKeypad', (baseId, amount) => {
       const want = text === '' ? '0' : text
       expect(digits, `keypad ${baseId} should show ${want}`).to.contain(want)
     })
+})
+
+/**
+ * Fill Payments ▸ Pay and open its confirm step. Say which account to act as before calling this.
+ *
+ * @param {string} to
+ * @param {string|number} amount
+ * @param {string} [asset]  a symbol, matched exactly; the network's stablecoin is the default
+ */
+Cypress.Commands.add('reviewPayment', ({ to, amount, asset }) => {
+  const pay = 'section[aria-label="Pay"]'
+  if (asset) {
+    cy.get(`${pay} .uas-trigger`, { timeout: 40000 }).should('be.enabled').click()
+    // Not `.uas-search` + first(): the search matches network names as well as symbols.
+    cy.contains('.uas-popover [role="option"] .uas-sym', new RegExp(`^${asset}$`), { timeout: 20000 }).click()
+    cy.get(`${pay} .uas-trigger`).should('contain.text', asset)
+  }
+  cy.get('#pay-to', { timeout: 20000 }).clear().type(to, { delay: 0 })
+  cy.enterAmountViaKeypad('pay-amount', amount)
+  cy.contains(`${pay} button`, /^Pay$/, { timeout: 20000 }).should('be.enabled').click()
+  cy.get('[data-testid="pay-confirm"]', { timeout: 20000 }).should('be.visible')
 })
 
 /**
@@ -1181,7 +1197,7 @@ Cypress.Commands.add('createWagerViaUI', (cfg = {}) => {
     const end = new Date(Date.now() + 5 * 24 * 3600 * 1000)
     const p2 = (n) => String(n).padStart(2, '0')
     const dtl = `${end.getFullYear()}-${p2(end.getMonth() + 1)}-${p2(end.getDate())}T${p2(end.getHours())}:${p2(end.getMinutes())}`
-    cy.get('.fm-stat-tiles', { timeout: 10000 }).contains('button', /ends/i).click()
+    cy.get('[role="dialog"] .fm-stat-tiles', { timeout: 10000 }).contains('button', /ends/i).click()
     cy.get('.stm-input', { timeout: 10000 }).clear().type(dtl)
     cy.get('.stm-dialog').contains('button', /^set$/i).click()
     /*
@@ -1416,7 +1432,7 @@ Cypress.Commands.add('createPrivateWagerViaUI', (cfg = {}) => {
     const end = new Date(Date.now() + 5 * 24 * 3600 * 1000)
     const p2 = (n) => String(n).padStart(2, '0')
     const dtl = `${end.getFullYear()}-${p2(end.getMonth() + 1)}-${p2(end.getDate())}T${p2(end.getHours())}:${p2(end.getMinutes())}`
-    cy.get('.fm-stat-tiles', { timeout: 10000 }).contains('button', /ends/i).click()
+    cy.get('[role="dialog"] .fm-stat-tiles', { timeout: 10000 }).contains('button', /ends/i).click()
     cy.get('.stm-input', { timeout: 10000 }).clear().type(dtl)
     cy.get('.stm-dialog').contains('button', /^set$/i).click()
     // Leave the encryption toggle ON (do NOT uncheck).

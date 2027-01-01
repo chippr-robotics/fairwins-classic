@@ -13,6 +13,8 @@ import {
   DexProvider,
   PriceProvider
 } from '../contexts'
+import { inIosApp } from './native/support/iosApp'
+import { incompleteError, INCOMPLETE_SENTENCE } from './fixtures/frameTransactions'
 
 // The exposed oracle resolution tabs (Chainlink Data Feed / Functions / UMA) are
 // gated by VITE_ORACLE_MODELS, which constants/wagerDefaults reads ONCE at module
@@ -46,6 +48,7 @@ vi.mock('../hooks', () => {
     useWallet: () => ({
       isConnected: mockWalletState.isConnected,
       account: mockWalletState.account,
+      loginMethod: mockWalletState.loginMethod,
       signer: mockSigner
     }),
     useWeb3: () => ({
@@ -252,6 +255,7 @@ describe('FriendMarketsModal', () => {
     localStorage.clear()
     mockWalletState.isConnected = true
     mockWalletState.account = '0x1234567890123456789012345678901234567890'
+    mockWalletState.loginMethod = undefined
     mockWeb3State.isCorrectNetwork = true
 
     // Avoid provider creation errors during tests
@@ -270,6 +274,15 @@ describe('FriendMarketsModal', () => {
       expect(screen.getByRole('button', { name: /how encryption works/i })).toBeInTheDocument()
     })
 
+    it.each([['passkey', true], ['injected', false]])('in the iOS app, a %s session is stopped before the form: %s', (loginMethod, stopped) =>
+      inIosApp(() => {
+        mockWalletState.loginMethod = loginMethod
+        renderWithProviders(<FriendMarketsModal {...defaultProps} />)
+        expect(screen.queryByRole('button', { name: /create wager/i }) === null).toBe(stopped)
+        expect(screen.queryByText(/a passkey cannot unlock Bitcoin, private wagers/) !== null).toBe(stopped)
+        expect(screen.queryByText(/An open challenge does not need this/) !== null).toBe(stopped)
+      }))
+
     it('collapses the whole encryption explainer behind one disclosure, keeping the badge visible', async () => {
       const user = userEvent.setup()
       renderWithProviders(<FriendMarketsModal {...defaultProps} />)
@@ -280,16 +293,16 @@ describe('FriendMarketsModal', () => {
       expect(screen.getByText(/End-to-End Encrypted/i)).toBeInTheDocument()
       // …but the explainer body (hint + field breakdown) is hidden until expanded.
       expect(screen.queryByText(/Only participants can decrypt/i)).not.toBeInTheDocument()
-      expect(screen.queryByText(/Bet description & terms/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Description, terms and wager metadata/i)).not.toBeInTheDocument()
 
       await user.click(toggle)
       expect(toggle).toHaveAttribute('aria-expanded', 'true')
       expect(await screen.findByText(/Only participants can decrypt/i)).toBeInTheDocument()
-      expect(screen.getByText(/Bet description & terms/i)).toBeInTheDocument()
+      expect(screen.getByText(/Description, terms and wager metadata/i)).toBeInTheDocument()
 
       await user.click(toggle)
       expect(toggle).toHaveAttribute('aria-expanded', 'false')
-      expect(screen.queryByText(/Bet description & terms/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Description, terms and wager metadata/i)).not.toBeInTheDocument()
     })
 
     it('surfaces a truthful error and blocks submit when the opponent has no published encryption key (research R1)', async () => {
@@ -1136,6 +1149,37 @@ describe('FriendMarketsModal', () => {
       expect(screen.queryByText(/they cannot take a side/i)).not.toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'About: Arbitrator Address' }))
       expect(screen.getByRole('note')).toHaveTextContent(/they cannot take a side/i)
+    })
+  })
+
+  describe('an incomplete outcome (spec 126)', () => {
+    const submit = async (onCreate) => {
+      renderWithProviders(<FriendMarketsModal {...defaultProps} onCreate={onCreate} />)
+      await userEvent.type(screen.getByLabelText(/what's the bet/i, { selector: 'input' }), 'Rain tomorrow')
+      await userEvent.type(screen.getByLabelText(/opponent address/i), '0xabcdef1234567890123456789012345678901234')
+      const button = screen.getByRole('button', { name: /create wager/i })
+      await userEvent.click(button)
+      return button
+    }
+
+    it('creates once, and a changed input releases it', async () => {
+      const onCreate = vi.fn().mockRejectedValue(incompleteError())
+      const button = await submit(onCreate)
+      expect(await screen.findByText(INCOMPLETE_SENTENCE)).toBeInTheDocument()
+      expect(button).toBeDisabled()
+      await userEvent.click(button)
+      expect(onCreate).toHaveBeenCalledTimes(1)
+      await userEvent.type(screen.getByLabelText(/what's the bet/i, { selector: 'input' }), '!')
+      expect(button).toBeEnabled()
+    })
+
+    it('keeps the retry and the text of an ordinary failure', async () => {
+      const onCreate = vi.fn().mockRejectedValue(new Error('the node refused it'))
+      const button = await submit(onCreate)
+      expect(await screen.findByText('the node refused it')).toBeInTheDocument()
+      expect(button).toBeEnabled()
+      await userEvent.click(button)
+      await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(2))
     })
   })
 })

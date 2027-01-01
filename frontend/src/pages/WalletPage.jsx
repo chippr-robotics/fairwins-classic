@@ -12,7 +12,6 @@ import { ROLES, ROLE_INFO } from '../contexts/RoleContext'
 import { hasRegisteredKey } from '../utils/keyRegistryService'
 import TradeSection from '../components/fairwins/TradeSection'
 import EarnPanel from '../components/earn/EarnPanel'
-import PayTransferPanel from '../components/wallet/PayTransferPanel'
 import CollectiblesPanel from '../components/collectibles/CollectiblesPanel'
 import PredictPanel from '../components/predict/PredictPanel'
 import CustodyPanel from '../components/custody/CustodyPanel'
@@ -33,6 +32,10 @@ import AddressBookPanel from '../components/account/AddressBookPanel'
 import CallsignPanel from '../components/account/CallsignPanel'
 import BackupPanel from '../components/account/BackupPanel'
 import AccordionGroup from '../components/account/AccordionGroup'
+import FirstKeyDoubt from '../components/account/FirstKeyDoubt'
+import { ASK_ABOUT_PASSKEY_KEY } from '../lib/passkey/passkeyKey'
+import PasskeyKeyQuestion from '../components/account/PasskeyKeyQuestion'
+import EncryptionPhrasePanel from '../components/account/EncryptionPhrasePanel'
 import AccordionSection from '../components/account/AccordionSection'
 import ActionSheet from '../components/account/ActionSheet'
 import NetworkPanel from '../components/account/NetworkPanel'
@@ -49,6 +52,8 @@ import {
   TAB_ALIASES,
 } from '../config/appNav'
 import { accordionSectionForHash } from '../config/navSearchIndex'
+import { NATIVE_CAPABILITIES, passkeyKeyGap } from '../lib/native/runtime'
+import NativeCapabilityNotice from '../components/native/NativeCapabilityNotice'
 import { collectiblesGatewayUrl } from '../lib/collectibles/gatewayClient'
 import { predictGatewayUrl } from '../lib/predict/predictClient'
 import PremiumPurchaseModal from '../components/ui/PremiumPurchaseModal'
@@ -79,8 +84,7 @@ const SETTINGS_HASH_ALIASES = {
 // hosts the panels and reads `?tab=` to pick one. WALLET_TABS is the flat list
 // used for deep-link/alias resolution and for the active tab's heading label.
 // (Account / Membership / Network / Settings are reached from the account button;
-// 'custody' is surfaced to users as "Protect" and 'paytransfer' as "Transfer" —
-// the ids stay stable so saved links keep resolving, spec 067 FR-002.)
+// 'custody' is surfaced to users as "Protect". The retired Transfer tab redirects, see WalletRoute.)
 const WALLET_TABS = [
   { id: 'account', label: 'Account' },
   { id: 'membership', label: 'Membership' },
@@ -91,7 +95,6 @@ const WALLET_TABS = [
   { id: 'trade', label: 'Trade' },
   { id: 'collectibles', label: 'Collect' },
   { id: 'predict', label: 'Predict' },
-  { id: 'paytransfer', label: 'Transfer' },
   { id: 'custody', label: 'Protect' },
   { id: 'addressbook', label: 'Address Book' },
   { id: 'reports', label: 'Reporting' },
@@ -108,9 +111,7 @@ const WALLET_TABS = [
 // Spec 073 (FR-009). The Apps nav group collapsed to the single mini-app catalog entry, and both
 // apps that used to live in it are packages now: `?tab=tokens` and `?tab=clearpath` REDIRECT to
 // `/apps/token-mint` (T027) and `/apps/clearpath` (T029) via TAB_REDIRECTS below, so saved deep
-// links land where the feature actually lives. Wagers is absent from both maps and is NOT a
-// package: it moved into the Transfer section as `?tab=paytransfer&view=wagers`, and the legacy
-// `/wagers` route redirects there from App.jsx. This map must stay in parity with the copy in
+// links land where the feature actually lives. This map must stay in parity with the copy in
 // components/nav/AppNavDrawer.jsx.
 
 /**
@@ -144,6 +145,8 @@ const POLYMARKET_CATEGORY_OPTIONS = [
 function WalletPage() {
   const { address, isConnected, provider, signer, loginMethod, openConnectModal } = useWallet()
   const isPasskey = loginMethod === 'passkey'
+  // This app build cannot open the encryption key of a passkey account (spec 102).
+  const passkeyGap = passkeyKeyGap(loginMethod)
   const { showModal, hideModal } = useModal()
   const { roles, hasRole } = useWalletRoles()
   /*
@@ -244,6 +247,7 @@ function WalletPage() {
   const [keyError, setKeyError] = useState(null)
   // The ACCOUNT the question is about, so an answer can never apply to another one.
   const [confirmFirstKey, setConfirmFirstKey] = useState(null)
+  const [confirmElsewhere, setConfirmElsewhere] = useState(null) // { account, message }
 
 
   const handleOpenPurchaseModal = () => {
@@ -272,7 +276,7 @@ function WalletPage() {
     }
   }, [address, provider])
 
-  const handleRegisterKey = useCallback(async ({ createSeed = false } = {}) => {
+  const handleRegisterKey = useCallback(async ({ createSeed = false, allowElsewhere = false } = {}) => {
     // registerKeyNow derives the account's encryption keys and AWAITS the on-chain registration,
     // login-method agnostic: a passkey submits through the smart account (sendCalls / one WebAuthn
     // ceremony), a classic wallet signs the register tx. Awaiting it — rather than the old
@@ -285,8 +289,9 @@ function WalletPage() {
     setKeyRegisterLoading(true)
     setKeyError(null)
     setConfirmFirstKey(null)
+    setConfirmElsewhere(null)
     try {
-      await registerKeyNow({ createSeed })
+      await registerKeyNow({ createSeed, allowElsewhere })
       // Confirm against the registry so the flip to "Registered" reflects on-chain truth. A passkey
       // UserOp can take a moment to include, so poll briefly before reporting.
       let registered = await hasRegisteredKey(address, provider)
@@ -301,7 +306,9 @@ function WalletPage() {
     } catch (err) {
       if (err.canCreate && !createSeed) {
         // Nothing we can read says a key exists, which is not proof. Only the member knows.
-        setConfirmFirstKey(address)
+        setConfirmFirstKey({ account: address, passkeyKey: err.code === ASK_ABOUT_PASSKEY_KEY, doubt: err.doubt })
+      } else if (err.canAllowElsewhere) {
+        setConfirmElsewhere({ account: address, message: err.message })
       } else if (err.name === 'EncryptionUnavailable') {
         setKeyError(err.message)
       } else if (err.message.includes('rejected') || err.message.includes('denied') || err.name === 'CeremonyCancelled') {
@@ -412,9 +419,8 @@ function WalletPage() {
           {!isConnected ? (
             <div className="connect-section">
               <div className="connect-prompt">
-                <div className="connect-icon" aria-hidden="true">{'\uD83D\uDD17'}</div>
-                <h3>Connect Your Wallet</h3>
-                <p>Sign in with a passkey or connect your Web3 wallet to access all features, manage your membership, and create wagers.</p>
+                <h3>Connect your wallet</h3>
+                <p>Sign in with a passkey or connect a wallet to continue.</p>
 
                 {/* Spec 045 FR-001: no inline connector list \u2014 every entry
                     point opens the ONE shared connect surface. */}
@@ -442,10 +448,8 @@ function WalletPage() {
                     <MyAccountView />
 
                     {hasRole(ROLES.ADMIN) && (
-                      <div className="section admin-section">
-                        <h3>Administration</h3>
-                        <p className="section-description">Manage roles and permissions for users</p>
-                        <button onClick={handleNavigateToAdmin} className="admin-panel-btn">Role Management</button>
+                      <div className="admin-section">
+                        <button onClick={handleNavigateToAdmin} className="admin-panel-btn">Open admin console</button>
                       </div>
                     )}
                   </div>
@@ -463,11 +467,6 @@ function WalletPage() {
                   </div>
                 )}
 
-                {activeTab === 'paytransfer' && (
-                  <div className="paytransfer-section" role="tabpanel">
-                    <PayTransferPanel />
-                  </div>
-                )}
 
                 {activeTab === 'custody' && (
                   <div className="custody-section" role="tabpanel">
@@ -485,54 +484,48 @@ function WalletPage() {
 
                 {activeTab === 'membership' && (
                   <div className="membership-section" role="tabpanel">
-                    <CallsignPanel />
-                    <div className="section">
-                      <h3>Your Roles</h3>
-                      {roles.length > 0 ? (
-                        <div className="user-roles-list">
-                          {roles.map(role => {
-                            const roleInfo = ROLE_INFO[role]
-                            return (
-                              <div key={role} className="user-role-item">
-                                <div className="role-header">
-                                  <span className="role-badge">{roleInfo?.name || role}</span>
-                                  {roleInfo?.premium && <span className="premium-badge">Premium</span>}
-                                </div>
-                                <p className="role-desc">{roleInfo?.description || 'No description'}</p>
-                              </div>
-                            )
-                          })}
-                        </div>
-                      ) : (
-                        <div className="no-roles-message">
-                          <p>You don't have any roles yet. Get a membership to create and accept wagers.</p>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="section">
-                      <h3>Membership</h3>
+                    <section aria-labelledby="membership-title">
+                      <h3 id="membership-title" className="section-title">Membership</h3>
                       {membershipUnknown ? (
                         <div className="membership-inactive">
                           <p>
-                            Your membership could not be read right now, so this may be out of
-                            date. It is not a sign that you have none — check back in a moment.
+                            Your membership could not be read right now. That does not mean you have
+                            none; check back in a moment.
                           </p>
-                          <button onClick={handleOpenPurchaseModal} className="get-roles-btn">View Membership</button>
+                          <button onClick={handleOpenPurchaseModal} className="get-roles-btn">View membership</button>
                         </div>
                       ) : membershipActive ? (
                         <div className="membership-active">
                           <div className="membership-status-badge active">Active</div>
-                          <p>You have access to create and accept P2P wagers.</p>
+                          <p>You can create and accept wagers.</p>
                           <button onClick={handleOpenPurchaseModal} className="renew-btn">Renew / Upgrade</button>
                         </div>
                       ) : (
                         <div className="membership-inactive">
-                          <p>Get access to create and accept encrypted P2P wagers with friends.</p>
+                          <p>A membership lets you create and accept wagers.</p>
                           <button onClick={handleOpenPurchaseModal} className="get-roles-btn">Get Membership</button>
                         </div>
                       )}
-                    </div>
+                    </section>
+
+                    {roles.length > 0 && (
+                      <section aria-labelledby="membership-roles-title">
+                        <h3 id="membership-roles-title">Your roles</h3>
+                        <ul className="user-roles-list">
+                          {roles.map(role => {
+                            const roleInfo = ROLE_INFO[role]
+                            return (
+                              <li key={role} className="user-role-item">
+                                <span className="role-badge">{roleInfo?.name || role}</span>
+                                {roleInfo?.description && <p className="role-desc">{roleInfo.description}</p>}
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      </section>
+                    )}
+
+                    <CallsignPanel onUpgrade={handleOpenPurchaseModal} />
                   </div>
                 )}
 
@@ -549,9 +542,7 @@ function WalletPage() {
                         line, so the tab opens as a scannable list rather than a stack of fully
                         expanded panels; one section is open at a time, and every consequential
                         or destructive action confirms in a bottom sheet. */}
-                    <p className="security-section__intro">
-                      Everything that protects your access to this account. Open a section to see or change it.
-                    </p>
+                    <h2 className="section-title">Recovery</h2>
                     <AccordionGroup openId={hashOpenSection}>
                       {/* Data backup — encrypted backup/restore of device-local data (spec 032). */}
                       <BackupPanel />
@@ -574,14 +565,16 @@ function WalletPage() {
                             ? 'Registered on-chain'
                             : isInitialized
                               ? 'Derived on this device'
-                              : 'Not initialized'
+                              : passkeyGap
+                                ? 'Not available in this app'
+                                : 'Not initialized'
                         }
-                        badge={keyRegistered === false ? 'Not registered' : null}
+                        badge={keyRegistered === false && !passkeyGap ? 'Not registered' : null}
                         badgeTone="warn"
                       >
                         <p className="section-description">
-                          Your encryption key allows you to send and receive encrypted wagers. It is derived from
-                          {isPasskey ? ' your passkey' : ' your wallet signature'} and registered on-chain.
+                          Your encryption key allows you to send and receive encrypted wagers.
+                          {!passkeyGap && ` It is derived from your ${isPasskey ? 'passkey' : 'wallet signature'} and registered on-chain.`}
                         </p>
 
                         <div className="key-status-card">
@@ -599,6 +592,7 @@ function WalletPage() {
                           </div>
                         </div>
 
+                        {passkeyGap && <NativeCapabilityNotice capability={NATIVE_CAPABILITIES.PASSKEY_PRF} />}
                         {keyError && (
                           <div className="key-error" role="alert">
                             {keyError}
@@ -614,7 +608,7 @@ function WalletPage() {
                             {keyCheckLoading ? 'Checking...' : 'Check Status'}
                           </button>
 
-                          {!keyRegistered && (
+                          {!keyRegistered && !passkeyGap && (
                             <button
                               onClick={() => handleRegisterKey()}
                               className="key-action-btn primary"
@@ -625,7 +619,7 @@ function WalletPage() {
                           )}
                         </div>
                         <ActionSheet
-                          open={Boolean(address) && confirmFirstKey === address}
+                          open={Boolean(address) && confirmFirstKey?.account === address && !confirmFirstKey.passkeyKey}
                           onClose={() => setConfirmFirstKey(null)}
                           title="Is this your first time?"
                         >
@@ -633,9 +627,10 @@ function WalletPage() {
                             This browser holds no encryption key for this account, and we found no sign of one
                             elsewhere. We cannot see every use, such as a Bitcoin wallet you opened on another device.
                           </p>
+                          <FirstKeyDoubt doubt={confirmFirstKey?.doubt} />
                           <p>
-                            If you have used Bitcoin, backup or private wagers with this account before, go back to
-                            that device or browser. A new key opens a different, empty Bitcoin wallet and cannot
+                            If you have used Bitcoin, backup or private wagers with this account before, restore your
+                            key under Encryption key phrase, or go back to that device or browser. A new key opens a different, empty Bitcoin wallet and cannot
                             read your earlier data.
                           </p>
                           <div className="key-actions">
@@ -647,8 +642,35 @@ function WalletPage() {
                             </button>
                           </div>
                         </ActionSheet>
+                        <PasskeyKeyQuestion
+                          open={Boolean(address) && confirmFirstKey?.account === address && confirmFirstKey.passkeyKey}
+                          onClose={() => setConfirmFirstKey(null)}
+                          onUse={() => handleRegisterKey({ createSeed: true })}
+                        />
+                        <ActionSheet
+                          open={Boolean(address) && confirmElsewhere?.account === address}
+                          onClose={() => setConfirmElsewhere(null)}
+                          title="Register this key here?"
+                        >
+                          <p>{confirmElsewhere?.message}</p>
+                          <p>
+                            If you register it, other members on this network lock private terms with the key in this
+                            browser. Keys on other networks do not change. To open terms from every network, keep all
+                            your keys saved.
+                          </p>
+                          <div className="key-actions">
+                            <button type="button" className="key-action-btn secondary" onClick={() => setConfirmElsewhere(null)}>
+                              Not now
+                            </button>
+                            <button type="button" className="key-action-btn primary" onClick={() => handleRegisterKey({ allowElsewhere: true })}>
+                              Register it here
+                            </button>
+                          </div>
+                        </ActionSheet>
                       </AccordionSection>
 
+                      {/* B-041: the way that key moves to another device. Passkey sessions only. */}
+                      <EncryptionPhrasePanel key={address} />
                       <RecoveryCodesPanel />
                     </AccordionGroup>
                   </div>
@@ -660,9 +682,7 @@ function WalletPage() {
                         list of COLLAPSED cards: each states its current value in the header, so
                         the whole tab scans in one screen and the member opens only what they
                         came for. One card is open at a time. */}
-                    <p className="settings-section__intro">
-                      How this app looks and behaves. Open a card to change it.
-                    </p>
+                    <h2 className="section-title">Settings</h2>
                     <AccordionGroup openId={hashOpenSection}>
                       {/* Each preference panel supplies its own card header + summary. */}
                       <HomePreferencesPanel />

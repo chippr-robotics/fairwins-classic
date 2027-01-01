@@ -33,6 +33,7 @@ import TradeTokenSelect from './TradeTokenSelect'
 import TokenNewsCard from '../news/TokenNewsCard'
 import { isFeatureEnabled } from '../../config/tenant'
 import './TradePanel.css'
+import { isIncompleteOutcome } from '../../lib/chains/receiptOutcome'
 
 // Price impact bands used to color the trade summary, mirroring the thresholds
 // mainstream V3 clients use to warn a trader.
@@ -366,6 +367,12 @@ function TradePanel() {
     } catch (err) {
       console.error('Trade error:', err)
       setError(err.message || 'Transaction failed')
+      // Spec 126 — part of it may have taken effect: one tap must not send it again.
+      if (isIncompleteOutcome(err)) {
+        setAmount('')
+        setQuote(null)
+        refreshLegBalances()
+      }
     }
   }
 
@@ -378,10 +385,6 @@ function TradePanel() {
   if (!isConnected) {
     return (
       <div className="trade-panel">
-        <div className="trade-header">
-          <h2>Trade</h2>
-          <p className="trade-subtitle">Trade across every supported network</p>
-        </div>
         <div className="trade-empty">
           <p>Connect your wallet to start trading.</p>
         </div>
@@ -395,10 +398,6 @@ function TradePanel() {
   if (options.length === 0) {
     return (
       <div className="trade-panel">
-        <div className="trade-header">
-          <h2>Trade</h2>
-          <p className="trade-subtitle">Trading is unavailable</p>
-        </div>
         <div className="trade-empty">
           <p>
             {dexProvider
@@ -441,32 +440,20 @@ function TradePanel() {
         : null
 
   const feeBadge = isVault
-    ? { className: 'trade-badge-proposal', text: 'Multisig proposal' }
+    ? { className: '', text: 'Multisig proposal' }
     : isLegacy
-      ? { className: 'trade-badge-fee', text: 'Network fee applies' }
+      ? { className: '', text: 'Network fee applies' }
       : passkeySponsored
-        ? { className: 'trade-badge-gasless', text: '⚡ Gasless · sponsored' }
-        : { className: 'trade-badge-fee', text: 'Network fee applies' }
+        ? { className: 'trade-terms-gasless', text: 'Sponsored — no network fee' }
+        : { className: '', text: 'Network fee applies' }
 
   return (
     <div className="trade-panel">
-      <div className="trade-header">
-        <div className="trade-title-row">
-          <h2>Trade</h2>
-          <div className="trade-title-tags">
-            {/* The rail this order takes — sponsored, member-paid, or a multisig
-                proposal. Stated up front, before any amount is entered. */}
-            <span className={`trade-badge ${feeBadge.className}`}>{feeBadge.text}</span>
-            <span className="trade-venue" title={`Routing via ${providerName} on ${pairNetworkName}`}>
-              {providerName}
-            </span>
-          </div>
-        </div>
-        {/* No subtitle. It claimed "best execution" — a phrase with a regulatory meaning nobody
-            here is measuring — and then restated the venue badge beside it, which names the
-            provider on the ticket and again on the pair. Which network a pair trades on is on the
-            pair itself, and the switch notice below says so when it matters. */}
-      </div>
+      {/* The rail this order takes — sponsored, member-paid, or a multisig proposal. Stated up
+          front, before any amount is entered. The venue is named once, under the ticket. */}
+      <p className="trade-terms">
+        <span className={feeBadge.className}>{feeBadge.text}</span>
+      </p>
 
       {/* What the member needs to know about THIS order before placing it. The
           account itself is switched app-wide from the wallet menu, so the ticket
@@ -475,7 +462,7 @@ function TradePanel() {
       {isLegacy && (
         <p className="trade-note" role="note">
           Orders sign with your recovered account&apos;s key on {pairNetworkName}. You pay the
-          network fee — recovered accounts aren&apos;t gasless.
+          network fee.
         </p>
       )}
       {isVault && (
@@ -514,7 +501,7 @@ function TradePanel() {
       <div className="trade-order-grid">
         <div className="trade-field">
           <span className="trade-field-label">
-            <label htmlFor="trade-order-type">Order Type</label>
+            <label htmlFor="trade-order-type">Order type</label>
             <InfoTip label="About order types" className="trade-info">
               Buy receives {wnativeSymbol} for {pairStableSymbol}; Sell does the reverse.
               Both stay on {pairNetworkName} — the network of the pair you picked.
@@ -544,7 +531,7 @@ function TradePanel() {
 
         <div className="trade-field">
           <span className="trade-field-label">
-            <label htmlFor="trade-price-type">Price Type</label>
+            <label htmlFor="trade-price-type">Price type</label>
             <InfoTip label="About price types" className="trade-info">
               Market fills at the best routed price within your slippage tolerance.
               Limit fills at your price or better, or not at all — orders don’t rest
@@ -571,7 +558,7 @@ function TradePanel() {
         {priceType === 'limit' && (
           <div className="trade-field">
             <label className="trade-field-label" htmlFor="trade-limit-price">
-              Limit Price ({symbolOf(toToken)} per {symbolOf(fromToken)})
+              Limit price ({symbolOf(toToken)} per {symbolOf(fromToken)})
             </label>
             <input
               id="trade-limit-price"
@@ -587,12 +574,9 @@ function TradePanel() {
           </div>
         )}
 
-        <div className="trade-field">
-          <span className="trade-field-label">Term</span>
-          <span className="trade-field-static">
-            {priceType === 'limit' ? 'Fill at limit or cancel' : 'Immediate'}
-          </span>
-        </div>
+        {priceType === 'limit' && (
+          <p className="trade-field-note">Fills at your price or better, or cancels.</p>
+        )}
       </div>
 
       {isPerpsOrder && (
@@ -654,7 +638,7 @@ function TradePanel() {
         {/* Receive leg — pinned to the pay leg's network (one pool, one chain). */}
         <div className="trade-leg">
           <div className="trade-leg-top">
-            <label>You receive</label>
+            <span>You receive</span>
             <span className="trade-balance">Balance: {renderBalance(toToken)}</span>
           </div>
           <div className="trade-leg-body">
@@ -672,7 +656,7 @@ function TradePanel() {
           <p className="trade-leg-network">
             {receiveOptions.length === 0
               ? `No other token trades against ${symbolOf(fromToken)} on ${pairNetworkName}.`
-              : `On ${pairNetworkName} — a pair lives on one network.`}
+              : pairNetworkName}
           </p>
         </div>
       </div>
@@ -776,8 +760,7 @@ function TradePanel() {
         <>
           <p className="trade-switch-note" role="note">
             This pair trades on {pairNetworkName} and your wallet is on {walletNetworkName}.
-            Switch networks to place the order — the price above is quoted from{' '}
-            {pairNetworkName} liquidity either way.
+            Switch networks to place the order.
           </p>
           <button
             type="button"
@@ -828,7 +811,6 @@ function TradePanel() {
 
       <div className="trade-footer">
         <div className="trade-attribution" title={`${providerName} — Uniswap V3 protocol`}>
-          <span className="trade-attribution-dot" aria-hidden="true" />
           {poweredBy} on {pairNetworkName}
         </div>
         <div className="trade-links">

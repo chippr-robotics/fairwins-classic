@@ -1,7 +1,9 @@
 import { useState, useRef, useCallback, useMemo } from 'react'
+import { throwUnlessSettled } from './relayOutcome'
 import { purchaseRoleWithStablecoin, checkApprovalNeeded, checkApprovalNeededForAddress, resolveMembershipIntentParams } from '../utils/blockchainService'
 import { ensureKeyRegistered } from '../utils/keyRegistryService'
 import { useGaslessWrite } from '../lib/relay/useGaslessWrite'
+import { isIncompleteOutcome } from '../lib/chains/receiptOutcome'
 
 /**
  * Spec 022 — Membership Purchase Progress Indicator.
@@ -82,8 +84,16 @@ export function usePurchaseFlow(deps = {}) {
   const registerKeyFn = deps.ensureKeyRegistered || ensureKeyRegistered
 
   const [steps, setSteps] = useState([])
-  const [status, setStatus] = useState('idle') // idle | running | succeeded | proposed | failed
+  const [status, setStatus] = useState('idle') // idle | running | succeeded | proposed | paid | failed
   const [keyRegOutcome, setKeyRegOutcome] = useState(null) // null | success | skipped | failed | unavailable
+  // Spec 126: a step's frame transaction may have taken effect in part. No retry from here.
+  const [incompleteOutcome, setIncompleteOutcome] = useState(false)
+  const incompleteRef = useRef(false)
+  // B-054: unconfirmed, and kept on this device. The only thing offered then is a CHECK, which never
+  // signs or sends; `restart` is what follows once nothing is left to check.
+  const [resumable, setResumable] = useState(false)
+  const [restart, setRestart] = useState(false)
+  const checkRef = useRef(null) // the relayed request the pay step made: which write, which arguments
 
   const paramsRef = useRef(null)
   const [purchaseReceipt, setPurchaseReceipt] = useState(null)
@@ -188,6 +198,8 @@ export function usePurchaseFlow(deps = {}) {
       return
     }
     setStatus('running')
+    setResumable(false)
+    setRestart(false)
     try {
       // One ceremony serves the whole run — including a retry that resumes at 'sign' or 'register'.
       if (p.acting && typeof p.getActingSigner === 'function') await ensureActingSigner()
@@ -224,8 +236,9 @@ export function usePurchaseFlow(deps = {}) {
           // basis (and therefore the price), which is a different answer for a different account.
           const ip = await resolveMembershipIntentParams(signerForRun(), p.roleName, p.tier, p.action, p.termsHash)
           const tx = p.action === 'upgrade' ? upgradeTx : (p.action === 'extend' ? extendTx : purchaseTx)
+          checkRef.current = { action: p.action, ip }
           const result = await tx.run(ip)
-          if (result?.error) throw result.error
+          throwUnlessSettled(result)
           receipt = result
         }
         setPurchaseReceipt(receipt)
@@ -278,10 +291,52 @@ export function usePurchaseFlow(deps = {}) {
       setKeyRegOutcome(wasNew ? 'success' : 'skipped')
       setStatus('succeeded')
     } catch (err) {
+      incompleteRef.current = isIncompleteOutcome(err) && !err.resumable
+      setIncompleteOutcome(incompleteRef.current)
+      setResumable(Boolean(err?.resumable))
+      setRestart(Boolean(err?.notSent || err?.cancelled))
       markFailed(err?.message || 'Step failed')
       setStatus('failed')
     }
   }, [registerKeyFn, updateStep, markFailed, ensureActingSigner, purchaseTx, upgradeTx, extendTx])
+
+  /** "Check this request": asks about the request the pay step made. It never signs or sends. */
+  const checkRequest = useCallback(async () => {
+    const p = paramsRef.current
+    const made = checkRef.current
+    if (!p || !made) return
+    setStatus('running')
+    updateStep('pay', { state: 'active', failureReason: null })
+    try {
+      if (p.acting && typeof p.getActingSigner === 'function') await ensureActingSigner()
+      const tx = made.action === 'upgrade' ? upgradeTx : (made.action === 'extend' ? extendTx : purchaseTx)
+      const result = await tx.check(made.ip)
+      if (result?.status === 'no-record') {
+        setResumable(false)
+        setRestart(true)
+        updateStep('pay', {
+          state: 'failed',
+          failureReason: 'This request is no longer waiting on this device, so there is nothing left to check. Check your membership before you pay again.',
+        })
+        setStatus('failed')
+        return
+      }
+      throwUnlessSettled(result)
+      setResumable(false)
+      setPurchaseReceipt(result)
+      setSteps((prev) => prev.map((s) => (s.id === 'approve' || s.id === 'pay' ? { ...s, state: 'completed' } : s)))
+      // Setting up keys signs and can send, so it waits for its own button.
+      setStatus('paid')
+      try { await p.onPaid?.(result) } catch (e) { console.warn('[usePurchaseFlow] onPaid failed:', e?.message) }
+    } catch (err) {
+      incompleteRef.current = isIncompleteOutcome(err) && !err.resumable
+      setIncompleteOutcome(incompleteRef.current)
+      setResumable(Boolean(err?.resumable))
+      setRestart(Boolean(err?.notSent || err?.cancelled))
+      updateStep('pay', { state: 'failed', failureReason: err?.message || 'Step failed' })
+      setStatus('failed')
+    }
+  }, [updateStep, ensureActingSigner, purchaseTx, upgradeTx, extendTx])
 
   /**
    * Begin a fresh purchase flow. Builds the step list (omitting approval when not
@@ -295,6 +350,11 @@ export function usePurchaseFlow(deps = {}) {
     // A fresh run binds a fresh identity: no signer carried over, no stale invalidation.
     actingSignerRef.current = null
     invalidatedRef.current = null
+    incompleteRef.current = false
+    setIncompleteOutcome(false)
+    setResumable(false)
+    setRestart(false)
+    checkRef.current = null
     setStatus('running')
 
     // Vault rail: the approve leg lives INSIDE the proposed batch, so there is no separate
@@ -329,7 +389,9 @@ export function usePurchaseFlow(deps = {}) {
   const retry = useCallback(async () => {
     // FR-013: once the bound identity is gone, no later step may run — not under the old account
     // (whose ceremony was cancelled) and certainly not under the new one.
-    if (invalidatedRef.current) return
+    if (invalidatedRef.current || incompleteRef.current) return
+    if (resumable) return checkRequest()
+    if (status === 'paid') return runSegments('sign')
     const failedIdx = steps.findIndex((s) => s.state === 'failed')
     if (failedIdx === -1) return
     const failedId = steps[failedIdx].id
@@ -341,7 +403,7 @@ export function usePurchaseFlow(deps = {}) {
       ? 'purchase'
       : (failedId === 'sign' ? 'sign' : 'register')
     await runSegments(segment)
-  }, [steps, runSegments])
+  }, [steps, runSegments, resumable, status, checkRequest])
 
   /**
    * Spec 098 FR-013 — the acting selection (or the connected account) changed while this run was in
@@ -374,6 +436,11 @@ export function usePurchaseFlow(deps = {}) {
     publicKeyRef.current = null
     actingSignerRef.current = null
     invalidatedRef.current = null
+    incompleteRef.current = false
+    setIncompleteOutcome(false)
+    setResumable(false)
+    setRestart(false)
+    checkRef.current = null
     setSteps([])
     setStatus('idle')
     setKeyRegOutcome(null)
@@ -403,6 +470,10 @@ export function usePurchaseFlow(deps = {}) {
     progressFraction,
     keyRegOutcome,
     canContinueAnyway,
+    incompleteOutcome,
+    resumable,
+    retryLabel: resumable ? 'Check this request' : status === 'paid' ? 'Continue setup' : restart ? 'Start the payment again' : 'Retry',
+    notice: status === 'paid' ? 'Your payment went through.' : null,
     purchaseReceipt,
     start,
     retry,

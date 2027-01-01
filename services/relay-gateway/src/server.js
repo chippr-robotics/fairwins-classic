@@ -9,6 +9,7 @@
  * Routes (contracts/relay-gateway-api.md — implemented faithfully):
  *   POST /v1/intents          submit a signed intent           (origin-locked)
  *   GET  /v1/intents/:id      honest status                    (origin-locked)
+ *   GET  /v1/intents/lookup/:chainId/:marker  what became of a posted intent (origin-locked; B-054)
  *   POST /v1/engine/webhook   engine status callback           (shared-secret)
  *   GET  /healthz             liveness/readiness               (origin-lock EXEMPT)
  *   GET  /v1/opensea/*        read-only collectibles proxy     (origin-locked; spec 055)
@@ -26,7 +27,8 @@ import { loadConfig } from './config/index.js'
 import { assertChainEndpoints, buildProviders } from './config/providers.js'
 import { createFeeRouterReader } from './fees/onchain.js'
 import { parseIntent, verifyIntent } from './intent/verify.js'
-import { createIntentStore } from './intent/store.js'
+import { createIntentStore, createOutcomeStore } from './intent/store.js'
+import { REPEATABLE_ACTIONS } from './intent/intentTypes.js'
 import { createSanctionsScreen } from './policy/sanctions.js'
 import { createDedupStore } from './policy/dedup.js'
 import { createQuotas, createSpendTracker, createTokenBudget } from './policy/quotas.js'
@@ -35,6 +37,7 @@ import { describeIdentityMode } from './identity/mode.js'
 import { createAttestationVerifier } from './identity/verifiers/attestation.js'
 import { createChallengeVerifier } from './identity/verifiers/challenge.js'
 import { createGrantVerifier } from './identity/verifiers/grant.js'
+import { createAccountKeyCache } from './identity/accountKey.js'
 import { createUpstreamCeilings, withUpstreamCeiling } from './identity/upstreamCeiling.js'
 import { createAccessRouter, accessStatus } from './access/routes.js'
 import { createEnforcementVerifier } from './access/enforcement.js'
@@ -56,6 +59,13 @@ import { createPerpsClients } from './perps/client.js'
 import { createPerpsRouter, perpsStatus } from './perps/routes.js'
 import { createNewsClient } from './news/client.js'
 import { createNewsRouter, newsStatus } from './news/routes.js'
+import { createSportsRouter, sportsStatus } from './sports/routes.js'
+import { createSportsService } from './sports/service.js'
+import { createVenueFeed } from './sports/venueFeed.js'
+import { createEspn } from './sports/espn.js'
+import { createFightService, parseMmaScoreboard } from './sports/fight.js'
+import { createUfc } from './sports/ufc.js'
+import { parseScoreboard as parseEspnScoreboard, parseSummary as parseEspnSummary, parseVenueFrame } from './sports/normalize.js'
 import { createAcrossClient } from './bridge/quotes.js'
 import { createBridgeRouter } from './bridge/routes.js'
 import { createMemberApiRouter, memberApiStatus } from './memberApi/routes.js'
@@ -70,6 +80,9 @@ import { GatewayError, EngineUnavailableError } from './errors.js'
 import { getHash, packPaymasterAndData, stubPaymasterAndData } from './paymaster/build.js'
 import { checkOpLimits, createDepositGate } from './paymaster/policy.js'
 import { createLocalSigner, createKmsSigner } from './paymaster/sign.js'
+
+/** Longest a relayed intent may spend being checked before it is too late to submit it. */
+const SUBMIT_BUDGET_MS = 12_000
 
 /** Resolve the sponsorship signer (spec 050): dev/CI raw key, else lazy KMS, else null (disabled). */
 function buildPaymasterSigner(pm) {
@@ -153,7 +166,13 @@ export function createApp(config, deps = {}) {
   const feeRates = deps.feeRates ?? createFeeRouterReader(config, providers)
 
   const nowMs = () => now() * 1000
+  // Spec 126: ONE cache of account-code classes, for member-API and API-key checks only. Relayed
+  // intents and x402 payments read fresh and are never handed this.
+  const accountKeys = createAccountKeyCache({ now: nowMs })
+  // Elapsed time within one request (not wall-clock time of day).
+  const monotonicMs = deps.monotonicMs ?? (() => performance.now())
   const store = createIntentStore({ now: nowMs })
+  const outcomes = createOutcomeStore({ now: nowMs })
   const dedup = createDedupStore({ now: nowMs })
   const quotas = createQuotas({
     signerPerWindow: config.quotas.signerPerWindow,
@@ -193,9 +212,10 @@ export function createApp(config, deps = {}) {
   // that do real work BEFORE any quota can key: the health snapshot's edge-auth comparison and the
   // intent pipeline's signature recovery. A limit of 0 disables that limiter (an empty middleware
   // keeps the registration sites uniform). 429s use the gateway's error body + Retry-After.
-  const makeRouteLimiter = (perMin, scope) =>
+  const makeRouteLimiter = (perMin, scope, options = {}) =>
     perMin > 0
       ? rateLimit({
+          ...options,
           windowMs: 60_000,
           limit: perMin,
           standardHeaders: 'draft-7',
@@ -212,6 +232,15 @@ export function createApp(config, deps = {}) {
       : (_req, _res, next) => next()
   const healthLimiter = makeRouteLimiter(config.rateLimit.healthPerMin, 'health')
   const intentsLimiter = makeRouteLimiter(config.rateLimit.intentsPerMin, 'intents')
+  // Lookups have their own allowance, per intent asked about: `req.ip` is nginx for every caller
+  // here, so keying on it would let one busy member use up everyone's answers (and no forwarded
+  // header can be trusted instead). The second, wide bucket bounds the total.
+  const lookupLimiters = [
+    makeRouteLimiter(config.rateLimit.intentsPerMin > 0 ? 30 : 0, 'intent lookup', {
+      keyGenerator: (req) => String(req.params.marker).toLowerCase().slice(0, 66),
+    }),
+    makeRouteLimiter(config.rateLimit.intentsPerMin * 10, 'intent lookups'),
+  ]
 
   // ---- CORS: the SPA calls the gateway cross-origin (fairwins.app -> relay.fairwins.app). Echo an
   // allow-listed Origin and answer preflight BEFORE the origin lock — browsers cannot attach
@@ -536,6 +565,12 @@ export function createApp(config, deps = {}) {
     // both instruct an operator to run, so it has to be here for them to be able to run it.
     // Config state only — no member data, no credential (the vendor is keyless).
     const news = newsStatus(config, { killSwitch })
+    // Live game views (spec 115): same reasoning as `news` above — the routes mount unconditionally, so
+    // this block is the only way to tell an image carrying the module from one that predates it. It
+    // also reports the venue socket's phase/frame counts (no game content), because "enabled" and
+    // "actually receiving" are different facts. `sportsStatus` reads objects declared further down;
+    // this closure only runs at request time.
+    const sports = sportsStatus(config, { killSwitch, venue: sportsVenue, service: sportsService, fightService: sportsFightService })
     // Member API visibility (spec 095): module state + which chains can answer a wager read + whether
     // the assistant has a credential. No member data, no key material, nothing about any token.
     // `memberApiAssistant` is declared further down; this closure only runs at request time.
@@ -582,7 +617,7 @@ export function createApp(config, deps = {}) {
           access: accessStatus(config, { signingKey: accessSigningKey, enforcement: accessEnforcement }),
         }
       : {}
-    res.json({ status: 'ok', build: buildIdentity(), chains, killSwitch: killSwitch.isActive(), fees, perps, news, memberApi, ...identityGated })
+    res.json({ status: 'ok', build: buildIdentity(), chains, killSwitch: killSwitch.isActive(), fees, perps, news, sports, memberApi, ...identityGated })
   }
   app.get('/healthz', healthLimiter, healthHandler)
   app.get('/status', healthLimiter, healthHandler)
@@ -590,6 +625,14 @@ export function createApp(config, deps = {}) {
   // ---- POST /v1/intents --------------------------------------------------------------------
   app.post('/v1/intents', intentsLimiter, async (req, res) => {
     let reserved = null // {chainId, marker} released on any post-reservation rejection
+    const startedMs = monotonicMs()
+    // The caller hung up before being answered. Seeing it is reliable; not seeing it is not proof
+    // that they are still waiting (a proxy in between may hold the connection open).
+    let abandoned = false
+    res.on('close', () => {
+      if (!res.writableFinished) abandoned = true
+    })
+    let engineCalled = false
     try {
       // Kill switch first: when active the gateway cleanly stops ACCEPTING intents (FR-015).
       if (killSwitch.isActive()) {
@@ -655,6 +698,7 @@ export function createApp(config, deps = {}) {
         throw new GatewayError(409, 'duplicate_in_flight', 'an identical intent is already being relayed')
       }
       reserved = { chainId: intent.chainId, marker: intent.uniquenessMarker, intentId: record.intentId }
+      outcomes.set(intent.chainId, intent.uniquenessMarker, 'in_progress')
 
       // Sanctions re-screen of the RECOVERED signer — fail-closed (FR-013).
       await screen.screen(intent.chainId, signer)
@@ -692,6 +736,18 @@ export function createApp(config, deps = {}) {
           )
         }
       }
+      // The browser stops waiting at 15 s. An app from before B-054 then self-submits, so give up
+      // first; a later app asks what happened, and 'not submitted' is the useful answer. This does
+      // not cover the engine's own time. Checked before the spend cap is charged; nothing is awaited
+      // between here and the engine call.
+      const overBudget = () => monotonicMs() - startedMs > SUBMIT_BUDGET_MS
+      if (overBudget()) {
+        throw new GatewayError(503, 'chain_unavailable', 'checking this request took too long, so nothing was submitted; use self-submit')
+      }
+      if (abandoned) {
+        throw new GatewayError(503, 'chain_unavailable', 'the request was abandoned before it was submitted, so nothing was submitted')
+      }
+
       const sp = spend.tryAdd(intent.chainId, estimatedCostWei)
       if (!sp.allowed) {
         throw new GatewayError(429, 'quota_exceeded', 'per-chain gas spend cap reached for this window; retry later or self-submit', {
@@ -702,21 +758,36 @@ export function createApp(config, deps = {}) {
       // Hand the built call to the engine (contracts/engine-integration.md).
       let engineTx
       try {
+        engineCalled = true
         engineTx = await engineClient.submitTransaction({
           relayerId: chainCfg.engineRelayerId,
           to: intent.targetContract,
           data: calldata,
+          mayRetry: () => !abandoned && !overBudget(),
         })
       } catch (e) {
         if (e instanceof EngineUnavailableError) {
           // Surface WHY the engine was unavailable (auth, non-2xx, timeout) — the client only ever
           // sees the generic 503, so without this an engine outage is invisible in the logs.
           console.error('[relay-gateway] engine submission failed:', e.message, e.cause ? `| cause: ${e.cause?.message ?? e.cause}` : '')
-          throw new GatewayError(503, 'chain_unavailable', 'submission engine unavailable; use self-submit')
+          if (e.submission === 'none') {
+            throw new GatewayError(503, 'chain_unavailable', 'submission engine unavailable; use self-submit', { submission: 'none' })
+          }
+          // It may have been taken. An app from before B-054 self-submits on any 503, so an action
+          // that could then happen twice is answered with a status it does not do that for. The
+          // others keep the 503: a second copy of those reverts.
+          const repeatable = REPEATABLE_ACTIONS.includes(intent.action)
+          throw new GatewayError(
+            repeatable ? 500 : 503,
+            repeatable ? 'submission_unknown' : 'chain_unavailable',
+            'the submission engine did not answer, so it is not known whether your request was submitted. It may still go through; check before you do it again',
+            { submission: 'unknown' }
+          )
         }
         throw e
       }
 
+      outcomes.set(intent.chainId, intent.uniquenessMarker, 'accepted', record.intentId)
       store.attachEngineTx(record.intentId, engineTx.id, engineTx.hash)
       const status = engineTx.hash ? 'submitted' : 'queued'
       reserved = null // submission handed off; marker stays reserved until a terminal webhook
@@ -737,9 +808,12 @@ export function createApp(config, deps = {}) {
         ...(engineTx.hash ? { txHash: engineTx.hash } : {}),
       })
     } catch (err) {
+      // Anything but a GatewayError after the engine call (a fault here) leaves it unknown.
+      const unknown = engineCalled && !(err instanceof GatewayError && err.submission === 'none')
       if (reserved) {
         dedup.release(reserved.chainId, reserved.marker)
         store.remove(reserved.intentId)
+        outcomes.set(reserved.chainId, reserved.marker, unknown ? 'unknown' : 'not_submitted')
       }
       if (err instanceof GatewayError) {
         // Terminal rejection -> audit record (FR-021): every outcome is reviewable.
@@ -757,8 +831,28 @@ export function createApp(config, deps = {}) {
         return
       }
       console.error('[relay-gateway] unexpected error', err) // never leak internals to clients
-      res.status(500).json({ error: { code: 'internal', reason: 'internal error' } })
+      res.status(500).json({ error: { code: 'internal', reason: 'internal error', ...(unknown ? { submission: 'unknown' } : {}) } })
     }
+  })
+
+  // ---- GET /v1/intents/lookup/:chainId/:marker (B-054) -----------------------------------------
+  // For a client that posted and got no answer. The marker is 32 random bytes the client chose, so
+  // knowing it is the permission to ask; the answer carries no signer and no parameters, and the
+  // address is not in the URL (access logs). 404 means "no record here", never "not submitted".
+  app.get('/v1/intents/lookup/:chainId/:marker', ...lookupLimiters, (req, res) => {
+    const { chainId, marker } = req.params
+    const held = /^\d{1,10}$/.test(chainId) && /^0x[0-9a-fA-F]{64}$/.test(marker) ? outcomes.get(Number(chainId), marker) : null
+    if (!held) {
+      res.status(404).json({ error: { code: 'not_found', reason: 'no record of this intent here' } })
+      return
+    }
+    const rec = held.intentId ? store.get(held.intentId) : null
+    res.set('Cache-Control', 'no-store').json({
+      state: held.state,
+      ...(held.intentId ? { intentId: held.intentId } : {}),
+      ...(rec ? { status: rec.status } : {}),
+      ...(rec?.txHash ? { txHash: rec.txHash } : {}),
+    })
   })
 
   // ---- GET /v1/intents/:id -------------------------------------------------------------------
@@ -922,6 +1016,7 @@ export function createApp(config, deps = {}) {
       gammaClient: polymarketGammaClient,
       dataClient: polymarketDataClient,
       cache: deps.polymarketCache ?? createTtlCache({ now: nowMs }),
+      now: nowMs, // the injectable clock — spec 114's serverNow envelope reads it
       quotas: pmReadQuotas,
       writeQuotas: pmWriteQuotas,
       killSwitch,
@@ -1055,6 +1150,74 @@ export function createApp(config, deps = {}) {
     })
   )
 
+  // ---- GET /v1/sports/* (spec 115 live game views; origin-locked via middleware) ----------------
+  // Read-only, keyless: ONE lazily-opened upstream WebSocket (the venue's sports feed) plus ESPN's
+  // public site API, both behind the sports service seam (FR-014). Upstream load is a function of
+  // games being viewed, never of members. Mounting is unconditional so a disabled module answers
+  // 503 sports_unconfigured, never a bare 404. Advisory-only: nothing signs, nothing moves value.
+  const sportsQuotas = createQuotas({
+    signerPerWindow: config.sports.quotaPerIp,
+    globalPerWindow: config.sports.quotaGlobal,
+    windowMs: config.sports.quotaWindowMs,
+    now: nowMs,
+  })
+  const sportsVenue = createVenueFeed({
+    url: config.sports.venueWsUrl,
+    parseFrame: parseVenueFrame,
+    idleCloseMs: config.sports.idleCloseMs,
+    now: nowMs,
+    ...(deps.sportsWebSocket ? { WebSocketImpl: deps.sportsWebSocket } : {}),
+    ...(deps.sportsTimers ?? {}),
+  })
+  const sportsEspn = createEspn({
+    baseUrl: config.sports.espnBaseUrl,
+    timeoutMs: config.sports.timeoutMs,
+    scoreboardTtlMs: config.sports.scoreboardTtlMs,
+    summaryTtlMs: config.sports.summaryTtlMs,
+    now: nowMs,
+    parseScoreboard: parseEspnScoreboard,
+    parseSummary: parseEspnSummary,
+    ...(deps.sportsFetch ? { fetchImpl: deps.sportsFetch } : {}),
+  })
+  const sportsService = createSportsService({
+    playsEnabled: config.sports.enabled && config.sports.playsEnabled,
+    venue: sportsVenue,
+    espn: sportsEspn,
+    now: nowMs,
+  })
+  // Slice 3 (fight view): its own flag, its own two sources (ESPN's MMA scoreboard through a second createEspn
+  // with the MMA parser, and UFC's own JSON). Constructed always (nothing opens until a request) and consulted
+  // only when SPORTS_FIGHT_ENABLED is on (FR-020).
+  const sportsEspnMma = createEspn({
+    baseUrl: config.sports.espnBaseUrl,
+    timeoutMs: config.sports.timeoutMs,
+    scoreboardTtlMs: config.fight.cardTtlMs,
+    summaryTtlMs: config.sports.summaryTtlMs,
+    now: nowMs,
+    parseScoreboard: parseMmaScoreboard,
+    parseSummary: () => ({}),
+    ...(deps.sportsFetch ? { fetchImpl: deps.sportsFetch } : {}),
+  })
+  const sportsUfc = createUfc({
+    baseUrl: config.fight.ufcBaseUrl,
+    anchorId: config.fight.anchorId,
+    probeMax: config.fight.probeMax,
+    discoveryTtlMs: config.fight.discoveryTtlMs,
+    figuresTtlMs: config.fight.figuresTtlMs,
+    timeoutMs: config.sports.timeoutMs,
+    now: nowMs,
+    ...(deps.sportsUfcFetch ?? deps.sportsFetch ? { fetchImpl: deps.sportsUfcFetch ?? deps.sportsFetch } : {}),
+  })
+  const sportsFightService = createFightService({
+    cardEnabled: config.fight.cardEnabled,
+    figuresEnabled: config.fight.figuresEnabled,
+    venue: sportsVenue,
+    espn: sportsEspnMma,
+    ufc: sportsUfc,
+    now: nowMs,
+  })
+  app.use(createSportsRouter(config, { service: sportsService, quotas: sportsQuotas, killSwitch, fightService: sportsFightService, now: nowMs }))
+
   // ---- GET/POST /v1/member/* (spec 095 member API; origin-locked via middleware) ---------------
   // Member-signed capability tokens granting custody-free, scoped access to a member's OWN data,
   // plus unsigned typed-data quotes and a conversational assistant. NOTHING here moves value: the
@@ -1134,6 +1297,9 @@ export function createApp(config, deps = {}) {
   identityVerifiers.push(
     createGrantVerifier({
       referenceProvider: providers?.[config.memberApi.referenceChainId] ?? null,
+      referenceChainId: config.memberApi.referenceChainId,
+      network: config.chains[config.memberApi.referenceChainId]?.name,
+      accountKeys,
       revocations: memberApiRevocations,
       membership: memberApiMembership,
       clockSkewSec: config.memberApi.clockSkewSec,
@@ -1156,8 +1322,10 @@ export function createApp(config, deps = {}) {
         revocations: memberApiRevocations,
         membership: memberApiMembership,
         quotas: memberApiQuotas,
+        accountKeys,
         now,
       }),
+      accountKeys,
       revocations: memberApiRevocations,
       wagerReader: memberApiWagers,
       assistant: memberApiAssistant,
@@ -1223,7 +1391,7 @@ export function createApp(config, deps = {}) {
     res.status(400).json({ error: { code: 'bad_request', reason: 'invalid request body' } })
   })
 
-  return { app, killSwitch, identityCounters, upstreamCeilings, store, dedup }
+  return { app, killSwitch, identityCounters, upstreamCeilings, store, dedup, sportsVenue }
 }
 
 // ---- boot (only when run directly; tests import createApp) -----------------------------------

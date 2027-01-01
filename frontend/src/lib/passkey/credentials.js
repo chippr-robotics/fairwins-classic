@@ -20,7 +20,8 @@
  * and native (FR-003).
  */
 import { getRuntime, nativeCapability, NATIVE_CAPABILITIES, RUNTIMES } from '../native/runtime'
-import { nativeCredentialManager } from '../native/nativeCredentials'
+import { nativeCredentialManager, nativePasskeyCapability } from '../native/nativeCredentials'
+import { makeUserHandle, readUserHandle } from './userHandle'
 
 const RP_NAME = 'FairWins'
 const CREDENTIALS_KEY = 'fairwins.passkey.credentials.v1'
@@ -168,9 +169,9 @@ function mapCeremonyError(err) {
  * AuthenticatorUnavailable with the seam's reason otherwise, never a dead
  * ceremony against a WebView API that is not there).
  */
-function resolveCredentialManager() {
+export function resolveCredentialManager() {
   if (getRuntime() === RUNTIMES.WEB) return globalThis.navigator?.credentials
-  const capability = nativeCapability(NATIVE_CAPABILITIES.PASSKEY_CEREMONY)
+  const capability = nativePasskeyCapability()
   if (capability.state !== 'available') throw new AuthenticatorUnavailable(capability.reason)
   return nativeCredentialManager()
 }
@@ -185,7 +186,7 @@ export async function detectCapability(env = globalThis) {
   // platform bridge is the ceremony, and the seam's three-state answer is the
   // honest capability (spec 102, contract §2).
   if (getRuntime() !== RUNTIMES.WEB) {
-    const capability = nativeCapability(NATIVE_CAPABILITIES.PASSKEY_CEREMONY)
+    const capability = nativePasskeyCapability()
     return capability.state === 'available'
       ? { available: true, platformAuthenticator: true }
       : { available: false, reason: capability.reason }
@@ -232,7 +233,7 @@ export function upsertCredential(partial, storage = globalThis.localStorage) {
   if (!partial?.credentialId) return
   const list = knownCredentials(storage)
   const existing = list.find((c) => c.credentialId === partial.credentialId)
-  const merged = { ...existing, ...stripUndefined(partial), updatedAt: Date.now() }
+  const merged = { ...existing, ...stripUndefined({ ...partial, userId: partial.userId || undefined }), updatedAt: Date.now() }
   const rest = list.filter((c) => c.credentialId !== partial.credentialId)
   rest.push(merged)
   storage.setItem(CREDENTIALS_KEY, JSON.stringify(rest))
@@ -251,6 +252,23 @@ function stripUndefined(obj) {
  */
 export function isTransactComplete(record) {
   return Boolean(record?.credentialId && record?.publicKey?.x && record?.publicKey?.y)
+}
+
+/**
+ * How this passkey relates to its account's encryption key (userHandle.js), from the user handle its
+ * provider gave us. `null` for an unmarked passkey, and for one whose handle nobody has seen yet.
+ */
+export function passkeyKind(credentialId, storage = globalThis.localStorage) {
+  return userHandleKind(knownCredentials(storage).find((c) => c.credentialId === credentialId)?.userId)
+}
+
+/** The same, for a `userHandle` as `getAssertion` returns it. */
+export function userHandleKind(userHandle) {
+  try {
+    return userHandle ? readUserHandle(base64urlToBytes(userHandle)) : null
+  } catch {
+    return null
+  }
 }
 
 export function forgetCredential(credentialId, storage = globalThis.localStorage) {
@@ -328,14 +346,17 @@ const b64url = (buf) => {
  * Requests the PRF extension (FR-012) and a platform authenticator with user
  * verification. Returns { credentialId, publicKey: {x, y}, prfCapable, label }.
  *
+ * `kind` marks the passkey for life (userHandle.js, B-040). Pass FIRST only for a new account whose
+ * member was told what that means, and only behind `passkeyMakesKey()`.
+ *
  * `deps` is injectable for tests: { credentials, rpId }.
  */
-export async function createCredential({ label, userName = 'FairWins account', timeoutMs, deps = {} } = {}) {
+export async function createCredential({ label, kind, userName = 'FairWins account', timeoutMs, deps = {} } = {}) {
   const credentials = deps.credentials ?? resolveCredentialManager()
   if (!credentials) throw new AuthenticatorUnavailable('no credential manager in this context')
 
   const challenge = crypto.getRandomValues(new Uint8Array(32))
-  const userId = crypto.getRandomValues(new Uint8Array(16))
+  const userId = makeUserHandle(kind)
 
   let cred
   try {
@@ -369,7 +390,9 @@ export async function createCredential({ label, userName = 'FairWins account', t
   const publicKey = { x: toHex(point.slice(1, 33)), y: toHex(point.slice(33, 65)) }
 
   const ext = cred.getClientExtensionResults?.() ?? {}
-  const prfCapable = Boolean(ext.prf?.enabled ?? ext.prf?.results)
+  // Where the APP cannot ask (iOS), the passkey was not asked: `undefined`, never a stored "no".
+  const asked = nativeCapability(NATIVE_CAPABILITIES.PASSKEY_PRF).state === 'available'
+  const prfCapable = asked ? Boolean(ext.prf?.enabled ?? ext.prf?.results) : undefined
 
   // The user handle is KEPT, not discarded. It is the only key the platform
   // accepts for renaming a saved passkey later (`signalCurrentUserDetails`),
@@ -458,7 +481,9 @@ export async function getAssertion({ challenge, credentialId, prfSalt, discovera
   // guarantee is not.
   let assertion
   try {
-    const pinned = allowCredentials.length > 0
+    // Web only. A native request that is still open refuses the second one (iOS), and the sheet the
+    // member then completes would be lost. There the pinned request keeps the whole deadline.
+    const pinned = allowCredentials.length > 0 && getRuntime() === RUNTIMES.WEB
     try {
       assertion = await request(allowCredentials, pinned ? PINNED_CEREMONY_TIMEOUT_MS : timeoutMs)
     } catch (err) {
@@ -491,7 +516,8 @@ export async function getAssertion({ challenge, credentialId, prfSalt, discovera
     // the platform's own list (see nameCredentialForAccount). Passkeys created
     // before that naming existed have no stored userId, so recovering it from
     // the assertion is what lets them be healed on sign-in.
-    userHandle: assertion.response.userHandle ? b64url(assertion.response.userHandle) : undefined,
+    // An empty one is no handle: written down, it would erase the mark we know (B-040).
+    userHandle: assertion.response.userHandle?.byteLength ? b64url(assertion.response.userHandle) : undefined,
   }
 }
 
