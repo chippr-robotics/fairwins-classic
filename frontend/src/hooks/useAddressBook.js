@@ -22,6 +22,7 @@ import {
   mergeBook as mergeBookPure,
   applyConflictResolutions as applyConflictResolutionsPure,
 } from '../lib/addressBook/addressBookStore'
+import { isOutsideBundle } from '../config/bundle'
 
 export function useAddressBook() {
   const { address } = useWallet()
@@ -77,7 +78,11 @@ export function useAddressBook() {
   )
 
   const findByAddress = useCallback((addr, chainId) => findByAddressPure(book, addr, chainId), [book])
-  const search = useCallback((query) => searchEntriesPure(book, query), [book])
+  // Spec 128 (FR-016): pickers offer no address saved for a network this build is not for.
+  const search = useCallback(
+    (query) => searchEntriesPure(book, query).filter((entry) => !isOutsideBundle(entry.chainId)),
+    [book],
+  )
   const entries = useMemo(() => listEntriesPure(book), [book])
 
   // Import: merge an incoming book additively, returning conflicts to resolve.

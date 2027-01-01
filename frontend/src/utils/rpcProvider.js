@@ -26,7 +26,7 @@
  */
 import { ethers } from 'ethers'
 import { resolveRpcEndpoints } from '../lib/network/rpcEndpoints'
-import { hasNoBuildEndpoint, isSameOriginDefault } from '../config/sameOriginRpc'
+import { isSameOriginDefault } from '../config/sameOriginRpc'
 import { assertNode, isNodeLeg } from '../lib/network/nodeCheck'
 import { ensureIssuedAccess, currentTokenFor } from '../lib/network/issuedAccess'
 
@@ -140,9 +140,6 @@ export function makeReadProvider(rpcUrl, chainId = null) {
   const issuedRoute = route?.source === 'issued' && route.primary ? route.primary : null
   const primaryUrl = memberRoute ? memberRoute.url : issuedRoute ? issuedRoute.url : rpcUrl
   const primaryHeaders = memberRoute ? memberRoute.headers : null
-  // Spec 128: this build states no default for the chain, so a URL a caller brought is not one
-  // either. Only the member's own endpoint (or issued access) reads it.
-  if (hasNoBuildEndpoint(chainId) && !memberRoute && !issuedRoute) return null
   // No page, so no origin. ethers would read an empty URL as http://localhost:8545, a guess.
   if (!primaryUrl && isSameOriginDefault(chainId)) return null
   const failoverUrl =

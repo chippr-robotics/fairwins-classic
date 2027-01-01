@@ -219,7 +219,21 @@ Owner: `mark` (build, outbound policy), `relay` (gateway consumers), `glass` (li
 - [ ] T048 [US4] Set `tenants/classic/manifest.json` to `lifecycle: live` once T041 to T047 pass.
 - [x] T049 [P] [US4] Docs: `docs/developer-guide/etc-network-edition.md` and a CLAUDE.md guardrail
       paragraph (the bound is applied once in `networks.js`; the availability table is the only
-      matrix; the edition has no gateway by default).
+      matrix; the edition has no gateway).
+
+## Phase 5b: One bundle, one network; no gateway (FR-001, FR-002, FR-016, FR-017)
+
+Owner: `satchel`. Added 2027-01-01 on the owner's two decisions.
+
+- [x] T067 `settings.bundle: "per-network"` (manifest, schema, validator, `build:edition` requires it);
+      `applyNetworkBound` narrows to the build's network.
+- [x] T068 Refuse every chain id that arrives from data, by name (the list is in the guide).
+- [x] T069 Hide the other cohort: no testnet-token choice; saved records for the other network are
+      kept and not shown.
+- [x] T070 Remove the branches that served a second network in a same-origin bundle.
+- [x] T071 No gateway: `VITE_RELAYER_URL` and `VITE_CHALLENGE_SITEKEY` are not edition settings;
+      `EDITION.json` drops `gatewayConfigured` and states `networks`.
+- [x] T072 Tests, host contract, guide.
 
 ## Phase 6: Slice 5 — end-to-end (matrix rows; SC-001 to SC-006)
 

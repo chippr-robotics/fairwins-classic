@@ -10,9 +10,9 @@
  * sentinel. It is a BUILD value only: a member types a real URL (`endpointStore#validateRpcUrl`
  * refuses this one, as it is not a URL).
  *
- * Where the BUILD network's default is the serving origin, no other network has a build default at
- * all: this copy is served by one node, and a public host nobody named must not answer for the rest.
- * A member's own endpoint still applies to them (spec 069).
+ * A copy served by a node is a single-network bundle: where the BUILD network's default is the
+ * serving origin, the map must hold no other network, or a public host nobody named would answer
+ * for it. Such a build stops at load.
  *
  * No imports, so a suite that replaces `config/networks` does not replace this.
  */
@@ -20,9 +20,6 @@ export const SAME_ORIGIN = 'same-origin'
 
 /** chainId -> the origin, or `null` where there is no page. Holds only `same-origin` chains. */
 const sameOriginChains = new Map()
-
-/** Chains whose build default was removed because the build network is served by a node. */
-const withheldChains = new Set()
 
 /**
  * The http(s) origin that served the page, else `null`: no `window` (node tooling), or a scheme
@@ -57,13 +54,13 @@ function walletUsable(url) {
 /**
  * The RPC URL to put in a chain definition, which is what a wallet is handed when it does not
  * know the chain. `publicUrl` is returned untouched in every build but a `same-origin` one. There
- * the build network's wallet gets the serving node, if a wallet can use that URL; otherwise, and
- * for the other network, the public URL stays and its host is kept so the app can say so.
+ * the wallet gets the serving node, if a wallet can use that URL; otherwise the public URL stays
+ * and its host is kept so the app can say so.
  */
 export function walletRpcUrl(chainId, publicUrl) {
   const id = Number(chainId)
   walletHosts.delete(id)
-  if (!isSameOriginDefault(id) && !hasNoBuildEndpoint(id)) return publicUrl
+  if (!isSameOriginDefault(id)) return publicUrl
   const origin = sameOriginDefaultUrl(id)
   if (origin !== null && walletUsable(origin)) return origin
   walletHosts.set(id, new URL(publicUrl).host)
@@ -75,23 +72,18 @@ export function walletHostFor(chainId) {
   return walletHosts.get(Number(chainId)) ?? null
 }
 
-/**
- * Resolve the sentinel in the network map, in place, and remember which chains carried it. When
- * `buildChainId`'s default carried it, every other network's build default is removed.
- */
+/** Resolve the sentinel in the network map, in place, and remember which chains carried it. */
 export function applySameOriginRpc(networks, buildChainId) {
   sameOriginChains.clear()
-  withheldChains.clear()
   const all = Object.values(networks)
   const isBuild = (network) => Number(network.chainId) === Number(buildChainId)
-  const nodeServed = all.some((network) => isBuild(network) && network.rpcUrl === SAME_ORIGIN)
+  if (all.length > 1 && all.some((network) => isBuild(network) && network.rpcUrl === SAME_ORIGIN)) {
+    throw new Error(
+      '[same-origin-rpc] a "same-origin" build serves one network. Set settings.bundle to ' +
+        '"per-network" in the tenant manifest, or state an RPC URL.',
+    )
+  }
   for (const network of all) {
-    if (nodeServed && !isBuild(network)) {
-      network.rpcUrl = null
-      network.rpcFailoverUrl = null
-      withheldChains.add(Number(network.chainId))
-      continue
-    }
     if (network.rpcUrl === SAME_ORIGIN) {
       network.rpcUrl = resolveBuildRpcUrl(network.rpcUrl)
       sameOriginChains.set(Number(network.chainId), network.rpcUrl)
@@ -102,11 +94,6 @@ export function applySameOriginRpc(networks, buildChainId) {
       network.rpcFailoverUrl = resolveBuildRpcUrl(network.rpcFailoverUrl)
     }
   }
-}
-
-/** Whether this build has no default endpoint for the chain, on purpose. */
-export function hasNoBuildEndpoint(chainId) {
-  return withheldChains.has(Number(chainId))
 }
 
 /** Whether this chain's build default is the serving origin (even if there is no page). */

@@ -55,7 +55,7 @@ import { ethereumStakingConfig } from './staking'
 // imports only the build's own manifest and `./networkBound` imports nothing, so neither can form
 // a cycle with this file.
 import { getActiveTenant } from './tenant'
-import { applyNetworkBound, assertChainInBound, homeChainId } from './networkBound'
+import { applyNetworkBound, assertChainInBound, bundleChainId, homeChainId } from './networkBound'
 import { applySameOriginRpc } from './sameOriginRpc'
 
 // PRIMARY_CHAIN_ID is the app's home/default network (used as the default chain
@@ -69,7 +69,9 @@ import { applySameOriginRpc } from './sameOriginRpc'
 // literals. Still build-time and still not settable at run time: `membershipChainId()` below
 // derives from them and is a payment destination. The manifest is validated (home inside the
 // tenant's own list, in the right cohort) before a build can read it.
-const PRIMARY_CHAIN_ID = homeChainId(getActiveTenant(), 'mainnet') ?? 137
+// In a single-network bundle (spec 128) it is that network: there is no other to fall back to.
+const PRIMARY_CHAIN_ID =
+  bundleChainId(getActiveTenant(), import.meta.env?.VITE_NETWORK_ID) ?? homeChainId(getActiveTenant(), 'mainnet') ?? 137
 const MAINNET_CHAIN_ID = homeChainId(getActiveTenant(), 'mainnet') ?? 137
 const TESTNET_CHAIN_ID = homeChainId(getActiveTenant(), 'testnet') ?? 80002
 
@@ -1106,12 +1108,12 @@ const NETWORKS = {
 // chain list, the contract maps) must filter through `isSupportedChainId`.
 //
 // The default tenant lists every network declared here, so for it this removes nothing
-// (`src/test/edition/defaultTenantUnchanged.test.js`).
-applyNetworkBound(NETWORKS, getActiveTenant())
+// (`src/test/edition/defaultTenantUnchanged.test.js`). A tenant that ships one bundle per network
+// (`settings.bundle: "per-network"`) is narrowed further, to the network this build is for.
+applyNetworkBound(NETWORKS, getActiveTenant(), bundleChainId(getActiveTenant(), import.meta.env?.VITE_NETWORK_ID))
 
 // Spec 128 (host contract §5): a build default of `same-origin` becomes the origin that served the
 // page, here, so no reader of `rpcUrl` ever sees the literal. Any other value is left as it is.
-// Where this build's own network is served that way, the others have no build default.
 applySameOriginRpc(NETWORKS, getCurrentChainId())
 
 // A build whose own chain is outside its tenant's bound stops here. Without this,

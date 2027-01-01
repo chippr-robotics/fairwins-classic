@@ -9,6 +9,7 @@ const {
   parseArgs,
   rpcOverrides,
   loadEdition,
+  SETTINGS,
   buildModeFor,
   removePreconnects,
 } = require("../build-edition.js");
@@ -47,6 +48,24 @@ test("the edition's own networks load; any other is refused", () => {
 test("an unknown tenant and a tenant that is not an edition are refused", () => {
   assert.throws(() => loadEdition("nobody", 61), /unknown tenant/);
   assert.throws(() => loadEdition("fairwins", 137), /not a network edition/);
+});
+
+test("a tenant that does not build one bundle per network is refused", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "edition-tenants-"));
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../tenants/classic/manifest.json"), "utf8"));
+    delete manifest.settings.bundle;
+    fs.mkdirSync(path.join(dir, "classic"));
+    fs.writeFileSync(path.join(dir, "classic", "manifest.json"), JSON.stringify(manifest));
+    fs.copyFileSync(path.resolve(__dirname, "../../../tenants/features.json"), path.join(dir, "features.json"));
+    assert.throws(() => loadEdition("classic", 61, dir), /does not build one bundle per network/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("no gateway address is an edition setting", () => {
+  for (const name of ["VITE_RELAYER_URL", "VITE_CHALLENGE_SITEKEY"]) assert.ok(!SETTINGS.includes(name), name);
 });
 
 test("build mode follows the manifest lifecycle", () => {

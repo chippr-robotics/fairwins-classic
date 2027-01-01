@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AUTH_MODES, redactRpcUrl } from '../../lib/network/endpointStore'
-import { hasNoBuildEndpoint, isSameOriginDefault } from '../../config/sameOriginRpc'
+import { isSameOriginDefault } from '../../config/sameOriginRpc'
 
 /**
  * Per-network endpoint editor (spec 069).
@@ -107,9 +107,7 @@ function NetworkEndpointForm({ network, entry, onSave, onReset, onProbe, onCance
         <p className="network-endpoint-hint" id={fieldId('url-hint')}>
           Any https endpoint — a provider, or your own node. A node on this device can use
           http://localhost:8545.{' '}
-          {hasNoBuildEndpoint(network.chainId)
-            ? 'This copy of the app has no default endpoint for this network.'
-            : `Leave empty to use the app default (${appDefault}).`}
+          {`Leave empty to use the app default (${appDefault}).`}
         </p>
         {errors.url && (
           <p className="network-endpoint-error" id={fieldId('url-error')} role="alert">

@@ -48,6 +48,7 @@ chain it runs, and refuses to serve any other.
   "hostContract": 1,
   "tenantId": "classic",
   "networkId": 61,
+  "networks": [61],
   "version": "0.1.0",
   "release": true,
   "platformVersion": "v1.21.4",
@@ -58,12 +59,12 @@ chain it runs, and refuses to serve any other.
   "base": "/",
   "rpc": "same-origin",
   "reservedPaths": ["/health", "/readiness", "/healthcheck", "/buildinfo", "/graphql", "/mcp"],
-  "gatewayConfigured": false,
   "inputs": ["VITE_IPFS_GATEWAY"],
   "connectSrc": ["'self'", "https:", "http://localhost:*", "http://127.0.0.1:*"]
 }
 ```
 
+- `networkId` is the only network the bundle reads or signs for; `networks` states that bound.
 - `rpc: "same-origin"` means the app's default endpoint is the origin that served the page.
 - `inputs` lists, by name only, the build settings that were set. The build passes on a fixed
   list of settings and ignores every other `VITE_` variable; a release refuses one instead.
@@ -120,7 +121,7 @@ chain it runs, and refuses to serve any other.
 ## 5. JSON-RPC the app needs
 
 - `POST /` on the same origin, JSON-RPC 2.0. The app sends single requests only, never a batch, to
-  chain 61 or 63.
+  the bundle's `networkId` and no other chain.
 - No CORS entry is needed: the app and the endpoint share an origin.
 - A method the host does not serve degrades the one surface that needs it and is named in place.
 
@@ -181,14 +182,15 @@ With nothing configured at build time:
 | An IPFS gateway or upload endpoint the member names | Only if the member names one in Network settings: a test request when saved and when the panel is opened, then reads or uploads. The member's own choice of host. | The member's setting |
 | An endpoint the member saves | If the member sets their own RPC endpoint | The member's setting |
 | `connect.trezor.io` | Only after the member turns Trezor on, then on each connect or sign | Off by default |
-| The other network's public host | Never by the app. A bundle for one network has no default endpoint for the other and reads it only through an endpoint the member saves. A WALLET asked to add the other network is given its public host (`rpc.mordor.etccooperative.org` from a 61 bundle, `etc.etcdesktop.com` from a 63 bundle), and the app names that host and waits for the member to continue before it asks the wallet. | The member does not switch |
 
-Nothing else is contacted. WalletConnect and a FairWins gateway appear only when the build
-configures them. IPFS uploads appear when the build configures an endpoint or the member names one.
+Nothing else is contacted. WalletConnect appears only when the build configures it. IPFS uploads
+appear when the build configures an endpoint or the member names one. The edition has no FairWins
+gateway.
 
-A wallet asked to add the bundle's own network is given the serving origin when that is https or
-http on `localhost` or `127.0.0.1`. Otherwise it is given the network's public host, which the app
-names. A wallet that already knows the network keeps whatever endpoint it has.
+A wallet asked to add the bundle's network is given the serving origin when that is https or http on
+`localhost` or `127.0.0.1`. Otherwise it is given that network's public host, which the app names
+before it asks the wallet. A wallet that already knows the network keeps whatever endpoint it has.
+The app never asks a wallet to add or switch to any other network.
 
 The bundle's content security policy is wider than this table. It always names the WalletConnect
 relay, the Trezor frame and the public IPFS gateway, because it is fixed at build time and derived

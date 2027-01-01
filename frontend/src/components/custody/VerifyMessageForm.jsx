@@ -21,6 +21,7 @@ import { parseSignedMessage, looksLikeSignedMessage, SIGN_SCHEMES } from '../../
 import { VERDICT_CODE, VERIFY_STATUS } from '../../lib/verify/verifyMessage'
 import { verdictTitle } from '../../lib/verify/verdictText'
 import { cohortChainIds, NETWORKS } from '../../config/networks'
+import { otherNetworkRefusal } from '../../config/bundle'
 
 /**
  * How a VALID verdict was reached — a footnote, phrased as whole sentences. The network comes from
@@ -189,8 +190,10 @@ export default function VerifyMessageForm({ verifying, verdict, onVerify, onChec
           {imported.foreignChainId != null && (
             <>
               {' '}
-              It names chain {imported.foreignChainId}, which this build does not serve — a wallet
-              signature can still be checked here, but one made by an account contract cannot.
+              {otherNetworkRefusal(imported.foreignChainId, 'The document') ??
+                `It names chain ${imported.foreignChainId}, which this build does not serve.`}{' '}
+              A wallet signature can still be checked here, but one made by an account contract
+              cannot.
             </>
           )}
         </p>

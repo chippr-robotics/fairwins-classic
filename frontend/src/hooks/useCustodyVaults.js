@@ -15,6 +15,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useWallet } from '.'
 import { isCustodySupported, CUSTODY_SUPPORTED_CHAIN_IDS } from '../config/safeContracts'
+import { isOutsideBundle, otherNetworkRefusal } from '../config/bundle'
 import { NETWORKS } from '../config/networks'
 import { getProvider } from '../utils/blockchainService'
 import {
@@ -93,7 +94,8 @@ export function useCustodyVaults() {
     try {
       // Every saved vault, on every chain (FR-003) — the list is the member's whole custody estate,
       // not a view of the connected network.
-      const refs = loadVaultReferences(address)
+      // Spec 128 (FR-016): a record for a network this build is not for is kept and not shown.
+      const refs = loadVaultReferences(address).filter((ref) => !isOutsideBundle(ref.chainId))
       // Spec 068 — the NAME comes from the address book, because that is where the member renames
       // it. The reference's own label is only a fallback for a vault the book has not seen yet.
       const book = loadAddressBook(address)
@@ -179,9 +181,16 @@ export function useCustodyVaults() {
       // ("ETC:0x…", "ETCM:0x…") and members paste them verbatim: strip the prefix and use a
       // recognized one as a chain hint, ranked below an explicit member choice.
       const { address: cleanAddress, chainHint } = parseVaultAddressInput(rawAddress)
+      // Spec 128: an address that names another network is refused, not looked up on this one.
+      const refusal = otherNetworkRefusal(chainHint, 'This vault address')
+      if (refusal) {
+        const err = new Error(refusal)
+        err.classification = 'other-network'
+        throw err
+      }
       const { matches, unreachable, searched } = await findVaultAcrossChains(
         cleanAddress,
-        CUSTODY_SUPPORTED_CHAIN_IDS,
+        CUSTODY_SUPPORTED_CHAIN_IDS.filter((id) => !isOutsideBundle(id)),
         { providerFor: (id) => (Number(id) === Number(chainId) ? provider : getProvider(id)) },
       )
 
@@ -242,7 +251,7 @@ export function useCustodyVaults() {
           .filter((r) => String(r.address).toLowerCase() === String(cleanAddress).toLowerCase())
           .map((r) => Number(r.chainId)),
       )
-      const { matches, unreachable } = await findVaultAcrossChains(cleanAddress, CUSTODY_SUPPORTED_CHAIN_IDS, {
+      const { matches, unreachable } = await findVaultAcrossChains(cleanAddress, CUSTODY_SUPPORTED_CHAIN_IDS.filter((id) => !isOutsideBundle(id)), {
         providerFor: (id) => (Number(id) === Number(chainId) ? provider : getProvider(id)),
       })
       const fresh = matches.filter((m) => !held.has(Number(m.chainId)))

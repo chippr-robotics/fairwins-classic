@@ -48,6 +48,7 @@ function verifyPackages({ dir, commit, version, release, chains, rpc = "same-ori
         hostContract: HOST_CONTRACT,
         tenantId,
         networkId,
+        networks: [networkId],
         version,
         release,
         commit,

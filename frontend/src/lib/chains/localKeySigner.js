@@ -48,6 +48,7 @@ import { getTransactionCount } from 'viem/actions'
 import { getPublicClient } from './publicClient'
 import { providerLike, waitForReceipt } from './ethersCompat'
 import { primaryTypeOf } from '../evm/typedData'
+import { isOutsideBundle } from '../../config/bundle'
 
 /**
  * viem's nonce manager with the zero case closed (see the header).
@@ -109,6 +110,8 @@ export function localAccount({ kind, secret }, { managed = false } = {}) {
  * @returns {object|null} the ethers duck type, or null when the chain has no RPC route
  */
 export function localKeySigner({ account, chainId, client }) {
+  // Spec 128: a single-network bundle builds no signer for another network.
+  if (isOutsideBundle(chainId)) return null
   const publicClient = client ?? getPublicClient(chainId)
   if (!account || !publicClient) return null
   const chain = publicClient.chain ?? { id: Number(chainId) }

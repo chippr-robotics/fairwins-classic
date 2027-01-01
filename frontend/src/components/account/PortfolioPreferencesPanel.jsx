@@ -3,6 +3,7 @@ import AccordionSection from './AccordionSection'
 import NavIcon from '../nav/NavIcon'
 import { NETWORKS } from '../../config/networks'
 import { getPortfolioChainIds } from '../../config/assetTaxonomy'
+import { bundleNetworkId } from '../../config/bundle'
 import './PortfolioPreferencesPanel.css'
 
 /**
@@ -59,9 +60,12 @@ function PortfolioPreferencesPanel() {
 
   // Collapsed summary states BOTH switches — a member checking "why is my test
   // token missing?" gets the answer without opening anything.
-  const summary = `Testnet tokens ${testnetsOn ? 'shown' : 'hidden'}, zero balances ${
-    zerosOn ? 'shown' : 'hidden'
-  }`
+  // A single-network bundle has no other set of tokens to show or hide (spec 128).
+  const hasTestnetChoice = bundleNetworkId() === null
+  const zeros = `zero balances ${zerosOn ? 'shown' : 'hidden'}`
+  const summary = hasTestnetChoice
+    ? `Testnet tokens ${testnetsOn ? 'shown' : 'hidden'}, ${zeros}`
+    : `Z${zeros.slice(1)}`
 
   return (
     <AccordionSection
@@ -71,7 +75,7 @@ function PortfolioPreferencesPanel() {
       icon={<NavIcon name="coin" size={18} />}
       className="portfolio-prefs"
     >
-      <PrefSwitch
+      {hasTestnetChoice && <PrefSwitch
         id="portfolio-prefs-testnet-label"
         label="Show testnet tokens"
         sub={
@@ -81,7 +85,7 @@ function PortfolioPreferencesPanel() {
         }
         on={testnetsOn}
         onToggle={() => setShowTestnetAssets(!testnetsOn)}
-      />
+      />}
       <PrefSwitch
         id="portfolio-prefs-zero-label"
         label="Show zero-balance assets"

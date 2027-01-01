@@ -1,8 +1,8 @@
-import { useContext, useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
-import { NETWORKS, getCurrentChainId } from '../../config/networks'
-import { WalletContext } from '../../contexts/WalletContext.js'
-import { hasNoBuildEndpoint, isSameOriginDefault } from '../../config/sameOriginRpc'
+import { getCurrentChainId } from '../../config/networks'
+import { declaredNetworkName } from '../../config/networkBound'
+import { isSameOriginDefault } from '../../config/sameOriginRpc'
 import { resolveRpcEndpoints } from '../../lib/network/rpcEndpoints'
 import {
   NODE_STATES,
@@ -13,7 +13,8 @@ import {
 import { useEndpointsRevision } from '../../hooks/useRpcEndpoints'
 import './NodeCheckNotice.css'
 
-const nameOf = (chainId) => NETWORKS[chainId]?.name ?? `chain ${chainId}`
+// A single-network build does not hold its sibling in `NETWORKS`, and this still names it.
+const nameOf = (chainId) => declaredNetworkName(chainId)
 
 function sentence(verdict, chainId) {
   if (verdict.state === NODE_STATES.MISMATCH) {
@@ -30,8 +31,6 @@ function sentence(verdict, chainId) {
  * network (spec 128). Renders nothing in every other build, while the node is being asked, once it
  * has answered correctly, and where the member has set their own endpoint (spec 069).
  *
- * It also says so when the wallet is on a network such a build has no endpoint for.
- *
  * An `ok` verdict is kept, not polled: the node was asked before anything was read, and asking
  * before every read would double the traffic. The cost is that the ethers providers are static
  * networks and the viem ones never re-ask, so a node repointed while the page is open IS read as
@@ -40,11 +39,9 @@ function sentence(verdict, chainId) {
  */
 function NodeCheckNotice() {
   useEndpointsRevision()
-  const walletChainId = useContext(WalletContext)?.chainId
   const chainId = getCurrentChainId()
   const applies = isSameOriginDefault(chainId) && resolveRpcEndpoints(chainId).source !== 'member'
   const verdict = useSyncExternalStore(subscribeNodeVerdicts, () => getNodeVerdict(chainId))
-
 
   useEffect(() => {
     if (!applies) return undefined
@@ -57,19 +54,6 @@ function NodeCheckNotice() {
     document.addEventListener('visibilitychange', onVisible, true)
     return () => document.removeEventListener('visibilitychange', onVisible, true)
   }, [applies, chainId])
-
-  const unserved =
-    hasNoBuildEndpoint(walletChainId) && !resolveRpcEndpoints(walletChainId).primary
-  if (unserved) {
-    return (
-      <div className="node-check-notice" role="alert" data-node-state="no-endpoint">
-        <span>{`This copy of the app has no endpoint for ${nameOf(walletChainId)}.`}</span>
-        <span>
-          Set one in <Link to="/wallet?tab=network">Network settings</Link>.
-        </span>
-      </div>
-    )
-  }
 
   if (!applies || !verdict || verdict.state === NODE_STATES.OK) return null
 

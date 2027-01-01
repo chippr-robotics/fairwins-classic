@@ -1,7 +1,8 @@
 # The Ethereum Classic edition
 
 FairWins Classic is the tenant `classic`: the app bounded to Ethereum Classic (61) and Mordor (63),
-built as a static bundle that a node serves beside its JSON-RPC endpoint. This page says how the
+built as one static bundle per network, each bound to that network alone, which a node serves beside
+its JSON-RPC endpoint. This page says how the
 edition differs from the default tenant, what a build contacts, and how a release is cut. The
 requirements are in `specs/128-etc-network-edition/`.
 
@@ -15,6 +16,7 @@ the build is. Each difference is a manifest setting that the default tenant does
 | Setting in `tenants/classic/manifest.json` | Effect | Read through |
 | :-- | :-- | :-- |
 | `settings.chains` | Every network not listed is deleted from `NETWORKS` once, at module load. `home` is where membership and backup pointers live. | `config/networkBound.js` |
+| `settings.bundle: "per-network"` | Each build reads, lists and signs for the one network it is built for (`VITE_NETWORK_ID`), and no other. | `config/networkBound.js`, `config/bundle.js` |
 | `settings.unavailableSurfaces: "hide"` | A surface with no deployment on the build's cohort is absent from the menu, search, routes and deep links. | `config/surfaceAvailability.js#isSurfaceOffered` |
 | `settings.serviceAccounts: "deployment"` | Nothing uses an account FairWins holds with a third party. WalletConnect and IPFS uploads exist only when the deployment configures its own. | `config/externalServices.js` |
 | `settings.venueLinks: "hide"` | No link leaves the app for a trading venue. Explorer, legal and support links stay. | `config/externalServices.js#linkOutAllowed` |
@@ -27,6 +29,30 @@ Rules for a change:
   the byte-identical nginx files check this.
 - Prefer a new file to an edit of a platform file. The upstream sync then merges without conflict.
 - Edition tests load the real manifest through `src/test/edition/editionHarness.js`.
+
+## One bundle, one network
+
+The tenant lists two networks; each bundle holds one of them. The narrowing is made once, in
+`applyNetworkBound`, so every roster, home and wallet chain follows from the map. The other cohort is
+empty: there is no cohort switch, no "testnet tokens" choice, and no mention of the sibling except
+when something outside the app names it.
+
+A chain id that arrives from data is refused by name, never re-aimed at this network. The sentence
+comes from `config/bundle.js#otherNetworkRefusal`.
+
+| Path | Refused in |
+| :-- | :-- |
+| Scanned payment request (`@63`) | `components/fairwins/PayPanel.jsx` |
+| Payment link `?chain=` | `components/fairwins/HomeScreen.jsx` |
+| Any network switch, hence `wallet_addEthereumChain` | `lib/network/useDisclosedSwitchChain.js`, `contexts/WalletContext.jsx#switchNetwork` |
+| Wallet transaction or typed data, and `sendCalls` | `lib/network/bundleSigner.js`, `contexts/WalletContext.jsx` |
+| Unlocked recovered account, hardware account | `lib/chains/localKeySigner.js`, `lib/hardware/connectAccount.js` |
+| Pasted vault address with a network prefix | `hooks/useCustodyVaults.js` |
+| Signed-message document | `components/custody/VerifyMessageForm.jsx` (not adopted; the offline check still runs) |
+
+Records saved for the other network (vault references, address-book addresses) are kept and not
+shown. A personal message signature carries no network and is not refused. Open-challenge and wager
+links carry no network, so the app cannot tell which one they were made on.
 
 ## What the edition offers
 
@@ -47,7 +73,7 @@ Swap on Mordor stays absent until each ETCswap address there is confirmed by an 
 | Mini-app packages; wager terms stored on IPFS | An IPFS gateway for reads. The default is the public gateway; `VITE_IPFS_GATEWAY` or the member names another, and `off` disables reads. | With `off`: the feature says IPFS reading is turned off |
 | Encrypted backup | An upload endpoint: `VITE_IPFS_UPLOAD_API`, which must speak Pinata's `pinJSONToIPFS` and hold its own credential (none is compiled in), or one the member names (below) | Backup is not offered. Wager terms never need one: they are stored on the network (below). |
 | WalletConnect | `VITE_WALLETCONNECT_PROJECT_ID` | Browser wallets, hardware wallets and recovered accounts only |
-| Gasless actions, passkey accounts | A relayer and a bundler. Neither exists for 61 or 63. | The member submits and pays the network fee |
+| Gasless actions, passkey accounts | A relayer and a bundler. The edition has no gateway, and no bundler exists for 61 or 63. | The member submits and pays the network fee |
 
 ## IPFS: what the host sets and what the member sets
 
@@ -99,8 +125,9 @@ The node API controls the whole node. Do not open its port to a network.
 
 ## No gateway
 
-The edition sets no FairWins gateway, relayer, bundler or paymaster address. Each module that reads
-one is absent or silent when it is unset:
+The edition has no FairWins gateway, relayer, bundler or paymaster. `VITE_RELAYER_URL` and
+`VITE_CHALLENGE_SITEKEY` are not edition settings, so `build:edition` blanks them and a release
+refuses a value. Each module that reads one of these is absent or silent when it is unset:
 
 | Variable | Readers | With it unset |
 | :-- | :-- | :-- |
@@ -137,11 +164,10 @@ that served it.
 - Before any other request the app asks the node for `eth_chainId` (`lib/network/nodeCheck.js`). A
   node on another chain gets that one request and no more, and the app says so.
 - The node is asked again when the tab is shown again, and from "Try again" on the notice.
-- The other network has no default endpoint in such a bundle. The member can save one in Network
-  settings, which is reachable without a wallet.
+- The bundle holds its own network only. A "same-origin" build that holds a second one stops at load.
 - A wallet asked to add the bundle's own network is given the serving origin when it is https or
-  loopback http. For the other network it is given that network's public host, and the app names
-  the host and asks before it asks the wallet. Every switch goes through
+  loopback http. Served over plain http from any other host, the wallet is given the network's
+  public host, and the app names the host and asks before it asks the wallet. Every switch goes through
   `lib/network/useDisclosedSwitchChain.js`; `walletSwitchBoundary.test.js` fails on another caller.
 
 The methods a node must serve are listed in the host contract, section 5.
@@ -159,7 +185,7 @@ npm run test:edition
 - A same-origin build ignores any `VITE_RPC_URL` and failover variable in the environment.
 - Every `VITE_*` value Vite sees is compiled into a bundle, used or not. `build:edition` therefore
   passes on only the settings listed in `SETTINGS` (`scripts/edition/build-edition.js`): the IPFS,
-  WalletConnect, app URL, gateway and challenge settings, and the ETC and Mordor token and swap
+  WalletConnect and app URL settings, and the ETC and Mordor token and swap
   addresses. With `--rpc default` the ETC and Mordor RPC variables too. Any other name in the
   shell or `frontend/.env*` is blanked and listed, and `--release` refuses it. `EDITION.json` ▸
   `inputs` names the settings taken. Add a new setting to `SETTINGS`, never a credential.

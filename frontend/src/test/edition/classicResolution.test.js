@@ -22,10 +22,10 @@ describe.each([
     return importConfig()
   }
 
-  it('declares Ethereum Classic and Mordor and no other network', async () => {
+  it('declares its own network and no other, its sibling included', async () => {
     const { networks } = await load()
-    expect(networks.listSupportedChainIds().sort((a, b) => a - b)).toEqual([ETC, MORDOR])
-    for (const id of OTHERS) {
+    expect(networks.listSupportedChainIds()).toEqual([chainId])
+    for (const id of [...OTHERS, other]) {
       expect(networks.isSupportedChainId(id)).toBe(false)
       expect(networks.NETWORKS[id]).toBeUndefined()
     }
@@ -43,7 +43,8 @@ describe.each([
     expect(networks.membershipChainId()).toBe(chainId)
     expect(networks.MAINNET_CHAIN_ID).toBe(ETC)
     expect(networks.TESTNET_CHAIN_ID).toBe(MORDOR)
-    expect(networks.PRIMARY_CHAIN_ID).toBe(ETC)
+    // The primary network is the bundle's; the stated homes are left as the manifest says them.
+    expect(networks.PRIMARY_CHAIN_ID).toBe(chainId)
   })
 
   it('reads the apps catalog on its own network', async () => {
@@ -53,20 +54,18 @@ describe.each([
 
   it('offers only its own networks in the network selector', async () => {
     const { networks } = await load()
-    const offered = networks.getSelectableNetworks().map((n) => n.chainId)
-    expect(offered.length).toBeGreaterThan(0)
-    for (const id of offered) expect([ETC, MORDOR]).toContain(id)
+    expect(networks.getSelectableNetworks().map((n) => n.chainId)).toEqual([chainId])
   })
 
   it('has no contract address for any other network', async () => {
     const { contracts } = await load()
-    for (const id of OTHERS) {
+    for (const id of [...OTHERS, other]) {
       expect(contracts.getContractAddressForChain('wagerRegistry', id)).toBeFalsy()
       expect(contracts.getContractAddressForChain('safeProposalHub', id)).toBeFalsy()
       expect(contracts.getContractAddressForChain('membershipManager', id)).toBeFalsy()
     }
     for (const net of contracts.getDeployedNetworks()) {
-      expect([ETC, MORDOR]).toContain(net.chainId)
+      expect(net.chainId).toBe(chainId)
     }
   })
 
@@ -117,10 +116,9 @@ describe('classic — a build for a network it does not list', () => {
 })
 
 describe('classic — wallet layer', () => {
-  it.each([ETC, MORDOR])('registers only its own chains, with the build chain %i first', async (chainId) => {
+  it.each([ETC, MORDOR])('registers the build chain %i and no other', async (chainId) => {
     buildAs(CLASSIC, chainId)
     const { chains } = await import('../../wagmi')
-    expect(chains.map((c) => c.id).sort((a, b) => a - b)).toEqual([ETC, MORDOR])
-    expect(chains[0].id).toBe(chainId)
+    expect(chains.map((c) => c.id)).toEqual([chainId])
   })
 })
