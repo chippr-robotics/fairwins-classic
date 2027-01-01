@@ -15,6 +15,7 @@ import {
   http,
   fallback,
   createPublicClient,
+  custom,
   encodeFunctionData,
   encodeAbiParameters,
   decodeAbiParameters,
@@ -319,7 +320,19 @@ export function defaultPublicClient(chainId) {
       : opts
         ? http(url, opts)
         : http(url)
-  const first = route.source === 'member' ? http(primary, options) : leg(primary, options)
+  // Spec 128: a network this build has no default for. viem refuses to be built with no URL.
+  const first = !primary
+    ? custom(
+        {
+          async request() {
+            throw new Error('No RPC endpoint is configured for this chain.')
+          },
+        },
+        { retryCount: 0 },
+      )
+    : route.source === 'member'
+      ? http(primary, options)
+      : leg(primary, options)
   const transports = [first, ...[...new Set(urls)].map((url) => leg(url))]
 
   return createPublicClient({

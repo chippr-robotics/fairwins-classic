@@ -5,7 +5,7 @@ import { WalletContext } from '../../contexts/WalletContext.js'
 import { getSelectableNetworks, getNetwork } from '../../config/networks'
 import { getNetworkFeatures } from '../../config/networkCapabilities'
 import { payAssetPath } from '../../config/appNav'
-import { isSameOriginDefault } from '../../config/sameOriginRpc'
+import { hasNoBuildEndpoint, isSameOriginDefault } from '../../config/sameOriginRpc'
 import {
   BITCOIN_NETWORKS,
   getActiveBitcoinNetworkId,
@@ -321,7 +321,9 @@ function NetworkPanel() {
                           ? 'Your endpoint'
                           : route.source === 'default' && isSameOriginDefault(net.chainId)
                             ? 'App default: the node serving this app'
-                            : 'App default'}
+                            : !route.primary && hasNoBuildEndpoint(net.chainId)
+                              ? 'No endpoint in this copy'
+                              : 'App default'}
                       </span>
                       <span className="network-endpoint-url">{route.primary || 'No endpoint configured'}</span>
                       {route.failover && (

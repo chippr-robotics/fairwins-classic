@@ -20,6 +20,7 @@ import { createPublicClient, fallback, http } from 'viem'
 import { resolveRpcEndpoints } from '../network/rpcEndpoints'
 import { ensureIssuedAccess, currentTokenFor } from '../network/issuedAccess'
 import { acquire, penalize } from './hostLimiter'
+import { hasNoBuildEndpoint } from '../../config/sameOriginRpc'
 import { isNodeLeg, nodeCheckedFetch } from '../network/nodeCheck'
 import { logScanEndpointFor, DEFAULT_LOG_RANGE } from '../../config/logScanEndpoints'
 
@@ -187,7 +188,7 @@ export function getLogScanClient(chainId) {
   const route = chainId != null ? resolveRpcEndpoints(chainId) : null
   const endpoint = logScanEndpointFor(chainId)
   if (route?.source === 'member' && route.primary) return { client: null, maxRange: DEFAULT_LOG_RANGE, source: 'member' }
-  if (!endpoint.url) return { client: null, maxRange: endpoint.maxRange, source: route?.source ?? 'default' }
+  if (!endpoint.url || hasNoBuildEndpoint(chainId)) return { client: null, maxRange: endpoint.maxRange, source: route?.source ?? 'default' }
   const existing = logClientCache.get(chainId)
   if (existing && existing.key === endpoint.url) return { client: existing.client, maxRange: endpoint.maxRange, source: 'logs' }
   const client = createPublicClient({

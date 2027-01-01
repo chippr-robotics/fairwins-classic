@@ -26,7 +26,7 @@
  */
 import { ethers } from 'ethers'
 import { resolveRpcEndpoints } from '../lib/network/rpcEndpoints'
-import { isSameOriginDefault } from '../config/sameOriginRpc'
+import { hasNoBuildEndpoint, isSameOriginDefault } from '../config/sameOriginRpc'
 import { assertNode, isNodeLeg } from '../lib/network/nodeCheck'
 import { ensureIssuedAccess, currentTokenFor } from '../lib/network/issuedAccess'
 
@@ -119,8 +119,8 @@ function buildProvider(url, headers, chainId, { staticNetwork = false, preflight
  *
  * @param {string} rpcUrl - default endpoint; used when the chain has no member override
  * @param {number|null} [chainId] - selects the member's route and the batching decision
- * @returns {ethers.JsonRpcProvider|ethers.FallbackProvider|null} null only for a `same-origin`
- *   default with no page to take an origin from (spec 128)
+ * @returns {ethers.JsonRpcProvider|ethers.FallbackProvider|null} null only in a `same-origin`
+ *   build (spec 128): for a network it has no default for, or with no page to take an origin from
  */
 export function makeReadProvider(rpcUrl, chainId = null) {
   const route = chainId != null ? resolveRpcEndpoints(chainId) : null
@@ -140,6 +140,9 @@ export function makeReadProvider(rpcUrl, chainId = null) {
   const issuedRoute = route?.source === 'issued' && route.primary ? route.primary : null
   const primaryUrl = memberRoute ? memberRoute.url : issuedRoute ? issuedRoute.url : rpcUrl
   const primaryHeaders = memberRoute ? memberRoute.headers : null
+  // Spec 128: this build states no default for the chain, so a URL a caller brought is not one
+  // either. Only the member's own endpoint (or issued access) reads it.
+  if (hasNoBuildEndpoint(chainId) && !memberRoute && !issuedRoute) return null
   // No page, so no origin. ethers would read an empty URL as http://localhost:8545, a guess.
   if (!primaryUrl && isSameOriginDefault(chainId)) return null
   const failoverUrl =

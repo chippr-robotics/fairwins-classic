@@ -17,6 +17,7 @@ import { getConnector, detectFramework } from '../../../lib/clearpath/connectors
 import * as trackedDaoStore from '../../../lib/clearpath/trackedDaos'
 import { knownDaosForChain } from '../../../lib/clearpath/knownDaos'
 import { pruneSnapshotMap } from '../activityStore'
+import { hasNoBuildEndpoint } from '../../../config/sameOriginRpc'
 
 const STATE = { Pending: 0, Active: 1, Canceled: 2, Defeated: 3, Succeeded: 4, Queued: 5, Expired: 6, Executed: 7 }
 const TERMINAL = new Set([STATE.Canceled, STATE.Defeated, STATE.Expired, STATE.Executed])
@@ -116,7 +117,7 @@ export const daoSource = {
     const net = getNetwork(chainId)
     // ClearPath must be enabled on this network AND we need a usable RPC — otherwise nothing to track (not a
     // failure). This is capability-driven (spec 042), NOT gated on a deployed registry.
-    if (!net?.capabilities?.clearpath || !net?.rpcUrl || !account) {
+    if (!net?.capabilities?.clearpath || (!net?.rpcUrl && !hasNoBuildEndpoint(chainId)) || !account) {
       return { ok: true, entries: [], nextSnapshots: {}, currentIds: [], actionNeededById: {} }
     }
     let provider

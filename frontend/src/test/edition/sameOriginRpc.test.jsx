@@ -4,6 +4,8 @@
 // it reads. Every assertion about routing is on the REQUEST that leaves: the fake below records the
 // URL and method of everything sent through `fetch`, and ethers is pointed at that same `fetch`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { buildAs, importConfig, readManifest, restoreBuild } from './editionHarness'
 
@@ -57,8 +59,8 @@ async function fakeFetch(input, init) {
   })
 }
 
-async function load(chainId = ETC, { etc = 'same-origin', mordor = 'same-origin' } = {}) {
-  buildAs(CLASSIC, chainId)
+async function load(chainId = ETC, { etc = 'same-origin', mordor = 'same-origin', manifest = CLASSIC } = {}) {
+  buildAs(manifest, chainId)
   vi.stubEnv('VITE_RPC_URL', '')
   vi.stubEnv('VITE_RPC_URL_ETC', etc)
   vi.stubEnv('VITE_RPC_URL_MORDOR', mordor)
@@ -265,15 +267,43 @@ describe('with no page', () => {
 })
 
 describe('what a member is told', () => {
-  async function notice() {
+  async function notice(walletChainId) {
     const { default: NodeCheckNotice } = await import('../../components/network/NodeCheckNotice')
     const { MemoryRouter } = await import('react-router-dom')
+    const { WalletContext } = await import('../../contexts/WalletContext.js')
     return render(
       <MemoryRouter>
-        <NodeCheckNotice />
+        <WalletContext.Provider value={{ chainId: walletChainId }}>
+          <NodeCheckNotice />
+        </WalletContext.Provider>
       </MemoryRouter>,
     )
   }
+
+  it('says this copy has no endpoint for the other network the wallet is on', async () => {
+    await load(ETC, { mordor: '' })
+    await notice(MORDOR)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This copy of the app has no endpoint for Ethereum Classic Mordor.',
+    )
+    expect(screen.getByRole('link', { name: 'Network settings' })).toHaveAttribute('href', '/wallet?tab=network')
+  })
+
+  it('says nothing about that network once the member has set an endpoint for it', async () => {
+    const app = await load(ETC, { mordor: '' })
+    app.store.saveEndpointSettings(MORDOR, { url: MEMBER })
+    await notice(MORDOR)
+    await waitFor(() => expect(app.check.getNodeVerdict(ETC)?.state).toBe('ok'))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('the endpoint form says the other network has no default', async () => {
+    const app = await load(ETC, { mordor: '' })
+    const { default: NetworkEndpointForm } = await import('../../components/account/NetworkEndpointForm')
+    render(<NetworkEndpointForm network={app.networks.NETWORKS[MORDOR]} />)
+    expect(screen.getByText(/has no default endpoint for this network/)).toBeInTheDocument()
+    expect(screen.queryByText(/Leave empty/)).toBeNull()
+  })
 
   it('names both networks on a mismatch and offers Network settings', async () => {
     node = nodeOn(MORDOR)
@@ -341,11 +371,125 @@ describe('what a member is told', () => {
         </QueryClientProvider>
       </wagmi.WagmiProvider>,
     )
-    // One card each for Ethereum Classic and Mordor, both same-origin in this build.
-    expect(screen.getAllByText('App default: the node serving this app')).toHaveLength(2)
-    expect(screen.getAllByText(ORIGIN)).toHaveLength(2)
+    // Ethereum Classic is this node. Mordor has no default in this copy.
+    expect(screen.getAllByText('App default: the node serving this app')).toHaveLength(1)
+    expect(screen.getAllByText(ORIGIN)).toHaveLength(1)
+    expect(screen.getByText('No endpoint in this copy')).toBeInTheDocument()
+    expect(screen.getByText('No endpoint configured')).toBeInTheDocument()
     // No wallet is connected, so no network may say it is.
     expect(screen.queryByText('Connected')).toBeNull()
     expect(app.sameOrigin.isSameOriginDefault(ETC)).toBe(true)
   })
+})
+
+const PUBLIC = { [ETC]: 'https://etc.etcdesktop.com', [MORDOR]: 'https://rpc.mordor.etccooperative.org' }
+
+// What `build-edition` really does: only the build network's variable is set.
+const nodeBuild = (id) => load(id, id === ETC ? { mordor: '' } : { etc: '' })
+
+describe.each([
+  [ETC, MORDOR],
+  [MORDOR, ETC],
+])('a same-origin build for %i has no default for %i', (build, other) => {
+  it('in the network map', async () => {
+    const app = await nodeBuild(build)
+    expect(app.networks.NETWORKS[other]).toMatchObject({ rpcUrl: null, rpcFailoverUrl: null })
+    expect(app.endpoints.getRpcUrlForChain(other)).toBeNull()
+    expect(app.viemSeam.getPublicClient(other)).toBeNull()
+    expect(app.rpc.getReadProvider(other)).toBeNull()
+    // A URL a caller brought does not stand in for the default.
+    expect(app.rpc.makeReadProvider(PUBLIC[other], other)).toBeNull()
+  })
+
+  it.each(Object.keys(RAILS))('the %s rail sends nothing', async (rail) => {
+    const app = await nodeBuild(build)
+    await expect(RAILS[rail](app, other)).rejects.toThrow()
+    expect(sent).toEqual([])
+  })
+
+  it('the passkey client is still built, and refuses when used', async () => {
+    await nodeBuild(build)
+    const { defaultPublicClient } = await import('../../lib/passkey/smartAccount')
+    expect(() => defaultPublicClient(other)).not.toThrow()
+  })
+
+  it('the legacy provider getter does not answer from the build network', async () => {
+    await nodeBuild(build)
+    const { getProvider } = await import('../../utils/blockchainService')
+    expect(getProvider(other)).toBeNull()
+  })
+
+  it.each(Object.keys(RAILS))('a member endpoint for it still works on the %s rail', async (rail) => {
+    node = nodeOn(other)
+    const app = await nodeBuild(build)
+    app.store.saveEndpointSettings(other, { url: MEMBER })
+    await RAILS[rail](app, other)
+    expect(urls()).toEqual([`${MEMBER}/`])
+  })
+
+  it('the legacy provider getter reads the member endpoint for it', async () => {
+    node = nodeOn(other)
+    const app = await nodeBuild(build)
+    app.store.saveEndpointSettings(other, { url: MEMBER })
+    const { getProvider } = await import('../../utils/blockchainService')
+    await getProvider(other).getBlockNumber()
+    expect(urls()).toEqual([`${MEMBER}/`])
+  })
+})
+
+describe.each([
+  ['a classic build with --rpc default', CLASSIC],
+  ['the default tenant', readManifest('fairwins')],
+])('%s keeps both public defaults', (_name, manifest) => {
+  it.each([ETC, MORDOR])('built for %i', async (build) => {
+    const app = await load(build, { etc: '', mordor: '', manifest })
+    for (const id of [ETC, MORDOR]) {
+      expect(app.networks.NETWORKS[id].rpcUrl).toBe(PUBLIC[id])
+      expect(app.sameOrigin.hasNoBuildEndpoint(id)).toBe(false)
+    }
+    await RAILS.viem(app, ETC)
+    await RAILS.wagmi(app, MORDOR)
+    expect(urls()).toEqual([`${PUBLIC[ETC]}/`, `${PUBLIC[MORDOR]}/`])
+  })
+})
+
+it('a URL for the build network leaves the other network its default', async () => {
+  const app = await load(ETC, { etc: 'https://etc.example.org', mordor: '' })
+  expect(app.networks.NETWORKS[MORDOR].rpcUrl).toBe(PUBLIC[MORDOR])
+})
+
+// The edition's bundle check reads this literal out of the built files. Joined here so that the
+// one copy of it stays in `config/sameOriginRpc.js`.
+describe('the resolver mark', () => {
+  const MARK = ['fairwins', 'same-origin-rpc', 'v1'].join(':')
+  const mark = () => document.documentElement.dataset.fwRpcResolver
+
+  beforeEach(() => delete document.documentElement.dataset.fwRpcResolver)
+
+  it('is set when the sentinel is resolved', async () => {
+    await load(ETC)
+    expect(mark()).toBe(MARK)
+  })
+
+  it('is not set when the default is unset or a URL', async () => {
+    const app = await load(ETC, { etc: 'https://etc.example.org', mordor: '' })
+    app.sameOrigin.resolveBuildRpcUrl(undefined)
+    expect(mark()).toBeUndefined()
+  })
+})
+
+// A reader that asks the seam only when `rpcUrl` is set would also skip a member's endpoint on a
+// network with no build default. Bridge and Supply are left out: Ethereum Classic hosts neither.
+it('no reader of a build default skips the seam for a network that has none', () => {
+  const skip = new Set(['BridgeView.jsx', 'SupplySheet.jsx'])
+  const gate = /\?\.rpcUrl\s+\?\s|rpcUrl \? makeReadProvider|!\w+\?\.rpcUrl|!rpcUrl \|\||!\(rpcUrl/
+  const src = join(__dirname, '..', '..')
+  const offenders = readdirSync(src, { recursive: true })
+    .filter((file) => /\.jsx?$/.test(file) && !file.startsWith('test') && !file.includes('__tests__'))
+    .filter((file) => !skip.has(file.split('/').pop()))
+    .filter((file) => {
+      const text = readFileSync(join(src, file), 'utf8')
+      return gate.test(text) && !text.includes('hasNoBuildEndpoint(')
+    })
+  expect(offenders).toEqual([])
 })

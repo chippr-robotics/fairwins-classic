@@ -19,6 +19,7 @@ import { hasRoleOnChain } from '../utils/blockchainService'
 import { WalletContext } from './WalletContext'
 import { beginTx, publishLifecycle, failTx } from '../lib/passkey/txProgressBus'
 import { useOnRequestSettled } from '../hooks/useOnRequestSettled'
+import { hasNoBuildEndpoint } from '../config/sameOriginRpc'
 
 /** Strict chain name — never `getNetwork()`, which names the DEFAULT network for an unknown id. */
 const strictChainName = (id) => NETWORKS[Number(id)]?.name || `chain ${Number(id)}`
@@ -100,7 +101,7 @@ export function WalletProvider({ children }) {
   // fabricated zero balance is worse than the home chain's real one.
   const readProvider = useMemo(() => {
     const net = getNetwork(chainId)
-    const rpcProvider = net?.rpcUrl ? makeReadProvider(net.rpcUrl, chainId) : null
+    const rpcProvider = net?.rpcUrl || hasNoBuildEndpoint(chainId) ? makeReadProvider(net?.rpcUrl, chainId) : null
     return loginMethod === 'passkey' ? (rpcProvider || provider) : (provider || rpcProvider)
   }, [chainId, loginMethod, provider])
 

@@ -1111,7 +1111,8 @@ applyNetworkBound(NETWORKS, getActiveTenant())
 
 // Spec 128 (host contract §5): a build default of `same-origin` becomes the origin that served the
 // page, here, so no reader of `rpcUrl` ever sees the literal. Any other value is left as it is.
-applySameOriginRpc(NETWORKS)
+// Where this build's own network is served that way, the others have no build default.
+applySameOriginRpc(NETWORKS, getCurrentChainId())
 
 // A build whose own chain is outside its tenant's bound stops here. Without this,
 // `buildIsTestnet()` below would quietly take the cohort of PRIMARY_CHAIN_ID and every
