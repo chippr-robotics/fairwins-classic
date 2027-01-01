@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { getSelectableNetworks, getNetwork } from '../../config/networks'
 import { getNetworkFeatures } from '../../config/networkCapabilities'
 import { payAssetPath } from '../../config/appNav'
+import { isSameOriginDefault } from '../../config/sameOriginRpc'
 import {
   BITCOIN_NETWORKS,
   getActiveBitcoinNetworkId,
@@ -311,7 +312,11 @@ function NetworkPanel() {
                   <div className="network-endpoint-row">
                     <div className="network-endpoint-summary">
                       <span className={`network-endpoint-source ${route.source}`}>
-                        {route.source === 'member' ? 'Your endpoint' : 'App default'}
+                        {route.source === 'member'
+                          ? 'Your endpoint'
+                          : route.source === 'default' && isSameOriginDefault(net.chainId)
+                            ? 'App default: the node serving this app'
+                            : 'App default'}
                       </span>
                       <span className="network-endpoint-url">{route.primary || 'No endpoint configured'}</span>
                       {route.failover && (

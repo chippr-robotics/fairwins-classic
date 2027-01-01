@@ -13,6 +13,7 @@
 // with their display info for getDeployedNetworks(). Safe from import cycles:
 // networks.js intentionally does NOT import from this file.
 import { NETWORKS, PRIMARY_CHAIN_ID, isSupportedChainId } from './networks'
+import { isSameOriginDefault, resolveBuildRpcUrl } from './sameOriginRpc'
 // Tenant contract-set resolution (spec 072): a DEDICATED tenant resolves only
 // its own generated set; shared-mode tenants (incl. the default) fall through
 // to the per-chain maps below. tenant.js has no import back into this file.
@@ -679,6 +680,10 @@ const _activeNetwork = NETWORK_INFO_BY_CHAIN[ACTIVE_CHAIN_ID] || {
 export const NETWORK_CONFIG = {
   chainId: ACTIVE_CHAIN_ID,
   name: _activeNetwork.name,
-  rpcUrl: import.meta.env.VITE_RPC_URL || _activeNetwork.rpcUrl,
+  // A `same-origin` default (spec 128) wins over the rows above: on Mordor the row names a public
+  // host, which this build was told not to use.
+  rpcUrl:
+    resolveBuildRpcUrl(import.meta.env.VITE_RPC_URL) ||
+    (isSameOriginDefault(ACTIVE_CHAIN_ID) ? _declared?.rpcUrl || '' : _activeNetwork.rpcUrl),
   blockExplorer: _activeNetwork.blockExplorer,
 }

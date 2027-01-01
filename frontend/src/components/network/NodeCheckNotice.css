@@ -1,0 +1,19 @@
+/* Spec 128: the node serving a same-origin build cannot be read. */
+.node-check-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border-bottom: 3px solid var(--danger-text);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+.node-check-notice a {
+  color: inherit;
+  text-decoration: underline;
+}

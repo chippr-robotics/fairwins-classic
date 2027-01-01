@@ -1,10 +1,12 @@
 import { createConfig, createConnector, http } from 'wagmi'
-import { fallback } from 'viem'
+import { custom, fallback } from 'viem'
 import { arbitrum, base, mainnet, optimism, sepolia } from 'wagmi/chains'
 import { injected, walletConnect } from 'wagmi/connectors'
 import { passkeyConnector } from './connectors/passkey'
 import { resolveRpcEndpoints } from './lib/network/rpcEndpoints'
 import { issuedFetchFor } from './lib/network/issuedAccess'
+import { isNodeLeg, nodeCheckedFetch } from './lib/network/nodeCheck'
+import { isSameOriginDefault, resolveBuildRpcUrl } from './config/sameOriginRpc'
 import { tenantBrand } from './config/tenant'
 import { walletConnectProjectId } from './config/externalServices'
 import { PRIMARY_CHAIN_ID, isSupportedChainId } from './config/networks'
@@ -136,7 +138,7 @@ const networkId = import.meta.env.VITE_NETWORK_ID
 // Optional global RPC override. Left undefined when VITE_RPC_URL is unset so
 // each chain's transport falls back to its own default rpcUrls (a hardcoded
 // Amoy default here would otherwise leak into the Polygon transport).
-const rpcUrl = import.meta.env.VITE_RPC_URL || undefined
+const rpcUrl = resolveBuildRpcUrl(import.meta.env.VITE_RPC_URL) || undefined
 
 // The WalletConnect project id: the deployment's, else the product's fallback. `null` for a tenant
 // with no built-in service accounts whose deployment set none (spec 128): the connector is then not
@@ -228,6 +230,17 @@ function inertWalletConnectStub() {
   }))
 }
 
+function noEndpoint() {
+  return custom(
+    {
+      async request() {
+        throw new Error('No RPC endpoint is configured for this chain.')
+      },
+    },
+    { retryCount: 0 },
+  )
+}
+
 /**
  * Transport for one chain, honouring the member's own endpoint (spec 069).
  *
@@ -244,8 +257,16 @@ function inertWalletConnectStub() {
  */
 function transportFor(chainId, defaultUrl) {
   const envUrl = networkId === chainId ? rpcUrl : undefined
-  const fallbackUrl = envUrl || defaultUrl || undefined
   const route = resolveRpcEndpoints(chainId)
+  // Spec 128: with a `same-origin` default the curated public URL passed in is not this build's
+  // default, and must not stand behind it.
+  const sameOrigin = isSameOriginDefault(chainId)
+  const fallbackUrl = envUrl || (sameOrigin ? route.defaultUrl : defaultUrl) || undefined
+  // A leg that is that default is asked for its chain id before it is used.
+  const leg = (url, options) => {
+    if (isNodeLeg(chainId, url)) return http(url, { ...options, fetchFn: nodeCheckedFetch(chainId) })
+    return options ? http(url, options) : http(url)
+  }
 
   if (route.source !== 'member' || !route.primary) {
     // Pre-069 behavior when the chain declares no build failover: `http()` with no URL lets
@@ -264,8 +285,14 @@ function transportFor(chainId, defaultUrl) {
     // Same properties as the ethers rail's preflight: rotation never rebuilds a transport, and
     // the FAILOVER leg is built plain, so a credential never fans out to a second host and an
     // issued endpoint going dark degrades to the public route mid-request.
-    const primary = http(primaryUrl, { fetchFn: issuedFetchFor(chainId) })
-    if (failoverUrl) return fallback([primary, http(failoverUrl)])
+    // No page to take an origin from: `http()` with no URL would use the chain's public one.
+    if (sameOrigin && !primaryUrl) return noEndpoint()
+    const primary = http(primaryUrl, {
+      fetchFn: sameOrigin
+        ? issuedFetchFor(chainId, { fetchImpl: nodeCheckedFetch(chainId) })
+        : issuedFetchFor(chainId),
+    })
+    if (failoverUrl) return fallback([primary, leg(failoverUrl)])
     return primary
   }
 
@@ -273,9 +300,9 @@ function transportFor(chainId, defaultUrl) {
     ? { fetchOptions: { headers: route.primary.headers } }
     : undefined
   const transports = [http(route.primary.url, options)]
-  if (route.failover) transports.push(http(route.failover.url))
+  if (route.failover) transports.push(leg(route.failover.url))
   if (fallbackUrl && fallbackUrl !== route.primary.url && fallbackUrl !== route.failover?.url) {
-    transports.push(http(fallbackUrl))
+    transports.push(leg(fallbackUrl))
   }
   return fallback(transports)
 }

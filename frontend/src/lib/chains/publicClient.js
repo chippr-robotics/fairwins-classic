@@ -20,6 +20,7 @@ import { createPublicClient, fallback, http } from 'viem'
 import { resolveRpcEndpoints } from '../network/rpcEndpoints'
 import { ensureIssuedAccess, currentTokenFor } from '../network/issuedAccess'
 import { acquire, penalize } from './hostLimiter'
+import { isNodeLeg, nodeCheckedFetch } from '../network/nodeCheck'
 import { logScanEndpointFor, DEFAULT_LOG_RANGE } from '../../config/logScanEndpoints'
 
 /**
@@ -108,7 +109,13 @@ function primaryTransport(route, chainId) {
       return request
     }
   }
+  if (!memberRoute) Object.assign(options, nodeCheck(chainId, route.primary.url))
   return http(route.primary.url, options)
+}
+
+/** Spec 128: a leg that is the `same-origin` default is asked for its chain id first. */
+function nodeCheck(chainId, url) {
+  return isNodeLeg(chainId, url) ? { fetchFn: nodeCheckedFetch(chainId, throttledFetch) } : {}
 }
 
 /**
@@ -147,7 +154,7 @@ export function getPublicClient(chainId) {
       // `retryCount: 0` on the fallback itself as well: it carries its own retry of the WHOLE
       // ordered sequence, so leaving it at the default would re-multiply what the leg transports
       // no longer do.
-      fallback([primaryTransport(route, chainId), http(failoverUrl, { batch, ...SINGLE_ATTEMPT })], {
+      fallback([primaryTransport(route, chainId), http(failoverUrl, { batch, ...SINGLE_ATTEMPT, ...nodeCheck(chainId, failoverUrl) })], {
         rank: false,
         retryCount: 0,
       })
