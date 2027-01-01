@@ -116,12 +116,51 @@ chain it runs, and refuses to serve any other.
 
 ## 5. JSON-RPC the app needs
 
-- `POST /` on the same origin, JSON-RPC 2.0, single requests and batches.
-- `eth_chainId` must answer the bundle's `networkId`. If it answers another chain the app says so
-  and reads nothing from it.
+- `POST /` on the same origin, JSON-RPC 2.0. The app sends single requests only, never a batch, to
+  chain 61 or 63.
 - No CORS entry is needed: the app and the endpoint share an origin.
 - A method the host does not serve degrades the one surface that needs it and is named in place.
-  The list of methods the app calls is not written yet; it is a prerequisite of the host's spec.
+
+**The node check.** Before anything else the app sends `POST /` `eth_chainId`. To pass, the host
+answers within 8 seconds with a 2xx JSON-RPC response whose `result` is a hex string equal to the
+bundle's `networkId`.
+
+- A 429, a 5xx other than 501, a timeout or a JSON-RPC error reads as "did not answer" and is asked
+  again.
+- Any other non-2xx status, a reply that is not JSON, or a malformed result reads as "not a node".
+- A different chain id stops all reads until the member asks again or the tab is shown again.
+- After a pass, the node is asked again only when the tab is shown again. A node moved to another
+  chain while the tab stays in front is not noticed until then.
+
+**Methods.** Established from the code. Only `eth_chainId`, `eth_call` and `eth_getBalance` were
+seen on the wire.
+
+| Method | Used by | Required or degrades | Notes |
+| :-- | :-- | :-- | :-- |
+| `eth_chainId` | node check, every client | required | asked first |
+| `eth_call` | all contract reads | required | no Multicall3; one call per read |
+| `eth_getBalance` | wallet, portfolio, wrap, sweeps | required | |
+| `eth_getCode` | vaults, passkey, verify, hardware, hashprice | required | |
+| `eth_getStorageAt` | vault guard slot | degrades | |
+| `eth_blockNumber` | log scans, receipt waits | required | polled |
+| `eth_getBlockByNumber` | fees, receipt waits, reports | required | may ask for full transactions |
+| `eth_getLogs` | vault proposals and policy events, notifications, hashprice positions | degrades | first window 1,000,000 blocks (10,000 on a member endpoint), narrows to 1,000 on error, 4 at a time |
+| `eth_getLogs` | wager pools, vouchers, oracle conditions | degrades | ONE request from the deploy block (0 if unrecorded) to head |
+| `eth_getLogs` | funding pools, ClearPath governor | degrades | halves on error down to 2,000 |
+| `eth_getLogs` | legacy market and wager events, reports | degrades | 10,000-block windows; reports 5,000 down to 200 |
+| `eth_getTransactionReceipt`, `eth_getTransactionByHash` | every send, history | required | |
+| `eth_getTransactionCount` | hardware and recovered-key signers, sweeps | required for those | `pending` tag |
+| `eth_estimateGas` | every send | required | |
+| `eth_gasPrice` | fees | required | transactions are legacy type; nothing needs `baseFeePerGas` |
+| `eth_maxPriorityFeePerGas` | fee data | degrades | an error is tolerated |
+| `eth_fillTransaction` | hardware and recovered-key signers | degrades | tried first, falls back; if served, the node's gas and fee fields are used |
+| `eth_sendRawTransaction` | hardware and recovered-key signers | required for those | a browser wallet broadcasts through its own endpoint |
+| `eth_newFilter`, `eth_getFilterChanges`, `eth_uninstallFilter` | oracle condition listener | degrades | not known to be reachable on 61 or 63 |
+
+`eth_subscribe`, `eth_getProof`, `eth_feeHistory`, `debug_*` and `trace_*` are not used.
+
+A host should test `eth_getLogs` over 1,000,000 blocks and from block 0, since a node may cap the
+range or the result size.
 
 ## 6. What the app contacts besides the host
 
@@ -133,10 +172,14 @@ With nothing configured at build time:
 | A public IPFS gateway | Mordor only: loading a mini-app package, or the terms of a wager that keeps them on IPFS. Wagers made by this build without an upload endpoint do not. Bytes are checked against the chain. | Build setting; or point it at a local gateway |
 | An endpoint the member saves | If the member sets their own RPC endpoint | The member's setting |
 | `connect.trezor.io` | Only after the member turns Trezor on, then on each connect or sign | Off by default |
-| The other network's public default endpoint | A bundle for one network also carries the other's: a 61 bundle has `rpc.mordor.etccooperative.org` and a 63 bundle `etc.etcdesktop.com`, used when the member's wallet is on that other network | The member's own endpoint for that network, or the build setting |
+| The other network's public host | Never by the app. A bundle for one network has no default endpoint for the other and reads it only through an endpoint the member saves. A WALLET asked to add the other network is given its public host (`rpc.mordor.etccooperative.org` from a 61 bundle, `etc.etcdesktop.com` from a 63 bundle), and the app names that host before it asks. | The member does not switch |
 
 Nothing else is contacted. IPFS uploads, WalletConnect and a FairWins gateway appear only when the
 build configures them.
+
+A wallet asked to add the bundle's own network is given the serving origin when that is https or
+http on `localhost` or `127.0.0.1`. Otherwise it is given the network's public host, which the app
+names. A wallet that already knows the network keeps whatever endpoint it has.
 
 The bundle's content security policy is wider than this table. It always names the WalletConnect
 relay, the Trezor frame and the public IPFS gateway, because it is fixed at build time and derived
