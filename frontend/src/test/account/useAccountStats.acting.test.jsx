@@ -34,9 +34,14 @@ vi.mock('../../hooks/useWalletManagement', () => ({
   useWallet: () => walletState,
 }))
 let priceOf = (n) => Number(n) || 0
+const priceHookArgs = []
+const priceHook = (options) => {
+  priceHookArgs.push(options)
+  return { convertToUsd: (n) => priceOf(n) }
+}
 vi.mock('../../hooks/usePriceConversion', () => ({
-  default: () => ({ convertToUsd: (n) => priceOf(n) }),
-  usePriceConversion: () => ({ convertToUsd: (n) => priceOf(n) }),
+  default: (options) => priceHook(options),
+  usePriceConversion: (options) => priceHook(options),
 }))
 vi.mock('../../hooks/useChainTokens', () => ({
   useChainTokens: () => ({
@@ -69,6 +74,7 @@ const { useAccountStats } = await import('../../hooks/useAccountStats')
 beforeEach(() => {
   vi.clearAllMocks()
   priceOf = (n) => Number(n) || 0
+  priceHookArgs.length = 0
   walletState = {
     address: CONNECTED,
     chainId: 137,
@@ -136,7 +142,12 @@ describe('useAccountStats({ accountAddress }) — acting override (spec 074)', (
     await act(async () => {
       rerender({ accountAddress: NEXT })
     })
-    expect(result.current.summary.walletBalanceUsd).toBe(0)
+    // Spec 128: the previous account's 2.0 is gone, and what stands in its place is "not read
+    // yet", not $0. This asserted 0, which is what a balance that is still loading used to be
+    // shown as; the new account may well hold something.
+    expect(result.current.summary.walletBalanceUsd).toBeNull()
+    expect(result.current.summary.walletUnread).toEqual(['MATIC'])
+    expect(result.current.summary.walletBalances).toEqual([])
   })
 })
 
@@ -309,5 +320,42 @@ describe('useAccountStats — a native coin with no price (spec 128)', () => {
     await waitFor(() => expect(result.current.summary.walletBalanceUsd).toBeNull())
     expect(result.current.summary.walletBalances).toEqual([{ symbol: 'MATIC', amount: 5, usdValue: null }])
     expect(result.current.summary.walletUnpriced).toEqual(['MATIC'])
+  })
+})
+
+describe('useAccountStats — a balance and its price are for the same chain (spec 128)', () => {
+  it('asks for the price of the chain the wallet is on', async () => {
+    walletState = { ...walletState, chainId: 1 }
+    renderHook(() => useAccountStats())
+    await waitFor(() => expect(listMyWagers).toHaveBeenCalled())
+    expect(priceHookArgs.length).toBeGreaterThan(0)
+    for (const options of priceHookArgs) expect(options).toEqual({ chainId: 1 })
+  })
+
+  it('an amount the wallet read on another chain is not this chain’s balance', async () => {
+    // The wallet context keeps the last chain's amount until the new read lands. Here it read 5
+    // on chain 1 and the wallet has since moved to 137.
+    walletState = { ...walletState, chainId: 137, balances: { native: '5', nativeChainId: 1 } }
+    const { result } = renderHook(() => useAccountStats())
+    await waitFor(() => expect(listMyWagers).toHaveBeenCalled())
+    expect(result.current.summary.walletBalanceUsd).toBeNull()
+    expect(result.current.summary.walletUnread).toEqual(['MATIC'])
+    expect(result.current.summary.walletUnpriced).toEqual([])
+    expect(result.current.summary.walletBalances).toEqual([])
+  })
+
+  it('an amount read on this chain is used', async () => {
+    walletState = { ...walletState, chainId: 137, balances: { native: '5', nativeChainId: 137 } }
+    const { result } = renderHook(() => useAccountStats())
+    await waitFor(() => expect(result.current.summary.walletBalanceUsd).toBe(5))
+    expect(result.current.summary.walletUnread).toEqual([])
+  })
+
+  it('an acting account whose balance has not been read yet has no figure, not $0', async () => {
+    getBalance.mockImplementationOnce(() => new Promise(() => {}))
+    const { result } = renderHook(() => useAccountStats({ accountAddress: ACTING }))
+    await waitFor(() => expect(getBalance).toHaveBeenCalledWith(ACTING))
+    expect(result.current.summary.walletBalanceUsd).toBeNull()
+    expect(result.current.summary.walletUnread).toEqual(['MATIC'])
   })
 })

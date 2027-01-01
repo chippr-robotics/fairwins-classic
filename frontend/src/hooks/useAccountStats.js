@@ -302,10 +302,11 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
   // Reload on connect / account / network change. Switching accounts (including
   // switching the ACTING account) must never show the previous account's
   // balances while the new ones load — clear them first.
+  // A network change clears them too: an amount read on one chain is not an amount on another.
   useEffect(() => {
     setStableBalance(null)
     setActingNativeBalance(null)
-  }, [address])
+  }, [address, chainId])
 
   useEffect(() => {
     load()
@@ -329,20 +330,31 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
 
   // ---- Wallet balance (USD) ----
   // A row with no price carries `usdValue: null`, is left out of the total and is named in
-  // `walletUnpriced`. A total with nothing priced in it is `null`, never $0.
-  const { walletBalanceUsd, walletBalances, walletUnpriced } = useMemo(() => {
+  // `walletUnpriced`. A coin whose balance has not been read ON THIS CHAIN has no row at all and
+  // is named in `walletUnread`. A total with nothing in it but those is `null`, never $0.
+  const { walletBalanceUsd, walletBalances, walletUnpriced, walletUnread } = useMemo(() => {
     const rows = []
     const unpriced = []
+    const unread = []
     let usd = 0
+    const symbol = tokens.native || 'NATIVE'
     // Acting override: the context's native balance belongs to the CONNECTED
     // wallet, so the acting account's directly-read balance replaces it.
+    //
+    // The wallet context keeps the last chain's amount until the new read lands, and for good if
+    // that read fails. It tags the amount with its chain; an amount from another chain is not
+    // this chain's balance, and must not be given this chain's price.
+    const nativeIsThisChains = isActingOverride
+      ? actingNativeBalance != null
+      : balances?.nativeChainId == null || Number(balances.nativeChainId) === Number(chainId)
     const nativeAmt = isActingOverride
       ? Number(actingNativeBalance) || 0
       : Number(balances?.native) || 0
-    if (nativeAmt > 0 || tokens.native) {
+    if (!nativeIsThisChains) {
+      if (tokens.native) unread.push(symbol)
+    } else if (nativeAmt > 0 || tokens.native) {
       const quoted = convertToUsd(nativeAmt)
       const nUsd = quoted != null && Number.isFinite(Number(quoted)) ? Number(quoted) : null
-      const symbol = tokens.native || 'NATIVE'
       if (nUsd == null) unpriced.push(symbol)
       else usd += nUsd
       rows.push({ symbol, amount: nativeAmt, usdValue: nUsd })
@@ -354,9 +366,9 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
       usd += stableAmt
       rows.push({ symbol: tokens.stable || 'STABLE', amount: stableAmt, usdValue: stableAmt })
     }
-    const total = unpriced.length > 0 && usd === 0 ? null : usd
-    return { walletBalanceUsd: total, walletBalances: rows, walletUnpriced: unpriced }
-  }, [balances, convertToUsd, stableBalance, actingNativeBalance, isActingOverride, tokens.native, tokens.stable])
+    const total = unpriced.length + unread.length > 0 && usd === 0 ? null : usd
+    return { walletBalanceUsd: total, walletBalances: rows, walletUnpriced: unpriced, walletUnread: unread }
+  }, [balances, chainId, convertToUsd, stableBalance, actingNativeBalance, isActingOverride, tokens.native, tokens.stable])
 
   // ---- Derived view models ----
   // Keyed by chain AND id (spec 092 FR-007): wager #12 on Polygon and wager
@@ -382,8 +394,9 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
         walletBalanceUsd,
         walletBalances,
         walletUnpriced,
+        walletUnread,
       }),
-    [wagers, valuedTransfers, address, walletBalanceUsd, walletBalances, walletUnpriced],
+    [wagers, valuedTransfers, address, walletBalanceUsd, walletBalances, walletUnpriced, walletUnread],
   )
 
   const settledTransfers = useMemo(

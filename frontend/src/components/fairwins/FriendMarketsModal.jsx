@@ -129,12 +129,19 @@ const RESOLUTION_TAB_LABELS = {
   [ResolutionType.UMA]: 'UMA',
 }
 
-/** The networks with Polymarket side bets, as the locked-source messages name them. */
-const sidebetNetworkNames = () => {
+/**
+ * The networks with Polymarket side bets, as the messages here name them. `bracketed` is the
+ * form the locked-source reason has always used ("Polygon (Amoy or Mainnet)"); the plain form is
+ * the one inside a sentence that already has brackets ("Polygon Amoy or Mainnet").
+ */
+const sidebetNetworkNames = ({ bracketed = false } = {}) => {
   const nets = Object.values(NETWORKS).filter((net) => net.capabilities?.polymarketSidebets)
   const main = nets.find((net) => !net.isTestnet)
   const test = nets.find((net) => net.isTestnet)
-  if (main && test) return `${main.name} (${test.name.replace(`${main.name} `, '')} or Mainnet)`
+  if (main && test) {
+    const testOnly = test.name.replace(`${main.name} `, '')
+    return bracketed ? `${main.name} (${testOnly} or Mainnet)` : `${main.name} ${testOnly} or Mainnet`
+  }
   return nets.map((net) => net.name).join(' or ')
 }
 
@@ -252,7 +259,7 @@ function FriendMarketsModal({
   const oracleAvailability = useMemo(() => ({
     [ResolutionType.Polymarket]: {
       enabled: polymarketSidebetsEnabled,
-      lockedReason: `Requires the Polymarket CTF. Switch to ${sidebetNetworkNames()} to use it.`,
+      lockedReason: `Requires the Polymarket CTF. Switch to ${sidebetNetworkNames({ bracketed: true })} to use it.`,
     },
     [ResolutionType.ChainlinkDataFeed]: {
       enabled: Boolean(chainlinkDataFeedAdapter),

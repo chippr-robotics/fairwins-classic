@@ -76,6 +76,60 @@ it('classic on 61 prices ETC from the pool on its own exchange', async () => {
   expect(fetchMock).not.toHaveBeenCalled()
 })
 
+describe('a price belongs to the chain it was read on', () => {
+  // The default tenant on a Polygon build, with the wallet moving between two chains that are
+  // priced on chain: Ethereum (a feed answering 3000) and Ethereum Classic (its pool).
+  async function switchingHook(readsByChain) {
+    buildAs(FAIRWINS, 137)
+    vi.stubEnv('VITE_SKIP_BLOCKCHAIN_CALLS', 'false')
+    vi.doMock('../../lib/chains/readContract', () => ({
+      readContract: (chainId, call) => readsByChain(chainId, call),
+    }))
+    const { default: usePriceConversion } = await import('../../hooks/usePriceConversion')
+    return renderHook(({ chainId }) => usePriceConversion({ chainId }), { initialProps: { chainId: 1 } })
+  }
+  const never = () => new Promise(() => {})
+
+  it('the last chain’s price is not the new chain’s price while the new one is read', async () => {
+    const eth = feedAnswers(3000)
+    // Ethereum answers, Ethereum Classic is still being read, every other chain has nothing.
+    const { result, rerender } = await switchingHook((chainId, call) => {
+      if (chainId === 1) return eth(chainId, call)
+      if (chainId === 61) return never()
+      return Promise.reject(new Error('unreadable'))
+    })
+    await waitFor(() => expect(result.current.nativeUsdRate).toBe(3000))
+
+    rerender({ chainId: 61 })
+    expect(result.current.nativeUsdRate).toBeNull()
+    expect(result.current.convertToUsd(10)).toBeNull()
+    expect(result.current.loading).toBe(true)
+  })
+
+  it('a read for the last chain that lands late does not replace the new chain’s', async () => {
+    let releaseEth
+    const ethGate = new Promise((resolve) => { releaseEth = resolve })
+    const eth = feedAnswers(3000)
+    const { result, rerender } = await switchingHook(async (chainId, call) => {
+      if (chainId === 1) {
+        await ethGate
+        return eth(chainId, call)
+      }
+      throw new Error('no pool')
+    })
+    rerender({ chainId: 61 })
+    // Ethereum Classic answers first: no source, so no value, and it is settled.
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.nativeUsdRate).toBeNull()
+
+    releaseEth()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(result.current.nativeUsdRate).toBeNull()
+    // Still settled for Ethereum Classic: the late answer did not take its place.
+    expect(result.current.loading).toBe(false)
+  })
+})
+
 describe('the default tenant', () => {
   it('on 137 prices POL with the same request as before', async () => {
     const { result } = await priceHook(FAIRWINS, 137)

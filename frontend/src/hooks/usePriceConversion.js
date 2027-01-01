@@ -112,18 +112,27 @@ function usePriceConversion({ chainId } = {}) {
   const readsOnchain =
     Boolean(symbol) && !isPolChain && import.meta.env.VITE_SKIP_BLOCKCHAIN_CALLS !== 'true'
 
-  const fetchOnchainPrice = useCallback(async () => {
+  // `isCurrent` is false once the chain being priced has changed. A read for an earlier chain
+  // that lands late is dropped: it would replace this chain's result with one tagged for
+  // another, and the value would read as unavailable until the next refresh.
+  const fetchOnchainPrice = useCallback(async (isCurrent) => {
     if (!readsOnchain) return
     const usd = await readOnchainNativeUsd(targetChainId, symbol)
+    if (typeof isCurrent === 'function' && !isCurrent()) return
     setOnchain({ chainId: targetChainId, usd })
     if (usd != null) setLastUpdate(new Date())
   }, [readsOnchain, targetChainId, symbol])
 
   useEffect(() => {
     if (!readsOnchain) return undefined
-    fetchOnchainPrice()
-    const interval = setInterval(fetchOnchainPrice, REFRESH_MS)
-    return () => clearInterval(interval)
+    let current = true
+    const run = () => fetchOnchainPrice(() => current)
+    run()
+    const interval = setInterval(run, REFRESH_MS)
+    return () => {
+      current = false
+      clearInterval(interval)
+    }
   }, [readsOnchain, fetchOnchainPrice])
 
   const onchainForTarget = onchain?.chainId === targetChainId ? onchain : null
