@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { useSwitchChain } from 'wagmi'
 import { useNavigate } from 'react-router-dom'
+import { WalletContext } from '../../contexts/WalletContext.js'
 import { getSelectableNetworks, getNetwork } from '../../config/networks'
 import { getNetworkFeatures } from '../../config/networkCapabilities'
 import { payAssetPath } from '../../config/appNav'
+import { hasNoBuildEndpoint, isSameOriginDefault } from '../../config/sameOriginRpc'
 import {
   BITCOIN_NETWORKS,
   getActiveBitcoinNetworkId,
@@ -148,6 +150,10 @@ function NetworkPanel() {
   // member was NOT on as "Connected" — and, worse, hid that network's "Switch" button, which is
   // the one control that would have got them there.
   const chainId = useWalletChainId()
+  // With no wallet that hook answers the build's own chain, which is not a connection. The panel
+  // opens without a wallet in a `same-origin` build (spec 128). Read as optional context: only a
+  // statement that nothing is connected removes the badge.
+  const disconnected = useContext(WalletContext)?.isConnected === false
   const { switchChain, isPending, variables, error } = useSwitchChain()
   const navigate = useNavigate()
   const networks = getSelectableNetworks()
@@ -191,7 +197,7 @@ function NetworkPanel() {
 
         <ul className="network-card-list">
           {networks.map((net) => {
-            const isActive = net.chainId === chainId
+            const isActive = !disconnected && net.chainId === chainId
             const features = getNetworkFeatures(net.chainId)
             const switching = pendingChainId === net.chainId
             // Both are read during render, so a save (which re-renders through the store
@@ -311,7 +317,13 @@ function NetworkPanel() {
                   <div className="network-endpoint-row">
                     <div className="network-endpoint-summary">
                       <span className={`network-endpoint-source ${route.source}`}>
-                        {route.source === 'member' ? 'Your endpoint' : 'App default'}
+                        {route.source === 'member'
+                          ? 'Your endpoint'
+                          : route.source === 'default' && isSameOriginDefault(net.chainId)
+                            ? 'App default: the node serving this app'
+                            : !route.primary && hasNoBuildEndpoint(net.chainId)
+                              ? 'No endpoint in this copy'
+                              : 'App default'}
                       </span>
                       <span className="network-endpoint-url">{route.primary || 'No endpoint configured'}</span>
                       {route.failover && (

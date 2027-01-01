@@ -23,6 +23,7 @@ import {
 } from '../lib/uniswap/swapUniverse'
 import { makeReadProvider } from '../utils/rpcProvider'
 import logger from '../utils/logger'
+import { hasNoBuildEndpoint } from '../config/sameOriginRpc'
 
 const ERC20_ABI_PARSED = normalizeAbi(ERC20_ABI)
 const WNATIVE_ABI_PARSED = normalizeAbi(WNATIVE_ABI)
@@ -98,7 +99,7 @@ export function DexProvider({ children }) {
   // same pattern Portfolio and Earn use.
   const readProvider = useMemo(() => {
     if (provider) return provider
-    if (!network?.rpcUrl) return null
+    if (!network?.rpcUrl && !hasNoBuildEndpoint(chainId)) return null
     return makeReadProvider(network.rpcUrl, chainId)
   }, [provider, network?.rpcUrl, chainId])
 

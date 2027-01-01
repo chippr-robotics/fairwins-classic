@@ -48,6 +48,7 @@ import AdminActingLayout from './components/admin/adminActing/AdminActingLayout'
 // dev
 import DevelopmentWarningBanner from './components/ui/DevelopmentWarningBanner'
 import StagingBanner from './components/ui/StagingBanner'
+import NodeCheckNotice from './components/network/NodeCheckNotice'
 import AppLockOverlay from './components/applock/AppLockOverlay'
 import StaleBuildNotice from './components/native/StaleBuildNotice'
 import NativeDeepLinks from './components/native/NativeDeepLinks'
@@ -143,6 +144,9 @@ function AppContent() {
       {/* Non-production marker (spec 076, FR-025/FR-026d). Renders nothing in production;
           on the mainnet staging service it is also the real-funds disclosure. */}
       <StagingBanner />
+
+      {/* Spec 128: a same-origin edition whose serving host cannot be read. */}
+      <NodeCheckNotice />
 
       {/* Development warning banner - always visible */}
       <DevelopmentWarningBanner />

@@ -56,6 +56,7 @@ import { ethereumStakingConfig } from './staking'
 // a cycle with this file.
 import { getActiveTenant } from './tenant'
 import { applyNetworkBound, assertChainInBound, homeChainId } from './networkBound'
+import { applySameOriginRpc } from './sameOriginRpc'
 
 // PRIMARY_CHAIN_ID is the app's home/default network (used as the default chain
 // when VITE_NETWORK_ID is unset and as the wallet auto-switch target for
@@ -1107,6 +1108,11 @@ const NETWORKS = {
 // The default tenant lists every network declared here, so for it this removes nothing
 // (`src/test/edition/defaultTenantUnchanged.test.js`).
 applyNetworkBound(NETWORKS, getActiveTenant())
+
+// Spec 128 (host contract §5): a build default of `same-origin` becomes the origin that served the
+// page, here, so no reader of `rpcUrl` ever sees the literal. Any other value is left as it is.
+// Where this build's own network is served that way, the others have no build default.
+applySameOriginRpc(NETWORKS, getCurrentChainId())
 
 // A build whose own chain is outside its tenant's bound stops here. Without this,
 // `buildIsTestnet()` below would quietly take the cohort of PRIMARY_CHAIN_ID and every

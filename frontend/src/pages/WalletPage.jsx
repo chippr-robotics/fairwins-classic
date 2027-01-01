@@ -39,6 +39,8 @@ import EncryptionPhrasePanel from '../components/account/EncryptionPhrasePanel'
 import AccordionSection from '../components/account/AccordionSection'
 import ActionSheet from '../components/account/ActionSheet'
 import NetworkPanel from '../components/account/NetworkPanel'
+import { getCurrentChainId } from '../config/networks'
+import { isSameOriginDefault } from '../config/sameOriginRpc'
 import RecoveryCodesPanel from '../components/account/RecoveryCodesPanel'
 import TaxReportsPanel from '../components/wallet/TaxReportsPanel'
 import SectionIconNav from '../components/nav/SectionIconNav'
@@ -421,11 +423,16 @@ function WalletPage() {
   const hiddenTab = requestedSurface ? hiddenReason(requestedSurface) : null
   if (hiddenTab) return <SurfaceRedirect reason={hiddenTab} />
 
+  // Spec 128: in a `same-origin` build the serving host may not be a node, and the way out is an
+  // endpoint of the member's own. That has to be reachable before a wallet is connected (spec 069:
+  // endpoints are a device setting), so the Network tab opens without one there.
+  const networkWithoutWallet = activeTab === 'network' && isSameOriginDefault(getCurrentChainId())
+
   return (
     <div className="wallet-page-wrapper">
       <div className="wallet-page">
 
-          {!isConnected ? (
+          {!isConnected && !networkWithoutWallet ? (
             <div className="connect-section">
               <div className="connect-prompt">
                 <h3>Connect your wallet</h3>

@@ -21,6 +21,7 @@ import { FRIEND_GROUP_MARKET_FACTORY_ABI } from '../abis/FriendGroupMarketFactor
 import { WAGER_REGISTRY_ABI } from '../abis/WagerRegistry'
 import { MEMBERSHIP_MANAGER_ABI } from '../abis/MembershipManager'
 import { readTermsReference } from './wagerTerms'
+import { hasNoBuildEndpoint } from '../config/sameOriginRpc'
 
 /**
  * The name of the network membership lives on in THIS build (spec 071: one home per cohort;
@@ -131,7 +132,9 @@ export function canUserViewMarket(market, userAddress) {
 export function getProvider(chainId) {
   if (chainId != null) {
     const net = getNetwork(chainId)
-    if (net?.rpcUrl) return makeReadProvider(net.rpcUrl, chainId)
+    // Spec 128: with no build default the seam answers (member endpoint or none). Falling through
+    // would answer for this chain from the build's.
+    if (net?.rpcUrl || hasNoBuildEndpoint(chainId)) return makeReadProvider(net?.rpcUrl, chainId)
   }
   return makeReadProvider(NETWORK_CONFIG.rpcUrl, NETWORK_CONFIG.chainId)
 }
