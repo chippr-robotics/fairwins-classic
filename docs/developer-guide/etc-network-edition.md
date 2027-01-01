@@ -61,7 +61,7 @@ With nothing configured at build time:
 | Network | Surfaces |
 | :-- | :-- |
 | Ethereum Classic (61) | Payments, Protect, Recovery, Swap, Wrap |
-| Mordor (63) | The above without Swap, plus Wagers, Wager pools, Funding pools, Membership, Hashprice, Apps (Token Mint, ClearPath) |
+| Mordor (63) | The above without Swap, plus Wagers, Wager pools, Membership, Hashprice, Apps (Token Mint, ClearPath) |
 
 Swap on Mordor stays absent until each ETCswap address there is confirmed by an on-chain read
 (task T045).

@@ -304,6 +304,8 @@ describe('under the description field', () => {
   it('says how much to remove, and why', async () => {
     build(CLASSIC, 63)
     expect(await note('é'.repeat(141))).toContain('Shorten this by 2 bytes. Terms are stored on the network here')
+    cleanup()
+    expect(await note('a'.repeat(281))).toContain('Shorten this by 1 byte. ')
     expect(screen.getByRole('status')).toBeInTheDocument()
   })
 })

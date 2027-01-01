@@ -12,7 +12,8 @@ import { buildEncryptedIpfsReference, uploadEncryptedEnvelope } from './ipfsServ
 export function inlineTermsProblem(description) {
   const size = utf8ByteLength(description)
   if (size <= MAX_INLINE_DESCRIPTION_BYTES) return null
-  return `Shorten this by ${size - MAX_INLINE_DESCRIPTION_BYTES} bytes. ` +
+  const over = size - MAX_INLINE_DESCRIPTION_BYTES
+  return `Shorten this by ${over} ${over === 1 ? 'byte' : 'bytes'}. ` +
     `Terms are stored on the network here, where they are limited to ${MAX_INLINE_DESCRIPTION_BYTES} bytes.`
 }
 
