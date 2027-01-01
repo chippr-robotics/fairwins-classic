@@ -7,6 +7,7 @@ import { useNavDrawer } from '../contexts/NavDrawerContext.js'
 import { useIsMobile } from '../hooks/useMediaQuery'
 import { resolveLandingPath } from '../utils/landingViewPreference'
 import './Header.css'
+import { tenantBrand } from '../config/tenant'
 
 // The public landing page's sections (spec 117). Invite-only: the way into the
 // app from here is "Member sign in", never a sign-up or "Launch App".
@@ -71,21 +72,21 @@ function Header({ hideWalletButton = false, appMode = false }) {
           type="button"
           className="header-logo"
           onClick={handleLogoClick}
-          aria-label={appMode && navDrawerAvailable ? 'Open menu' : 'FairWins home'}
+          aria-label={appMode && navDrawerAvailable ? 'Open menu' : `${tenantBrand().displayName} home`}
           aria-controls={appMode && navDrawerAvailable ? 'app-nav-drawer' : undefined}
           aria-expanded={appMode && navDrawerAvailable ? navDrawerOpen : undefined}
         >
           {!logoError ? (
             <img
               src="/assets/fairwins_no-text_logo.svg"
-              alt="FairWins"
+              alt={tenantBrand().displayName}
               className="header-logo-image"
               width="48"
               height="48"
               onError={handleLogoError}
             />
           ) : (
-            <span className="header-logo-text">FairWins</span>
+            <span className="header-logo-text">{tenantBrand().displayName}</span>
           )}
         </button>
 

@@ -43,6 +43,7 @@ import {
 } from '../../lib/applock/appLock'
 import { subscribeAppHidden } from '../../lib/native/lifecycle'
 import './AppLockOverlay.css'
+import { tenantBrand } from '../../config/tenant'
 
 /**
  * What counts as "the member is still here". Deliberately coarse and passive: a pointer moving
@@ -188,7 +189,7 @@ function ArmedAppLock({ disconnectWallet }) {
       className="app-lock"
       role="dialog"
       aria-modal="true"
-      aria-label="FairWins is locked"
+      aria-label={`${tenantBrand().displayName} is locked`}
       data-testid="app-lock-overlay"
     >
       <div className="app-lock__card">

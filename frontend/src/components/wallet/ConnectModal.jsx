@@ -34,6 +34,7 @@ import PasskeyExplainer from './PasskeyExplainer'
 import RecoverAccount from './RecoverAccount'
 import './ConnectModal.css'
 import NavIcon from '../nav/NavIcon'
+import { tenantBrand } from '../../config/tenant'
 
 const TYPE_ORDER = { passkey: 0, walletConnect: 1, injected: 2 }
 const FEATURED_TYPES = new Set(['passkey', 'walletConnect'])
@@ -281,7 +282,7 @@ function ConnectModalDialog() {
         className="connect-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="Connect to FairWins"
+        aria-label={`Connect to ${tenantBrand().displayName}`}
         ref={dialogRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
@@ -291,7 +292,7 @@ function ConnectModalDialog() {
             {step === 'recover'
               ? 'Find your account'
               : step !== 'picker'
-                ? 'Connect to FairWins'
+                ? `Connect to ${tenantBrand().displayName}`
                 : unlockFirst
                   ? 'Unlock your account'
                   : 'Choose an account'}

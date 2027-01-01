@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePwaUpdate } from '../../hooks/usePwaUpdate'
 import './PwaUpdateNotification.css'
+import { tenantBrand } from '../../config/tenant'
 
 /**
  * PwaUpdateNotification — a small, dismissible toast shown when a newer version of the
@@ -30,7 +31,7 @@ export default function PwaUpdateNotification() {
       </span>
       <div className="pwa-update-toast-text">
         <strong>Update available</strong>
-        <span>A new version of FairWins is ready to install.</span>
+        <span>A new version of {tenantBrand().displayName} is ready to install.</span>
       </div>
       <div className="pwa-update-toast-actions">
         <button type="button" className="pwa-update-toast-cta" onClick={goToUpdate}>

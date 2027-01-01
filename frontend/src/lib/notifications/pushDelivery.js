@@ -18,6 +18,8 @@
  * PushSubscription with the backend) without touching the UI or delivery path.
  */
 
+import { tenantBrand } from '../../config/tenant'
+
 const NOTIFICATION_TAG_PREFIX = 'fairwins-activity'
 
 /** Whether this environment can show system notifications at all. */
@@ -63,7 +65,7 @@ export async function ensurePushPermission() {
 export async function showSystemNotification(entry) {
   if (!isPushSupported() || Notification.permission !== 'granted' || !entry) return false
 
-  const title = 'FairWins'
+  const title = tenantBrand().displayName
   const options = {
     body: entry.message || 'New activity',
     // Tag by entry id so a re-detected entry replaces rather than stacks.
