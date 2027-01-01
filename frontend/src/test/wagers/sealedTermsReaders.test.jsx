@@ -53,7 +53,10 @@ import TakeChallengePanel from '../../components/fairwins/TakeChallengePanel'
 import OpenChallengeDecryptModal from '../../components/fairwins/OpenChallengeDecryptModal'
 import { WalletContext } from '../../contexts/WalletContext'
 import { useLazyMarketDecryption } from '../../hooks/useEncryption'
+import { useLazyIpfsEnvelope } from '../../hooks/useIpfs'
 import { useOpenChallengeAccept } from '../../hooks/useOpenChallengeAccept'
+import { toWagerShape } from '../../utils/blockchainService'
+import { buildWagerVm } from '../../components/fairwins/wagerVm'
 
 const now = Math.floor(Date.now() / 1000)
 const wager = (metadataUri, over = {}) => ({
@@ -156,6 +159,24 @@ describe('My Wagers', () => {
     return { market: result.current.markets[0], error }
   }
 
+  it('loads an envelope stored on the network from the reference, with no file to fetch', async () => {
+    const envelope = seal({ description: 'Rain' })
+    const reference = encodeInlineEnvelope(envelope)
+    const markets = [toWagerShape('7', wager(reference), 63)]
+    expect(markets[0]).toMatchObject({ isEncrypted: true, needsIpfsFetch: false, ipfsCid: null, termsReference: reference, description: 'Encrypted Wager' })
+    const { result } = renderHook(() => useLazyIpfsEnvelope(markets))
+    let loaded
+    await act(async () => { loaded = await result.current.fetchEnvelope('7') })
+    expect(loaded).toEqual(envelope)
+  })
+
+  it.each(['encrypted:inline:v2:AAAA', JSON.stringify({ version: 9, algorithm: 'new', content: 'x' })])('lists a sealed form it does not know as unavailable: %#', (reference) => {
+    const row = toWagerShape('7', wager(reference), 63)
+    expect(row).toMatchObject({ isEncrypted: true, termsUnreadable: true, description: 'Encrypted Wager' })
+    const context = { account: ACCOUNT, getTimeRemaining: () => '', getStatusClass: () => '', getStatusLabel: () => '', formatDate: () => '' }
+    expect(buildWagerVm(row, context).encState).toBe('unavailable')
+  })
+
   it('holds only the checked terms', async () => {
     expect((await unlock(seal({ description: 'Rain', attributes: [{}] }))).market.decryptedMetadata).toEqual({ description: 'Rain' })
   })
@@ -192,6 +213,11 @@ describe('an open challenge', () => {
     )
     return found.payload
   }
+
+  it('opens with its four words', async () => {
+    expect(await take({ description: 'Rain on Friday' })).toMatchObject({ terms: { description: 'Rain on Friday' }, termsUnavailable: false })
+    expect(screen.getByText('Rain on Friday')).toBeInTheDocument()
+  })
 
   it.each(notTerms)('says so when the description is %s', async (_what, body) => {
     expect(await take(body)).toMatchObject({ terms: null, termsUnavailable: true, termsUnreadable: true })

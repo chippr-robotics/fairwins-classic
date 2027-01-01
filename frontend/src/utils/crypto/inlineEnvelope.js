@@ -4,7 +4,7 @@
  * A deployment with no IPFS upload endpoint has nowhere to put the sealed envelope, so the envelope
  * IS the reference: `encrypted:inline:v1:` followed by unpadded base64url of the packed bytes. The
  * keys, ciphers and associated data are envelopeEncryption.js's own; only where the bytes live
- * differs. Byte layout: specs/128-etc-network-edition/contracts/inline-terms.md.
+ * differs. Byte layout: specs/128-etc-network-edition/contracts/inline-terms.md in fairwins-classic.
  *
  * Wagers already created depend on this layout. Changing it means a new version prefix, never an
  * edit to v1.
