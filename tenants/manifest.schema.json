@@ -201,6 +201,13 @@
           },
           "description": "Subset of tenants/features.json. An absent feature is absent from nav/routes \u2014 not present-but-broken."
         },
+        "unavailableSurfaces": {
+          "enum": [
+            "disclose",
+            "hide"
+          ],
+          "description": "Spec 128: what the build does with a feature that exists on none of its cohort's networks. disclose (default): the surface stays and says where it is not available, as the product always has. hide: the menu entry, the search result, the route and the deep link are absent. An edition bounded to a few networks uses hide."
+        },
         "chains": {
           "type": "object",
           "required": [
@@ -220,9 +227,22 @@
               "items": {
                 "type": "integer"
               }
+            },
+            "home": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "mainnet": {
+                  "type": "integer"
+                },
+                "testnet": {
+                  "type": "integer"
+                }
+              },
+              "description": "Spec 128: the one chain per cohort that holds membership, the apps catalog and backup pointers for this tenant. Each must be listed in its own cohort. Absent means Polygon (137) and Amoy (80002), which the lists must then contain. Membership purchases settle here, so it is immutable once any deployment record exists for the tenant."
             }
           },
-          "description": "Cohorts never mix (constitution III); validator refuses a chain listed in the wrong cohort."
+          "description": "Spec 128: the networks this tenant's build may use. A chain that is not listed is not registered, selectable or read. Cohorts never mix (constitution III); validator refuses a chain listed in the wrong cohort."
         },
         "membership": {
           "type": "object",

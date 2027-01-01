@@ -7,7 +7,7 @@ import { priceSourceLabel } from '../../lib/portfolio/prices'
 import { isHomeInstance, instanceFormLabel, formatAssetAmount } from '../../lib/portfolio/aggregate'
 import SensitiveValue from '../common/SensitiveValue'
 import TokenNewsCard from '../news/TokenNewsCard'
-import { isFeatureEnabled } from '../../config/tenant'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import './AssetDetailSheet.css'
 
 // Member-facing names for the classification provenance (FR-006).
@@ -62,6 +62,11 @@ function isMembershipVoucher(asset) {
 
 // Action eligibility per instance — actions the app cannot perform render
 // disabled with a reason, never as dead buttons (constitution III).
+//
+// The surface each action leads into (spec 128). An action whose surface this build does not offer
+// is left out, not shown disabled: there is no network where it would work.
+const ACTION_SURFACES = { 'send-voucher': 'membership', trade: 'swap', earn: 'earn', stake: 'staking' }
+
 function actionsFor(instance) {
   if (!instance) return []
   const { asset } = instance
@@ -132,7 +137,7 @@ function actionsFor(instance) {
             : 'Staking is not available on this network',
       to: `/wallet?tab=earn&view=stake&chain=${asset.chainId}&token=${encodeURIComponent(asset.symbol)}`,
     },
-  ]
+  ].filter((action) => !ACTION_SURFACES[action.id] || isSurfaceOffered(ACTION_SURFACES[action.id]))
 }
 
 /**
@@ -293,7 +298,7 @@ export default function AssetDetailSheet({ aggregate, onClose }) {
 
         {/* Token news (spec 109) — advisory only, mounted AFTER the actions it never gates.
             Tenant-flagged; NFTs are out of scope (news identity is a fungible-asset fact). */}
-        {isFeatureEnabled('news') && selected && selected.asset.kind !== 'nft' && (
+        {isSurfaceOffered('news') && selected && selected.asset.kind !== 'nft' && (
           <TokenNewsCard
             chainId={selected.asset.chainId}
             address={selected.asset.kind === 'native' ? null : selected.asset.address}

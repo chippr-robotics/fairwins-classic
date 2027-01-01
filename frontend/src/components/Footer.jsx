@@ -3,6 +3,7 @@ import { SHOW_ALL_ORACLE_MODELS } from '../constants/wagerDefaults'
 import { LEGAL_LINKS } from '../constants/legalLinks'
 import { tenantBrand, tenantLinks } from '../config/tenant'
 import { buildLabel } from '../config/buildInfo'
+import { isSurfaceOffered } from '../config/surfaceAvailability'
 import './Footer.css'
 
 /**
@@ -54,6 +55,8 @@ export default function Footer({ variant = 'full' }) {
   }
 
   const socialEntries = Object.entries(social).filter(([, url]) => Boolean(url))
+  // Spec 128: no link to a venue this build does not offer.
+  const predictOffered = isSurfaceOffered('predict')
 
   return (
     <footer className="landing-footer">
@@ -63,18 +66,22 @@ export default function Footer({ variant = 'full' }) {
             <FooterBrand brand={brand} />
             <p>{brand.tagline}</p>
           </div>
-          <div className="footer-section">
-            <h4>Integrations</h4>
-            <ul>
-              <li><a href="https://polymarket.com" target="_blank" rel="noopener noreferrer">Polymarket</a></li>
-              {SHOW_ALL_ORACLE_MODELS && (
-                <>
-                  <li><a href="https://chain.link" target="_blank" rel="noopener noreferrer">Chainlink</a></li>
-                  <li><a href="https://uma.xyz" target="_blank" rel="noopener noreferrer">UMA Protocol</a></li>
-                </>
-              )}
-            </ul>
-          </div>
+          {(predictOffered || SHOW_ALL_ORACLE_MODELS) && (
+            <div className="footer-section">
+              <h4>Integrations</h4>
+              <ul>
+                {predictOffered && (
+                  <li><a href="https://polymarket.com" target="_blank" rel="noopener noreferrer">Polymarket</a></li>
+                )}
+                {SHOW_ALL_ORACLE_MODELS && (
+                  <>
+                    <li><a href="https://chain.link" target="_blank" rel="noopener noreferrer">Chainlink</a></li>
+                    <li><a href="https://uma.xyz" target="_blank" rel="noopener noreferrer">UMA Protocol</a></li>
+                  </>
+                )}
+              </ul>
+            </div>
+          )}
           {brand.docsUrl && (
             <div className="footer-section">
               <h4>Docs</h4>

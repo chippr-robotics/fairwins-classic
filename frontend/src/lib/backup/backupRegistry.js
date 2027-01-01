@@ -6,9 +6,37 @@ import { encodeFunctionData } from 'viem'
 import { isAddress } from '../evm/address'
 import { normalizeAbi, readContract } from '../chains/readContract'
 import { getContractAddressForChain } from '../../config/contracts'
-import { BACKUP_POINTER_REGISTRY_ABI, BACKUP_CANONICAL_CHAIN_ID } from '../../abis/backupPointerRegistry'
+import { MAINNET_CHAIN_ID, membershipChainId } from '../../config/networks'
+import { getActiveTenant } from '../../config/tenant'
+import { homeChainId } from '../../config/networkBound'
+import { BACKUP_POINTER_REGISTRY_ABI } from '../../abis/backupPointerRegistry'
 
-export const CANONICAL_CHAIN_ID = BACKUP_CANONICAL_CHAIN_ID
+/**
+ * The ONE network that holds a member's backup pointer (spec 032 clarification).
+ *
+ * - `VITE_BACKUP_CANONICAL_CHAIN_ID`, when set, wins. It exists for driving backup and restore
+ *   against a test-network registry (the local e2e stack sets it).
+ * - A tenant that states no home (the default tenant) keeps its pointers on the mainnet home,
+ *   Polygon, in both cohorts. That is where every existing pointer is.
+ * - A tenant that STATES a home (spec 128) keeps them on its home for the build's cohort, the
+ *   same chain its membership lives on. Polygon does not exist in such a build, so a pointer
+ *   there could be neither written nor read.
+ *
+ * The rule is keyed on whether a home is STATED, not on whether the tenant happens to list
+ * Polygon: adding or removing a network in a tenant's list must never move where its members'
+ * backups are looked for. Changing a stated home does move it, and is a migration.
+ *
+ * Where the chosen network has no registry recorded (Ethereum Classic mainnet today),
+ * `isBackupAvailable()` is false and every surface says backup is not available. Nothing falls
+ * back to another network's registry.
+ */
+function resolveCanonicalChainId() {
+  const override = Number(import.meta.env?.VITE_BACKUP_CANONICAL_CHAIN_ID)
+  if (override) return override
+  return homeChainId(getActiveTenant(), 'mainnet') === undefined ? MAINNET_CHAIN_ID : membershipChainId()
+}
+
+export const CANONICAL_CHAIN_ID = resolveCanonicalChainId()
 
 const ABI = normalizeAbi(BACKUP_POINTER_REGISTRY_ABI)
 

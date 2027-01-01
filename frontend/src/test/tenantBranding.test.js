@@ -4,13 +4,14 @@
  * The transforms are pure functions; the plugin itself is a strict no-op for
  * the default tenant (US3 — static index.html/webmanifest stay the source).
  */
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
   transformIndexHtml,
   buildWebManifest,
   tenantBrandingPlugin,
+  assertBuildChainInBound,
 } from '../../vite-plugins/tenant-branding'
 
 const INDEX_HTML = fs.readFileSync(
@@ -94,5 +95,45 @@ describe('tenant branding plugin (spec 072)', () => {
     expect(() =>
       plugin.config({}, { command: 'build', mode: 'production' })
     ).not.toThrow()
+  })
+})
+
+describe('a build for a network outside its tenant (spec 128)', () => {
+  const classic = { id: 'classic', settings: { chains: { mainnet: [61], testnet: [63] } } }
+
+  it('is refused when it is made, naming the tenant and its networks', () => {
+    expect(() => assertBuildChainInBound(classic, '137')).toThrow(
+      /VITE_NETWORK_ID=137 is not one of tenant "classic"'s networks \(61, 63\)/,
+    )
+    expect(() => assertBuildChainInBound(classic, 'polygon')).toThrow(/not one of tenant "classic"/)
+  })
+
+  it('accepts the tenant’s own networks, and an unset network', () => {
+    for (const ok of ['61', '63', 61, undefined, null, '', '  ']) {
+      expect(() => assertBuildChainInBound(classic, ok)).not.toThrow()
+    }
+  })
+
+  it('the plugin runs the check on the resolved environment, outside test runs', () => {
+    const plugin = tenantBrandingPlugin()
+    expect(typeof plugin.configResolved).toBe('function')
+    // This suite is itself a test run, so the hook must not refuse here: tests set the network
+    // per case and `config/networks.js` makes the refusal at import.
+    expect(() => plugin.configResolved({ mode: 'test', env: { VITE_NETWORK_ID: '56' }, build: { outDir: 'dist' } })).not.toThrow()
+  })
+
+  it('the plugin refuses a real build for a network the tenant does not list', () => {
+    // A build is not a test run. Without this the hook could lose its call to the check and only
+    // an actual `vite build` would notice.
+    vi.stubEnv('VITEST', '')
+    try {
+      const plugin = tenantBrandingPlugin()
+      const build = (id) => plugin.configResolved({ mode: 'development', env: { VITE_NETWORK_ID: id }, build: { outDir: 'dist' } })
+      expect(() => build('56')).toThrow(/VITE_NETWORK_ID=56 is not one of tenant "fairwins"'s networks/)
+      expect(() => build('137')).not.toThrow()
+      expect(() => build(undefined)).not.toThrow()
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

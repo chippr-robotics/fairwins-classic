@@ -42,6 +42,7 @@ import AssistantLauncher from './components/assistant/AssistantLauncher'
 //admin
 import ControlRoom from './components/admin/ControlRoom'
 import AdminAppRoute from './components/admin/AdminAppRoute'
+import SurfaceRoute from './components/routing/SurfaceRoute'
 import AdminActingLayout from './components/admin/adminActing/AdminActingLayout'
 
 // dev
@@ -52,6 +53,9 @@ import StaleBuildNotice from './components/native/StaleBuildNotice'
 import NativeDeepLinks from './components/native/NativeDeepLinks'
 import PwaInstallPrompt from './components/pwa/PwaInstallPrompt'
 import PwaUpdateNotification from './components/pwa/PwaUpdateNotification'
+
+// A mini-app that also has a tenant switch of its own (spec 128, FR-008).
+const appSurfaces = ({ slug }) => (slug === 'token-mint' || slug === 'clearpath' ? [slug] : [])
 
 function AppLayout() {
   // The global nav drawer ("us") already carries the legal/policy footer, so the
@@ -196,16 +200,16 @@ function AppContent() {
               and in bookmarks, so they redirect instead of ending in a 404. */}
           <Route path="/wagers" element={<WagersRedirect />} />
           <Route path="/wallet" element={<LegacyTransferRedirect><WalletPage /></LegacyTransferRedirect>} />
-          <Route path="/vouchers" element={<VouchersPage />} />
-          <Route path="/friend-market/accept" element={<MarketAcceptancePage />} />
-          <Route path="/pools/:address" element={<PoolPage />} />
+          <Route path="/vouchers" element={<SurfaceRoute surface="membership"><VouchersPage /></SurfaceRoute>} />
+          <Route path="/friend-market/accept" element={<SurfaceRoute surface="wagers"><MarketAcceptancePage /></SurfaceRoute>} />
+          <Route path="/pools/:address" element={<SurfaceRoute surface="pools"><PoolPage /></SurfaceRoute>} />
           {/* Funding pools (spec 103): the share link lands on the pool page (four words or address). */}
-          <Route path="/fund/:ref" element={<FundingPoolPage />} />
+          <Route path="/fund/:ref" element={<SurfaceRoute surface="funding-pools"><FundingPoolPage /></SurfaceRoute>} />
           {/* Spec 073: one mini-app workspace per registry listing. The slug is
               derived from the listing's on-chain (unique) name, and the workspace
               re-reads that record from the chain on every launch — a catalog card
               is never what decides that something may run. */}
-          <Route path="/apps/:slug" element={<MiniAppWorkspace />} />
+          <Route path="/apps/:slug" element={<SurfaceRoute surface="miniapps" surfacesFor={appSurfaces}><MiniAppWorkspace /></SurfaceRoute>} />
           {/* Operations (spec 093): /admin is the Control Room launcher; each admin
               group is its own lazily-loaded mini-app at /admin/:appId, with ?view=
               addressing the interior view. Access gating lives in the shared shell,

@@ -50,14 +50,27 @@
 // so there is no cycle. Launch: chain 1 only.
 import { ethereumStakingConfig } from './staking'
 
+// The tenant this build serves (spec 072) and the two things its manifest decides about networks
+// (spec 128): which ones exist in the build, and which one per cohort is its home. `./tenant`
+// imports only the build's own manifest and `./networkBound` imports nothing, so neither can form
+// a cycle with this file.
+import { getActiveTenant } from './tenant'
+import { applyNetworkBound, assertChainInBound, homeChainId } from './networkBound'
+
 // PRIMARY_CHAIN_ID is the app's home/default network (used as the default chain
 // when VITE_NETWORK_ID is unset and as the wallet auto-switch target for
 // unsupported chains). TESTNET_CHAIN_ID is the testnet side of the user-facing
 // Testnet/Mainnet toggle — kept separate so "primary" can be mainnet without
 // collapsing the toggle pair.
-const PRIMARY_CHAIN_ID = 137
-const MAINNET_CHAIN_ID = 137
-const TESTNET_CHAIN_ID = 80002
+//
+// Spec 128: a tenant may state its own home per cohort (`settings.chains.home`). These three are
+// then that home; with none stated they are Polygon and Amoy, as they were when they were
+// literals. Still build-time and still not settable at run time: `membershipChainId()` below
+// derives from them and is a payment destination. The manifest is validated (home inside the
+// tenant's own list, in the right cohort) before a build can read it.
+const PRIMARY_CHAIN_ID = homeChainId(getActiveTenant(), 'mainnet') ?? 137
+const MAINNET_CHAIN_ID = homeChainId(getActiveTenant(), 'mainnet') ?? 137
+const TESTNET_CHAIN_ID = homeChainId(getActiveTenant(), 'testnet') ?? 80002
 
 // Earn / lending integration (spec 050). Declared per network — only chains
 // where Morpho vaults AND the Morpho data API are live get a block; everywhere
@@ -556,7 +569,8 @@ const NETWORKS = {
         bridge: Boolean(this.bridge?.spokePool),
         earn: Boolean(this.earn),
         staking: Boolean(this.staking),
-        friendMarkets: true,
+        // No WagerRegistry is recorded for 61 (config/contracts.js), so there are no wagers here.
+        friendMarkets: false,
         passkeyAccounts: Boolean(this.passkey),
         // ClearPath DAO governance (spec 042) — Olympia lives on the ETC family; registry-optional.
         clearpath: true,
@@ -1074,6 +1088,33 @@ const NETWORKS = {
     },
   },
 }
+
+// Spec 128 — THE NETWORK BOUND. The map above declares every network the product knows. The
+// tenant's manifest lists the ones this build may use, and everything else is removed here, once,
+// before anything reads the map.
+//
+// Every roster in the app derives from `NETWORKS` (`listSupportedChainIds`, `cohortChainIds`,
+// `getSelectableNetworks`, `getSwapChainIds`, the screening and portfolio rosters), so narrowing
+// the map bounds all of them and every surface behind them. A chain outside the bound then takes
+// the path an unknown chain has always taken. Do NOT re-implement this at a call site: spec 072
+// asked each caller to intersect with the tenant's list, and none of them did.
+//
+// The literal above keeps its name and shape on purpose. `scripts/release/check-promotion-config.js`
+// and `scripts/finops/check-finops-coverage.js` read `const NETWORKS = {` as text and fail closed
+// on a file they cannot parse. A table that lists chains WITHOUT deriving from this map (wagmi's
+// chain list, the contract maps) must filter through `isSupportedChainId`.
+//
+// The default tenant lists every network declared here, so for it this removes nothing
+// (`src/test/edition/defaultTenantUnchanged.test.js`).
+applyNetworkBound(NETWORKS, getActiveTenant())
+
+// A build whose own chain is outside its tenant's bound stops here. Without this,
+// `buildIsTestnet()` below would quietly take the cohort of PRIMARY_CHAIN_ID and every
+// "current network" lookup would fall through to whatever default its caller has.
+assertChainInBound(
+  import.meta.env?.VITE_NETWORK_ID ? parseInt(import.meta.env.VITE_NETWORK_ID, 10) : PRIMARY_CHAIN_ID,
+  getActiveTenant(),
+)
 
 export { NETWORKS, PRIMARY_CHAIN_ID, MAINNET_CHAIN_ID, TESTNET_CHAIN_ID }
 

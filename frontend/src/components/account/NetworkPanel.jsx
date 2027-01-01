@@ -9,6 +9,7 @@ import {
   getActiveBitcoinNetworkId,
   isBitcoinNetworkId,
 } from '../../config/bitcoinNetworks'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import { useRpcEndpoints } from '../../hooks/useRpcEndpoints'
 import { useWalletChainId } from '../../hooks/useWalletChainId'
 import NetworkEndpointForm from './NetworkEndpointForm'
@@ -346,7 +347,7 @@ function NetworkPanel() {
               testnets and the Bitcoin pair mirrors that for documentation — but
               only the side matching the app's current testnet/mainnet mode is
               offered for use; the other stays display-only. */}
-          {Object.values(BITCOIN_NETWORKS)
+          {Object.values(isSurfaceOffered('bitcoin') ? BITCOIN_NETWORKS : {})
             .sort((a, b) => Number(a.isTestnet) - Number(b.isTestnet))
             .map((net) => (
               <BitcoinNetworkCard

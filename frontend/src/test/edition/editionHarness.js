@@ -1,0 +1,48 @@
+// Spec 128 — load the app's configuration as another tenant, on another network.
+//
+// A tenant is chosen at BUILD time: `virtual:tenant` injects exactly one manifest, and the build's
+// network comes from VITE_NETWORK_ID. Both are read when `config/networks.js` is first evaluated.
+// So an edition test replaces the injected manifest, sets the network, drops the module cache and
+// imports the configuration fresh. That is the same thing a real `VITE_TENANT_ID=classic` build
+// does, with the real manifest from disk.
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { vi } from 'vitest'
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
+
+export function readManifest(tenantId) {
+  return JSON.parse(readFileSync(resolve(REPO, 'tenants', tenantId, 'manifest.json'), 'utf8'))
+}
+
+export function readFeatureCatalog() {
+  return JSON.parse(readFileSync(resolve(REPO, 'tenants', 'features.json'), 'utf8'))
+}
+
+/**
+ * Point the next imports at `manifest` on `chainId`. Call `importConfig()` afterwards.
+ * `chainId: null` leaves VITE_NETWORK_ID unset, which is how a build falls back to its primary.
+ */
+export function buildAs(manifest, chainId) {
+  vi.resetModules()
+  vi.doMock('virtual:tenant', () => ({
+    activeTenantManifest: manifest,
+    featureCatalog: readFeatureCatalog(),
+    tenantContractSets: {},
+  }))
+  vi.stubEnv('VITE_NETWORK_ID', chainId === null ? '' : String(chainId))
+}
+
+export async function importConfig() {
+  const networks = await import('../../config/networks')
+  const contracts = await import('../../config/contracts')
+  const tenant = await import('../../config/tenant')
+  return { networks, contracts, tenant }
+}
+
+export function restoreBuild() {
+  vi.doUnmock('virtual:tenant')
+  vi.unstubAllEnvs()
+  vi.resetModules()
+}

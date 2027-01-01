@@ -9,6 +9,7 @@ import { useSelectableAssets } from '../../hooks/useSelectableAssets'
 import { ResolutionType, isOracleModelExposed } from '../../constants/wagerDefaults'
 import { ASSET_ACTIVITIES } from '../../lib/assets/assetActivity'
 import { getNetwork } from '../../config/networks'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import AddressInput from '../ui/AddressInput'
 import AddressBookButton from '../ui/AddressBookButton'
 import QRScanner from '../ui/QRScanner'
@@ -70,8 +71,12 @@ function CreateChallengePanel({
   const [selectedAssetKey, setSelectedAssetKey] = useState(null)
   // Oracle settlement is only offered where the Polymarket CTF is reachable and
   // the model is exposed; otherwise the pill shows locked (spec 052 consolidation).
+  // Spec 128: a build without Predict has no market path at all, not a locked one.
+  const polymarketOffered = isSurfaceOffered('predict')
   const polymarketAvailable =
-    Boolean(capabilities?.polymarketSidebets) && isOracleModelExposed(ResolutionType.Polymarket)
+    polymarketOffered &&
+    Boolean(capabilities?.polymarketSidebets) &&
+    isOracleModelExposed(ResolutionType.Polymarket)
 
   const [description, setDescription] = useState('')
   // Payments-style entry (spec 052): start from the zero state ($0) so the
@@ -369,13 +374,15 @@ function CreateChallengePanel({
           options={[
             { value: String(OPEN_RESOLUTION_TYPES.Either), label: 'Either side', icon: <EitherSideIcon /> },
             { value: String(OPEN_RESOLUTION_TYPES.ThirdParty), label: 'Arbitrator', icon: <ThirdPartyIcon /> },
-            {
-              value: String(OPEN_RESOLUTION_TYPES.Polymarket),
-              label: 'Event',
-              icon: <OracleIcon />,
-              disabled: !polymarketAvailable,
-              disabledReason: 'Requires a Polymarket-enabled network. Switch networks to settle from a market.',
-            },
+            ...(polymarketOffered
+              ? [{
+                  value: String(OPEN_RESOLUTION_TYPES.Polymarket),
+                  label: 'Event',
+                  icon: <OracleIcon />,
+                  disabled: !polymarketAvailable,
+                  disabledReason: 'Requires a Polymarket-enabled network. Switch networks to settle from a market.',
+                }]
+              : []),
           ]}
           value={resolutionType}
           onChange={handleResolutionChange}

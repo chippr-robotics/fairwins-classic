@@ -28,6 +28,7 @@ import { passkeyMakesKey } from '../../config/passkeyMakesKey'
 import { PASSKEY_CONNECTOR_ID } from '../../connectors/passkey'
 import { NATIVE_CAPABILITIES } from '../../lib/native/runtime'
 import NativeCapabilityNotice from '../native/NativeCapabilityNotice'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import PasskeyExplainer from './PasskeyExplainer'
 import RecoverAccount from './RecoverAccount'
 import './ConnectModal.css'
@@ -65,6 +66,8 @@ function ConnectModalDialog() {
   const dialogRef = useRef(null)
   // What the member reads beside the button and what the button asks for must be the same answer (B-040).
   const [makesKey] = useState(passkeyMakesKey)
+  // Spec 128: where no network of the build can create an account, only sign-in is offered.
+  const canCreate = isSurfaceOffered('passkey-signup')
 
   // "Back to where this opened" — the methods list normally, the unlock chooser
   // for a returning member (who would otherwise be dropped a step BACKWARDS
@@ -361,10 +364,12 @@ function ConnectModalDialog() {
           <div className="connect-modal__list" data-testid="passkey-picker">
             <p className="connect-modal__hint">
               {pickerAccounts.length === 0
-                ? 'This browser does not know a passkey yet. If you already have a FairWins passkey — on this device, or synced from another — sign in with it. Otherwise create a new account.'
+                ? `This browser does not know a passkey yet. If you already have a FairWins passkey — on this device, or synced from another — sign in with it.${canCreate ? ' Otherwise create a new account.' : ''}`
                 : pickerAccounts.length > 1
                   ? 'This browser knows several passkey accounts. Pick the one to sign into — the app never guesses.'
-                  : 'Pick a passkey to sign into, use another passkey on this device, or create a new account.'}
+                  : canCreate
+                    ? 'Pick a passkey to sign into, use another passkey on this device, or create a new account.'
+                    : 'Pick a passkey to sign into, or use another passkey on this device.'}
             </p>
             {pickerAccounts.map((cred) => (
               <div key={cred.credentialId} className="connect-modal__account-row">
@@ -399,18 +404,20 @@ function ConnectModalDialog() {
               {pickerAccounts.length === 0 ? 'I already have a passkey' : 'Use a different passkey…'}
             </button>
             <NativeCapabilityNotice capability={NATIVE_CAPABILITIES.PASSKEY_PRF} />
-            <button
-              type="button"
-              className="connect-modal__option connect-modal__option--secondary"
-              disabled={pendingId !== null}
-              aria-describedby={makesKey ? 'connect-modal-passkey-key' : undefined}
-              onClick={() =>
-                doConnect(PASSKEY_CONNECTOR_ID, { mode: 'sign-up', ...(makesKey && { passkeyMakesKey: true }) })
-              }
-            >
-              Create a new account
-            </button>
-            {makesKey && (
+            {canCreate && (
+              <button
+                type="button"
+                className="connect-modal__option connect-modal__option--secondary"
+                disabled={pendingId !== null}
+                aria-describedby={makesKey ? 'connect-modal-passkey-key' : undefined}
+                onClick={() =>
+                  doConnect(PASSKEY_CONNECTOR_ID, { mode: 'sign-up', ...(makesKey && { passkeyMakesKey: true }) })
+                }
+              >
+                Create a new account
+              </button>
+            )}
+            {canCreate && makesKey && (
               <p id="connect-modal-passkey-key" className="connect-modal__hint" data-testid="passkey-key-disclosure">
                 If you create an account, its passkey also opens your Bitcoin wallet and encrypted data, on any device
                 where it syncs and that supports this. Anyone who has the passkey can open them too. Removing it from

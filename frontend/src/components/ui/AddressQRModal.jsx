@@ -3,6 +3,7 @@ import AddressQRCode from './AddressQRCode'
 import { tenantBrand } from '../../config/tenant'
 import { useClipboard } from '../../hooks/useClipboard'
 import { useBitcoinWallet } from '../../hooks/useBitcoinWallet'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import { getBitcoinNetwork } from '../../config/bitcoinNetworks'
 import {
   QR_COLOR_PALETTE,
@@ -217,7 +218,7 @@ function BitcoinReceiveContent({ paletteId }) {
  */
 function AddressQRModal({ isOpen, onClose, address, variant = 'full', mode = 'evm' }) {
   const isQuick = variant === 'quick'
-  const isBitcoin = mode === 'bitcoin'
+  const isBitcoin = mode === 'bitcoin' && isSurfaceOffered('bitcoin')
   // Lazy initializer reads the persisted choice when the modal mounts; the
   // parent mounts it per open (FR-007), so every open reflects storage.
   const [paletteId, setPaletteId] = useState(getQRColorPreference)

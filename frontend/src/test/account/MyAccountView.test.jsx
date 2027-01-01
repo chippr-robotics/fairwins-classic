@@ -162,6 +162,17 @@ describe('MyAccountView — unified account experience (spec 074)', () => {
     expect(screen.queryByText('Total balance')).not.toBeInTheDocument()
   })
 
+  it('shows no total, not $0.00, when nothing held has a price (spec 128)', () => {
+    usePortfolioMock.mockImplementation(() => ({
+      ...readyPortfolio(),
+      totalUsd: 0,
+      holdings: [{ network: 'Ethereum Classic', balance: 3, usd: null, asset: { id: 'etc' } }],
+    }))
+    renderView()
+    expect(screen.getByText(/total balance/i)).toBeInTheDocument()
+    expect(screen.queryByText('$0.00')).not.toBeInTheDocument()
+  })
+
   it('never shows a fabricated $0 on the card while the portfolio loads', () => {
     usePortfolioMock.mockImplementation(() => ({ ...readyPortfolio(), status: 'loading', totalUsd: 0 }))
     renderView()

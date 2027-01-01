@@ -35,7 +35,9 @@ const MIN_CHUNK = 200
 // Per-getWagerEvents request budget — bounds work for any single wager.
 const SCAN_BUDGET = 60
 // Approx block time (seconds) per chain, for timestamp → block estimation.
-const BLOCK_TIME_SEC = { 137: 2, 80002: 2, 63: 13, 1337: 1 }
+// Ethereum Classic and Mordor share a ~13 s target. Without its own entry chain 61 took the 2 s
+// default below and a report window was estimated ~6.5 times too short in blocks.
+const BLOCK_TIME_SEC = { 137: 2, 80002: 2, 61: 13, 63: 13, 1337: 1 }
 // Margin (seconds) before a wager's createdAt to start its event window.
 const PRE_WINDOW_SEC = 3600
 

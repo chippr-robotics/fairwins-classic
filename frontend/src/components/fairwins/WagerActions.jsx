@@ -4,6 +4,7 @@ import { useNotification } from '../../hooks/useUI'
 import { useWagerActivityOptional } from '../../hooks/useWagerActivity'
 import { SHOW_ALL_ORACLE_MODELS } from '../../constants/wagerDefaults'
 import FriendMarketsModal from './FriendMarketsModal'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import GroupPoolModal from './GroupPoolModal'
 import QRScanner from '../ui/QRScanner'
 import Badge from '../ui/Badge'
@@ -46,7 +47,9 @@ const YOUR_WAGERS = [
   {
     id: 'accept',
     title: 'Accept a challenge',
-    description: 'Enter four words to take a challenge or join a pool',
+    description: isSurfaceOffered('pools')
+      ? 'Enter four words to take a challenge or join a pool'
+      : 'Enter four words to take a challenge',
     icon: icon(
       <>
         <circle cx="11" cy="11" r="7" />
@@ -79,9 +82,11 @@ const OTHER_TYPES = [
   {
     id: 'create-1v1-oracle',
     title: 'Oracle Settles (1v1)',
-    description: SHOW_ALL_ORACLE_MODELS
-      ? 'Auto-settles from Polymarket, Chainlink or UMA'
-      : 'Auto-settles from a linked Polymarket market',
+    description: !isSurfaceOffered('predict')
+      ? 'Auto-settles from Chainlink or UMA'
+      : SHOW_ALL_ORACLE_MODELS
+        ? 'Auto-settles from Polymarket, Chainlink or UMA'
+        : 'Auto-settles from a linked Polymarket market',
     icon: icon(
       <>
         <circle cx="12" cy="12" r="10" />
@@ -107,7 +112,12 @@ const OTHER_TYPES = [
     description: 'Share four words so friends can join',
     icon: icon(PEOPLE),
   },
-]
+].filter((action) => {
+  if (action.id === 'create-pool') return isSurfaceOffered('pools')
+  // Spec 128: with no Predict and no other model exposed there is no oracle to settle from.
+  if (action.id === 'create-1v1-oracle') return isSurfaceOffered('predict') || SHOW_ALL_ORACLE_MODELS
+  return true
+})
 
 /** The 1v1 modal's type and settlement choices for each entry that opens it. */
 const CREATE_ACTIONS = {

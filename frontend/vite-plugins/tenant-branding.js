@@ -176,6 +176,26 @@ export function buildWebManifest(manifest) {
   }
 }
 
+/**
+ * Spec 128 — refuse a build whose network is outside its tenant's bound.
+ *
+ * `config/networks.js` makes the same refusal when it is first evaluated, but that is in the
+ * member's browser: `VITE_TENANT_ID=classic VITE_NETWORK_ID=137 vite build` completed and produced
+ * an app that failed on load. A wrong build must fail where it is made. Unset is allowed: the app
+ * then takes the tenant's primary network.
+ */
+export function assertBuildChainInBound(manifest, networkId) {
+  if (networkId === undefined || networkId === null || String(networkId).trim() === '') return
+  const chains = manifest?.settings?.chains || {}
+  const bound = [...(chains.mainnet || []), ...(chains.testnet || [])]
+  if (!bound.includes(Number(networkId))) {
+    throw new Error(
+      `[tenant-branding] VITE_NETWORK_ID=${networkId} is not one of tenant "${manifest?.id}"'s ` +
+        `networks (${bound.join(', ') || 'none'}). Set it to one of them.`
+    )
+  }
+}
+
 export function tenantBrandingPlugin() {
   const tenantId = process.env.VITE_TENANT_ID || DEFAULT_TENANT_ID
   // Unknown VITE_TENANT_ID fails here — build, dev server, and tests alike
@@ -196,6 +216,14 @@ export function tenantBrandingPlugin() {
             'only a "live" tenant may produce a production build. Use a non-production mode ' +
             'for previews (vite build --mode staging), or update the manifest via PR.'
         )
+      }
+    },
+    // Spec 128. `config.env` is the resolved environment (.env files and the process), which is
+    // what the app will read. Test runs set the network per test, so they are checked by
+    // `config/networks.js` at import instead.
+    configResolved(config) {
+      if (config.mode !== 'test' && !process.env.VITEST) {
+        assertBuildChainInBound(manifest, config.env?.VITE_NETWORK_ID)
       }
     },
     resolveId(id) {
@@ -226,6 +254,7 @@ export function tenantBrandingPlugin() {
     name: 'tenant-branding',
     ...virtualModuleHooks,
     configResolved(config) {
+      virtualModuleHooks.configResolved(config)
       outDir = config.build.outDir
     },
     transformIndexHtml(html) {

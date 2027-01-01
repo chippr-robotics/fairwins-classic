@@ -12,7 +12,7 @@
 // the single source of truth. We import it here to pair on-chain deployments
 // with their display info for getDeployedNetworks(). Safe from import cycles:
 // networks.js intentionally does NOT import from this file.
-import { NETWORKS } from './networks'
+import { NETWORKS, PRIMARY_CHAIN_ID, isSupportedChainId } from './networks'
 // Tenant contract-set resolution (spec 072): a DEDICATED tenant resolves only
 // its own generated set; shared-mode tenants (incl. the default) fall through
 // to the per-chain maps below. tenant.js has no import back into this file.
@@ -406,13 +406,26 @@ const NETWORK_CONTRACTS = {
   42161: ARBITRUM_CONTRACTS,// Arbitrum One
 }
 
-// Default to Polygon mainnet (137) — the primary network — when VITE_NETWORK_ID
-// isn't set. Test runs pin VITE_NETWORK_ID=63 (frontend/vite.config.js) so this
-// default doesn't affect them; the live frontend reads VITE_NETWORK_ID from .env.
-const ACTIVE_CHAIN_ID = parseInt(import.meta.env.VITE_NETWORK_ID || '137', 10)
+// Spec 128 — the network bound. This map lists chains WITHOUT deriving from `NETWORKS`, so it
+// takes the same bound here, once: a chain the tenant does not list has no contracts in its build.
+// Every reader below (`getContractAddressForChain`, `getDeployedNetworks`, `DEPLOYED_CONTRACTS`)
+// then answers for the tenant's networks and for no others. The literal above keeps its name and
+// shape: `scripts/e2e/check-local-addresses.js` reads `const NETWORK_CONTRACTS = {` as text.
+for (const id of Object.keys(NETWORK_CONTRACTS)) {
+  if (!isSupportedChainId(id)) delete NETWORK_CONTRACTS[id]
+}
 
-export const DEPLOYED_CONTRACTS =
-  NETWORK_CONTRACTS[ACTIVE_CHAIN_ID] || POLYGON_CONTRACTS
+// The build's own chain: VITE_NETWORK_ID, else the tenant's primary network (Polygon for the
+// default tenant). Test runs pin VITE_NETWORK_ID=63 (frontend/vite.config.js); the live frontend
+// reads it from the build. `config/networks.js` has already refused a build whose chain is
+// outside the tenant's bound, so this is always one of the tenant's networks.
+const ACTIVE_CHAIN_ID = import.meta.env.VITE_NETWORK_ID
+  ? parseInt(import.meta.env.VITE_NETWORK_ID, 10)
+  : PRIMARY_CHAIN_ID
+
+// A chain with no row has no contracts. This used to fall back to Polygon's set, which handed a
+// build on any other network a full list of addresses that do not exist on its chain.
+export const DEPLOYED_CONTRACTS = NETWORK_CONTRACTS[ACTIVE_CHAIN_ID] || {}
 
 /**
  * Deployment block numbers for event scanning.
@@ -654,7 +667,14 @@ const NETWORK_INFO_BY_CHAIN = {
   },
 }
 
-const _activeNetwork = NETWORK_INFO_BY_CHAIN[ACTIVE_CHAIN_ID] || NETWORK_INFO_BY_CHAIN[137]
+// A chain with no row above is described by its own entry in `NETWORKS`. This used to fall back
+// to Polygon's row, so a build on Ethereum Classic named itself "Polygon" and read Polygon's RPC.
+const _declared = NETWORKS[ACTIVE_CHAIN_ID]
+const _activeNetwork = NETWORK_INFO_BY_CHAIN[ACTIVE_CHAIN_ID] || {
+  name: _declared?.name || `Chain ${ACTIVE_CHAIN_ID}`,
+  rpcUrl: _declared?.rpcUrl || '',
+  blockExplorer: _declared?.explorer?.baseUrl || '',
+}
 
 export const NETWORK_CONFIG = {
   chainId: ACTIVE_CHAIN_ID,

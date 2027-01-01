@@ -31,7 +31,7 @@ import InfoTip from '../ui/InfoTip'
 import { formatDecimalForDisplay } from '../../lib/format/amount'
 import TradeTokenSelect from './TradeTokenSelect'
 import TokenNewsCard from '../news/TokenNewsCard'
-import { isFeatureEnabled } from '../../config/tenant'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import './TradePanel.css'
 import { isIncompleteOutcome } from '../../lib/chains/receiptOutcome'
 
@@ -665,7 +665,7 @@ function TradePanel() {
           delays or alters the swap form, quoting or submission (FR-006). One card per leg, so a
           pair with one covered and one uncovered token renders labelled partial coverage rather
           than a silently completed feed. */}
-      {isFeatureEnabled('news') && (fromToken || toToken) && (
+      {isSurfaceOffered('news') && (fromToken || toToken) && (
         <div className="trade-news">
           {[fromToken, toToken].filter(Boolean).map((token) => (
             <TokenNewsCard

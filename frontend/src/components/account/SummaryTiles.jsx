@@ -23,6 +23,24 @@ function AnimatedValue({ value, format, sensitive = false }) {
 function SummaryTiles({ summary, isEmpty }) {
   const s = summary || {}
   const pnl = Number(s.netPnlUsd) || 0
+  const unpriced = s.walletUnpriced || []
+  const balanceUnknown = s.walletBalanceUsd === null
+  const unread = s.walletUnread || []
+  // One clause per reason a coin is missing from the figure: it has no price, or its balance
+  // has not been read on this network.
+  const missing = [
+    ...(unpriced.length
+      ? [balanceUnknown ? `not priced: ${unpriced.join(', ')}` : `${unpriced.join(', ')} (not priced)`]
+      : []),
+    ...(unread.length
+      ? [balanceUnknown ? `balance not read: ${unread.join(', ')}` : `${unread.join(', ')} (balance not read)`]
+      : []),
+  ]
+  const balanceSub = !missing.length
+    ? 'available'
+    : balanceUnknown
+      ? missing.join('; ')
+      : `excludes ${missing.join(', ')}`
   const pnlTone = isEmpty ? 'neutral' : pnl > 0 ? 'win' : pnl < 0 ? 'loss' : 'neutral'
 
   const tiles = [
@@ -63,8 +81,13 @@ function SummaryTiles({ summary, isEmpty }) {
     {
       key: 'balance',
       label: 'Wallet Balance',
-      render: () => <AnimatedValue value={s.walletBalanceUsd} format={formatUsd} sensitive />,
-      sub: 'available',
+      render: () =>
+        balanceUnknown ? (
+          <span className="account-tile-value">—</span>
+        ) : (
+          <AnimatedValue value={s.walletBalanceUsd} format={formatUsd} sensitive />
+        ),
+      sub: balanceSub,
     },
   ]
 

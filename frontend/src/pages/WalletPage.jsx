@@ -45,6 +45,7 @@ import SectionIconNav from '../components/nav/SectionIconNav'
 import {
   groupForTab,
   isNavItemEnabledForTenant,
+  surfaceForNavItem,
   ACCOUNT_VIEWS,
   ACCOUNT_DEFAULT_VIEW,
   accountViewFromParam,
@@ -52,6 +53,9 @@ import {
   TAB_ALIASES,
 } from '../config/appNav'
 import { accordionSectionForHash } from '../config/navSearchIndex'
+import { isSurfaceOffered } from '../config/surfaceAvailability'
+import { hiddenReason } from '../lib/nav/surfaceNotice'
+import { SurfaceRedirect } from '../components/routing/SurfaceRoute'
 import { NATIVE_CAPABILITIES, passkeyKeyGap } from '../lib/native/runtime'
 import NativeCapabilityNotice from '../components/native/NativeCapabilityNotice'
 import { collectiblesGatewayUrl } from '../lib/collectibles/gatewayClient'
@@ -171,7 +175,8 @@ function WalletPage() {
   const collectiblesEnabled = Boolean(capabilities?.collectibles) && collectiblesGatewayUrl() !== ''
   // Predict (spec 057): tab exists only on Polygon (capability) AND with a gateway proxy configured —
   // everywhere else it hides and deep links fall back (FR-018).
-  const predictEnabled = Boolean(capabilities?.predict) && predictGatewayUrl() !== ''
+  const predictEnabled =
+    isSurfaceOffered('predict') && Boolean(capabilities?.predict) && predictGatewayUrl() !== ''
   // Apps (spec 073 FR-009): the mini-app catalog is a tenant feature ('miniapps'), not a chain
   // capability — a tenant that has not enabled it has no Apps nav item, so the `?tab=apps` deep
   // link must not render a section that tenant does not have. Gated the same way as the two
@@ -237,8 +242,7 @@ function WalletPage() {
     const resolved = TAB_ALIASES[requested] || requested
     if (resolved === 'collectibles' && !collectiblesEnabled) return 'account'
     if (resolved === 'predict' && !predictEnabled) return 'account'
-    if (resolved === 'apps' && !miniAppsEnabled) return 'account'
-    if (resolved === 'assistant' && !assistantEnabled) return 'account'
+    if (!isNavItemEnabledForTenant(resolved)) return 'account'
     return WALLET_TABS.some((t) => t.id === resolved) ? resolved : 'account'
   })
   const [keyRegistered, setKeyRegistered] = useState(null)
@@ -342,10 +346,9 @@ function WalletPage() {
     const available =
       (resolved !== 'collectibles' || collectiblesEnabled) &&
       (resolved !== 'predict' || predictEnabled) &&
-      (resolved !== 'apps' || miniAppsEnabled) &&
-      (resolved !== 'assistant' || assistantEnabled)
+      isNavItemEnabledForTenant(resolved)
     setActiveTab(known && available ? resolved : 'account')
-  }, [searchParams, collectiblesEnabled, predictEnabled, miniAppsEnabled, assistantEnabled])
+  }, [searchParams, collectiblesEnabled, predictEnabled])
 
   const handleCheckForUpdate = useCallback(async () => {
     setPwaChecking(true)
@@ -411,6 +414,12 @@ function WalletPage() {
         (item) =>
           (item.id !== 'collectibles' || collectiblesEnabled) && (item.id !== 'predict' || predictEnabled),
       )
+
+  // Spec 128: a build that hides what it lacks sends a link to such a tab home, with the reason.
+  // A tenant that discloses keeps the fallback above (the Account tab).
+  const requestedSurface = surfaceForNavItem(TAB_ALIASES[requestedTab] || requestedTab)
+  const hiddenTab = requestedSurface ? hiddenReason(requestedSurface) : null
+  if (hiddenTab) return <SurfaceRedirect reason={hiddenTab} />
 
   return (
     <div className="wallet-page-wrapper">
@@ -525,7 +534,7 @@ function WalletPage() {
                       </section>
                     )}
 
-                    <CallsignPanel onUpgrade={handleOpenPurchaseModal} />
+                    {isSurfaceOffered('callsigns') && <CallsignPanel onUpgrade={handleOpenPurchaseModal} />}
                   </div>
                 )}
 
@@ -699,52 +708,55 @@ function WalletPage() {
                           Tools (spec 104): they are agent controls, not appearance. Their old
                           `#assistant-prefs` / `#api-access` hashes on this tab redirect there. */}
 
-                      <AccordionSection
-                        id="markets"
-                        title="Markets"
-                        summary={
-                          selectedPolymarketCategories.length
-                            ? `${selectedPolymarketCategories.length} categor${selectedPolymarketCategories.length === 1 ? 'y' : 'ies'} followed`
-                            : 'All categories'
-                        }
-                        icon={<NavIcon name="trending" size={18} />}
-                      >
-                        <p className="section-description">
-                          Categories you pick surface first in your feed and preselect the market browser&apos;s filter.
-                        </p>
+                      {/* Spec 128: market categories only where Predict is offered. */}
+                      {isSurfaceOffered('predict') && (
+                        <AccordionSection
+                          id="markets"
+                          title="Markets"
+                          summary={
+                            selectedPolymarketCategories.length
+                              ? `${selectedPolymarketCategories.length} categor${selectedPolymarketCategories.length === 1 ? 'y' : 'ies'} followed`
+                              : 'All categories'
+                          }
+                          icon={<NavIcon name="trending" size={18} />}
+                        >
+                          <p className="section-description">
+                            Categories you pick surface first in your feed and preselect the market browser&apos;s filter.
+                          </p>
 
-                        {!polymarketSidebetsEnabled && (
-                          <div className="key-error" role="note">
-                            Polymarket is only available on Polygon. Switch networks to use these.
+                          {!polymarketSidebetsEnabled && (
+                            <div className="key-error" role="note">
+                              Polymarket is only available on Polygon. Switch networks to use these.
+                            </div>
+                          )}
+
+                          <div className="polymarket-category-grid">
+                            {POLYMARKET_CATEGORY_OPTIONS.map(({ slug, label }) => {
+                              const checked = selectedPolymarketCategories.includes(slug)
+                              return (
+                                <label key={slug} className={`polymarket-category-option ${checked ? 'checked' : ''}`}>
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => togglePolymarketCategory(slug)}
+                                  />
+                                  <span>{label}</span>
+                                </label>
+                              )
+                            })}
                           </div>
-                        )}
 
-                        <div className="polymarket-category-grid">
-                          {POLYMARKET_CATEGORY_OPTIONS.map(({ slug, label }) => {
-                            const checked = selectedPolymarketCategories.includes(slug)
-                            return (
-                              <label key={slug} className={`polymarket-category-option ${checked ? 'checked' : ''}`}>
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() => togglePolymarketCategory(slug)}
-                                />
-                                <span>{label}</span>
-                              </label>
-                            )
-                          })}
-                        </div>
-
-                        {selectedPolymarketCategories.length > 0 && (
-                          <button
-                            type="button"
-                            className="key-action-btn secondary"
-                            onClick={() => setPolymarketCategories([])}
-                          >
-                            Clear all
-                          </button>
-                        )}
-                      </AccordionSection>
+                          {selectedPolymarketCategories.length > 0 && (
+                            <button
+                              type="button"
+                              className="key-action-btn secondary"
+                              onClick={() => setPolymarketCategories([])}
+                            >
+                              Clear all
+                            </button>
+                          )}
+                        </AccordionSection>
+                      )}
 
                       <AccordionSection
                         id="install-app"

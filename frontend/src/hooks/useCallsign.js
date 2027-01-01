@@ -9,6 +9,7 @@
  */
 import { useContext, useEffect, useState } from 'react'
 import { WalletContext } from '../contexts/WalletContext.js'
+import { isSurfaceOffered } from '../config/surfaceAvailability'
 import { lookupCallsignOf } from '../lib/callsigns/resolveCallsign'
 import { isValidEthereumAddress } from '../utils/validation'
 
@@ -29,7 +30,8 @@ export function useCallsign(address) {
   const wallet = useContext(WalletContext)
   const provider = wallet?.provider
   const chainId = wallet?.chainId
-  const isAddress = isValidEthereumAddress(address)
+  // Spec 128: a build without callsigns reads none; the name chain falls through.
+  const isAddress = isSurfaceOffered('callsigns') && isValidEthereumAddress(address)
   const [state, setState] = useState({ callsign: null, verified: false, isLoading: false })
 
   useEffect(() => {

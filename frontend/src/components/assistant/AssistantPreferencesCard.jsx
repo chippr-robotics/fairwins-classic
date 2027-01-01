@@ -44,6 +44,7 @@ import { resolveProvider } from '../../lib/assistant/resolveProvider'
 import { clearMemory, memoryCount, subscribeAssistantMemory } from '../../lib/assistant/memoryStore'
 import { clearSession } from '../../lib/assistant/assistantClient'
 import { captureAssistantPreference } from '../../data/ledger/sources/accessLedgerSource'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import {
   PROVIDER_COST_LINES,
   PROVIDER_NAMES,
@@ -205,7 +206,7 @@ export default function AssistantPreferencesCard({ membership = null, byokEnable
                         data-testid={`assistant-provider-${provider}-reason`}
                       >
                         {reason.text}
-                        {reason.membershipLink && (
+                        {reason.membershipLink && isSurfaceOffered('membership') && (
                           <>
                             {' '}
                             <Link to="/wallet?tab=membership" className="assistant-prefs__link">

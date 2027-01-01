@@ -30,6 +30,7 @@ import AccountAvatar from './AccountAvatar'
 import ActionSheet from './ActionSheet'
 import AccordionSection from './AccordionSection'
 import CrossChainRecoveryPanel from './CrossChainRecoveryPanel'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import {
   classifySecret,
   encryptLegacySecret,
@@ -467,7 +468,7 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
                       <span className="lkr-action-btn__label">Remove</span>
                     </button>
                   </div>
-                  {scanAddr === e.address && e.kind === 'mnemonic' && (
+                  {isSurfaceOffered('cross-chain-recovery') && scanAddr === e.address && e.kind === 'mnemonic' && (
                     <CrossChainRecoveryPanel entry={e} />
                   )}
                 </li>

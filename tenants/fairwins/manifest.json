@@ -106,7 +106,9 @@
       "assistant",
       "assistant-byok",
       "news",
-      "hashperp"
+      "hashperp",
+      "perps",
+      "cross-chain-recovery"
     ],
     "chains": {
       "mainnet": [
@@ -119,7 +121,10 @@
       ],
       "testnet": [
         80002,
-        63
+        63,
+        11155111,
+        560048,
+        1337
       ]
     },
     "membership": {

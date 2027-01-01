@@ -4,10 +4,9 @@
  * The view derives from `?view=`, so each is a direct link. An unknown value falls back to the first
  * view on offer.
  *
- * Wrap and Bridge are always here. Bridge explains per asset what it cannot do, and its in-progress
- * list has to stay reachable whatever else is switched off. Swap is a tenant feature (`swap`). Perps
- * needs a configured gateway. Hashprice (spec 124) needs the tenant feature `hashperp` and a market
- * recorded on the wallet's network or the build's own cohort.
+ * Every view is a surface the build must offer (spec 128, `VIEW_SURFACES`). Bridge explains per
+ * asset what it cannot do, and keeps its in-progress list. Perps also needs a configured gateway.
+ * Hashprice (spec 124) also needs a market recorded on the wallet's network or the build's cohort.
  */
 import { useSearchParams } from 'react-router-dom'
 import TradePanel from './TradePanel'
@@ -18,6 +17,10 @@ import { perpsGatewayUrl } from '../../config/perps'
 import HashPerpView from '../hashperp/HashPerpView'
 import { useHashPerpChainId } from '../../hooks/useHashPerpChainId'
 import { isFeatureEnabled } from '../../config/tenant'
+import { surfaceForView } from '../../config/appNav'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
+import { hiddenReason } from '../../lib/nav/surfaceNotice'
+import { SurfaceRedirect } from '../routing/SurfaceRoute'
 
 export default function TradeSection() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -26,21 +29,25 @@ export default function TradeSection() {
   const hashpricePossible = isFeatureEnabled('hashperp') && hashpriceChainId != null
 
   const TABS = [
-    ...(isFeatureEnabled('swap') ? [{ id: 'swap', label: 'Swap' }] : []),
+    { id: 'swap', label: 'Swap' },
     { id: 'wrap', label: 'Wrap' },
     { id: 'bridge', label: 'Bridge' },
     ...(perpsPossible ? [{ id: 'perps', label: 'Perps' }] : []),
     ...(hashpricePossible ? [{ id: 'hashprice', label: 'Hashprice' }] : []),
-  ]
+  ].filter((t) => isSurfaceOffered(surfaceForView('trade', t.id)))
   const requested = searchParams.get('view')
-  const view = TABS.some((t) => t.id === requested) ? requested : TABS[0].id
+  const view = TABS.some((t) => t.id === requested) ? requested : TABS[0]?.id
 
   const setView = (next) => {
     const params = new URLSearchParams(searchParams)
-    if (next === TABS[0].id) params.delete('view')
+    if (next === TABS[0]?.id) params.delete('view')
     else params.set('view', next)
     setSearchParams(params, { replace: true })
   }
+
+  const requestedSurface = surfaceForView('trade', requested)
+  const hiddenView = requestedSurface ? hiddenReason(requestedSurface) : null
+  if (hiddenView) return <SurfaceRedirect reason={hiddenView} />
 
   return (
     <div className="trade-section-root">

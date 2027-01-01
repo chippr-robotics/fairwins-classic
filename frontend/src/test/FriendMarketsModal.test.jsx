@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom'
@@ -26,6 +26,17 @@ vi.hoisted(() => {
 })
 afterAll(() => {
   vi.unstubAllEnvs()
+})
+
+// Spec 128: whether this build offers Predict. Every other surface answers for real. The
+// default tenant offers it, so the suite runs as it always has unless a test says otherwise.
+const predictOffered = vi.hoisted(() => ({ current: true }))
+vi.mock('../config/surfaceAvailability', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    isSurfaceOffered: (id) => (id === 'predict' ? predictOffered.current : actual.isSurfaceOffered(id)),
+  }
 })
 
 // Mock wallet and network state
@@ -492,6 +503,47 @@ describe('FriendMarketsModal', () => {
         { chainId: 80002 }
       )
       expect(await screen.findByTestId('mock-polymarket-browser')).toBeInTheDocument()
+    })
+
+    describe('a build without Predict (spec 128)', () => {
+      beforeEach(() => {
+        predictOffered.current = false
+      })
+      afterEach(() => {
+        predictOffered.current = true
+      })
+
+      it('offers no Polymarket source, even on a chain that has one', async () => {
+        renderWithProviders(
+          <FriendMarketsModal {...defaultProps} initialType="oneVsOne" resolutionCategory="oracle" />,
+          { chainId: 80002 }
+        )
+        expect(screen.getByRole('radio', { name: /chainlink data feed/i })).toBeInTheDocument()
+        expect(screen.queryByRole('radio', { name: /^oracle$/i })).not.toBeInTheDocument()
+        expect(screen.queryByRole('radio', { name: /polymarket/i })).not.toBeInTheDocument()
+        expect(screen.queryByTestId('mock-polymarket-browser')).not.toBeInTheDocument()
+      })
+
+      it('names no Polymarket network when no oracle is available', () => {
+        renderWithProviders(
+          <FriendMarketsModal {...defaultProps} resolutionCategory="oracle" />,
+          { chainId: 1337 }
+        )
+        expect(document.body.textContent).not.toMatch(/Polymarket|Polygon|Amoy/)
+      })
+    })
+
+    it('names the Polymarket networks on a locked source as it always has', () => {
+      // The names now come from the network list. The sentence shown when no oracle is available
+      // at all uses the unbracketed form ("Polygon Amoy or Mainnet"); this suite treats the
+      // Chainlink and UMA adapters as deployed, so that sentence is not reachable here.
+      renderWithProviders(
+        <FriendMarketsModal {...defaultProps} resolutionCategory="oracle" />,
+        { chainId: 1337 }
+      )
+      const text = document.body.textContent
+      const title = [...document.querySelectorAll('[title]')].map((el) => el.getAttribute('title')).join(' ')
+      expect(`${text} ${title}`).toContain('Requires the Polymarket CTF. Switch to Polygon (Amoy or Mainnet) to use it.')
     })
 
     it('locks oracle pills whose source is unavailable on the active chain', () => {

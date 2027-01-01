@@ -6,6 +6,7 @@ import { passkeyConnector } from './connectors/passkey'
 import { resolveRpcEndpoints } from './lib/network/rpcEndpoints'
 import { issuedFetchFor } from './lib/network/issuedAccess'
 import { tenantBrand } from './config/tenant'
+import { PRIMARY_CHAIN_ID, isSupportedChainId } from './config/networks'
 
 // Define Hoodi — Ethereum's long-lived proof-of-stake testnet (spec 048). Not a
 // wagmi/chains built-in, so declared inline like the ETC-family chains. RPC/explorer
@@ -125,10 +126,11 @@ const hardhat = {
   testnet: true,
 }
 
-// Get network ID from environment or default to Polygon mainnet (primary)
+// The build's network: VITE_NETWORK_ID, else the tenant's primary network (Polygon for the
+// default tenant; spec 128 lets a tenant state its own).
 const networkId = import.meta.env.VITE_NETWORK_ID
   ? parseInt(import.meta.env.VITE_NETWORK_ID, 10)
-  : 137
+  : PRIMARY_CHAIN_ID
 
 // Optional global RPC override. Left undefined when VITE_RPC_URL is unset so
 // each chain's transport falls back to its own default rpcUrls (a hardcoded
@@ -287,7 +289,7 @@ function transportFor(chainId, defaultUrl) {
 // Spec 067 adds arbitrum, base and optimism — every `selectable: true` network in
 // config/networks.js MUST be registered here or switchChain cannot reach it (there is a
 // config-parity test asserting exactly that).
-export const chains = [
+const DECLARED_CHAINS = [
   polygon,
   amoy,
   ethereumClassic,
@@ -300,6 +302,29 @@ export const chains = [
   optimism,
   hardhat,
 ]
+
+// Spec 128 — the network bound. This list does not derive from `NETWORKS`, so it takes the same
+// bound here: a chain the tenant does not list is not registered with the wallet layer, so the app
+// cannot switch to it, connect on it or build a transport for it. For the default tenant, which
+// lists every declared network, this is the list above in the order above.
+//
+// When the bound removes Polygon, the build's own network goes first, because wagmi treats the
+// first entry as its default chain and an entry the build is not for must not hold that place.
+const boundChains = DECLARED_CHAINS.filter((chain) => isSupportedChainId(chain.id))
+export const chains = boundChains.some((chain) => chain.id === polygon.id)
+  ? boundChains
+  : [...boundChains].sort((a, b) => Number(b.id === networkId) - Number(a.id === networkId))
+
+// A transport only for a chain that is registered. Each entry is a function so that nothing is
+// resolved for a chain outside the bound: no endpoint lookup, no member override read, no route.
+function boundTransports(builders) {
+  const registered = new Set(chains.map((chain) => String(chain.id)))
+  return Object.fromEntries(
+    Object.entries(builders)
+      .filter(([id]) => registered.has(id))
+      .map(([id, build]) => [id, build()]),
+  )
+}
 
 // Create wagmi config
 export const config = createConfig({
@@ -327,21 +352,21 @@ export const config = createConfig({
     // classic wallets; capability-gated per network (FR-001/FR-004).
     passkeyConnector(),
   ],
-  transports: {
-    [amoy.id]: transportFor(80002, 'https://polygon-amoy-bor-rpc.publicnode.com'),
-    [polygon.id]: transportFor(137, 'https://polygon-bor-rpc.publicnode.com'),
-    [ethereumClassic.id]: transportFor(61, null),
-    [mordor.id]: transportFor(63, 'https://rpc.mordor.etccooperative.org'),
+  transports: boundTransports({
+    [amoy.id]: () => transportFor(80002, 'https://polygon-amoy-bor-rpc.publicnode.com'),
+    [polygon.id]: () => transportFor(137, 'https://polygon-bor-rpc.publicnode.com'),
+    [ethereumClassic.id]: () => transportFor(61, null),
+    [mordor.id]: () => transportFor(63, 'https://rpc.mordor.etccooperative.org'),
     // Ethereum family (spec 048) — defaults mirror config/networks.js.
-    [mainnet.id]: transportFor(1, 'https://ethereum-rpc.publicnode.com'),
-    [sepolia.id]: transportFor(11155111, 'https://ethereum-sepolia-rpc.publicnode.com'),
-    [hoodi.id]: transportFor(560048, 'https://ethereum-hoodi-rpc.publicnode.com'),
+    [mainnet.id]: () => transportFor(1, 'https://ethereum-rpc.publicnode.com'),
+    [sepolia.id]: () => transportFor(11155111, 'https://ethereum-sepolia-rpc.publicnode.com'),
+    [hoodi.id]: () => transportFor(560048, 'https://ethereum-hoodi-rpc.publicnode.com'),
     // Spec 067 bridge/liquidity networks — defaults mirror config/networks.js.
-    [arbitrum.id]: transportFor(42161, 'https://arbitrum-one-rpc.publicnode.com'),
-    [base.id]: transportFor(8453, 'https://base-rpc.publicnode.com'),
-    [optimism.id]: transportFor(10, 'https://optimism-rpc.publicnode.com'),
-    [hardhat.id]: http('http://localhost:8545'),
-  },
+    [arbitrum.id]: () => transportFor(42161, 'https://arbitrum-one-rpc.publicnode.com'),
+    [base.id]: () => transportFor(8453, 'https://base-rpc.publicnode.com'),
+    [optimism.id]: () => transportFor(10, 'https://optimism-rpc.publicnode.com'),
+    [hardhat.id]: () => http('http://localhost:8545'),
+  }),
 })
 
 // Helper to get expected chain info
@@ -364,7 +389,9 @@ export const getExpectedChain = () => {
     case 1337:
       return hardhat
     default:
-      return amoy
+      // No chain object for this build's network. Answer with a registered one, never with a
+      // chain the tenant may not list (this was Amoy for every tenant).
+      return chains[0]
   }
 }
 

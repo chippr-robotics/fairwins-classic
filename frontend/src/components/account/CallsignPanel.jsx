@@ -22,6 +22,7 @@ import { errorParser } from '../../lib/evm/revertParser'
 import { normalizeAbi, readContract } from '../../lib/chains/readContract'
 import { useWallet } from '../../hooks/useWalletManagement'
 import useRoleDetails, { MembershipTier } from '../../hooks/useRoleDetails'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import {
   normalizeCallsign,
   isValidCallsign,
@@ -569,13 +570,15 @@ export default function CallsignPanel({ onUpgrade }) {
         <p>
           Callsigns need a Gold or Platinum membership. You never need one to wager.
         </p>
-        <button
-          type="button"
-          className="callsign-panel__gate-btn"
-          onClick={onUpgrade}
-        >
-          Get Gold membership
-        </button>
+        {isSurfaceOffered('membership') && (
+          <button
+            type="button"
+            className="callsign-panel__gate-btn"
+            onClick={onUpgrade}
+          >
+            Get Gold membership
+          </button>
+        )}
       </div>
     )
   } else if (callsignLoading) {

@@ -51,3 +51,33 @@ describe('SummaryTiles (spec 020 US1)', () => {
     expect(screen.getByText('—')).toBeInTheDocument()
   })
 })
+
+describe('SummaryTiles — a balance with no price (spec 128)', () => {
+  const balanceTile = () => screen.getByText('Wallet Balance').closest('[role="listitem"]')
+
+  it('shows a dash, never $0, and names the coin', () => {
+    render(<SummaryTiles summary={{ ...summary, walletBalanceUsd: null, walletUnpriced: ['ETC'] }} />)
+    expect(balanceTile().textContent).toContain('—')
+    expect(balanceTile().textContent).not.toContain('$')
+    expect(balanceTile().textContent).toContain('not priced: ETC')
+  })
+
+  it('labels a partial total with what it leaves out', () => {
+    render(<SummaryTiles summary={{ ...summary, walletBalanceUsd: 25, walletUnpriced: ['ETC'] }} />)
+    expect(balanceTile().textContent).toContain('excludes ETC (not priced)')
+  })
+
+  it('says a balance was not read, which is not the same as not priced', () => {
+    render(<SummaryTiles summary={{ ...summary, walletBalanceUsd: null, walletUnread: ['ETH'] }} />)
+    expect(balanceTile().textContent).toContain('—')
+    expect(balanceTile().textContent).not.toContain('$')
+    expect(balanceTile().textContent).toContain('balance not read: ETH')
+  })
+
+  it('names both reasons on a partial total', () => {
+    render(
+      <SummaryTiles summary={{ ...summary, walletBalanceUsd: 25, walletUnpriced: ['ETC'], walletUnread: ['ETH'] }} />,
+    )
+    expect(balanceTile().textContent).toContain('excludes ETC (not priced), ETH (balance not read)')
+  })
+})

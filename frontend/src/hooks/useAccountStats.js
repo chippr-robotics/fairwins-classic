@@ -137,7 +137,8 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
     connectedAddress &&
     String(accountAddress).toLowerCase() !== String(connectedAddress).toLowerCase(),
   )
-  const { convertToUsd } = usePriceConversion()
+  // Priced for the chain the balance is read on, never for the build's home.
+  const { convertToUsd } = usePriceConversion({ chainId })
   const tokens = useChainTokens()
 
   const [range, setRange] = useState(initialRange)
@@ -301,10 +302,11 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
   // Reload on connect / account / network change. Switching accounts (including
   // switching the ACTING account) must never show the previous account's
   // balances while the new ones load — clear them first.
+  // A network change clears them too: an amount read on one chain is not an amount on another.
   useEffect(() => {
     setStableBalance(null)
     setActingNativeBalance(null)
-  }, [address])
+  }, [address, chainId])
 
   useEffect(() => {
     load()
@@ -327,18 +329,35 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
   }, [refreshBalances, load])
 
   // ---- Wallet balance (USD) ----
-  const { walletBalanceUsd, walletBalances } = useMemo(() => {
+  // A row with no price carries `usdValue: null`, is left out of the total and is named in
+  // `walletUnpriced`. A coin whose balance has not been read ON THIS CHAIN has no row at all and
+  // is named in `walletUnread`. A total with nothing in it but those is `null`, never $0.
+  const { walletBalanceUsd, walletBalances, walletUnpriced, walletUnread } = useMemo(() => {
     const rows = []
+    const unpriced = []
+    const unread = []
     let usd = 0
+    const symbol = tokens.native || 'NATIVE'
     // Acting override: the context's native balance belongs to the CONNECTED
     // wallet, so the acting account's directly-read balance replaces it.
+    //
+    // The wallet context keeps the last chain's amount until the new read lands, and for good if
+    // that read fails. It tags the amount with its chain; an amount from another chain is not
+    // this chain's balance, and must not be given this chain's price.
+    const nativeIsThisChains = isActingOverride
+      ? actingNativeBalance != null
+      : balances?.nativeChainId == null || Number(balances.nativeChainId) === Number(chainId)
     const nativeAmt = isActingOverride
       ? Number(actingNativeBalance) || 0
       : Number(balances?.native) || 0
-    if (nativeAmt > 0 || tokens.native) {
-      const nUsd = Number(convertToUsd(nativeAmt)) || 0
-      usd += nUsd
-      rows.push({ symbol: tokens.native || 'NATIVE', amount: nativeAmt, usdValue: nUsd })
+    if (!nativeIsThisChains) {
+      if (tokens.native) unread.push(symbol)
+    } else if (nativeAmt > 0 || tokens.native) {
+      const quoted = convertToUsd(nativeAmt)
+      const nUsd = quoted != null && Number.isFinite(Number(quoted)) ? Number(quoted) : null
+      if (nUsd == null) unpriced.push(symbol)
+      else usd += nUsd
+      rows.push({ symbol, amount: nativeAmt, usdValue: nUsd })
     }
     // Stablecoin balance (par $1) read directly from the token contract — the
     // wallet context only tracks native, so this is the wager-staking balance.
@@ -347,8 +366,9 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
       usd += stableAmt
       rows.push({ symbol: tokens.stable || 'STABLE', amount: stableAmt, usdValue: stableAmt })
     }
-    return { walletBalanceUsd: usd, walletBalances: rows }
-  }, [balances, convertToUsd, stableBalance, actingNativeBalance, isActingOverride, tokens.native, tokens.stable])
+    const total = unpriced.length + unread.length > 0 && usd === 0 ? null : usd
+    return { walletBalanceUsd: total, walletBalances: rows, walletUnpriced: unpriced, walletUnread: unread }
+  }, [balances, chainId, convertToUsd, stableBalance, actingNativeBalance, isActingOverride, tokens.native, tokens.stable])
 
   // ---- Derived view models ----
   // Keyed by chain AND id (spec 092 FR-007): wager #12 on Polygon and wager
@@ -366,8 +386,17 @@ export function useAccountStats({ range: initialRange = DEFAULT_RANGE, accountAd
   const tokenMetaByAddress = useMemo(() => tokenMetaFromLedger(ledgerEntries), [ledgerEntries])
 
   const summary = useMemo(
-    () => computeSummary({ wagers, transfers: valuedTransfers, address, walletBalanceUsd, walletBalances }),
-    [wagers, valuedTransfers, address, walletBalanceUsd, walletBalances],
+    () =>
+      computeSummary({
+        wagers,
+        transfers: valuedTransfers,
+        address,
+        walletBalanceUsd,
+        walletBalances,
+        walletUnpriced,
+        walletUnread,
+      }),
+    [wagers, valuedTransfers, address, walletBalanceUsd, walletBalances, walletUnpriced, walletUnread],
   )
 
   const settledTransfers = useMemo(

@@ -13,7 +13,12 @@ vi.mock('../../../hooks/useWalletManagement', () => ({ useWallet: () => walletSt
 let accountState
 vi.mock('../../../hooks/usePasskeyAccount', () => ({ usePasskeyAccount: () => accountState }))
 
-vi.mock('../../../config/networks', () => ({ getNetwork: vi.fn(() => ({ capabilities: {} })) }))
+// The rest of the module is the real one: code under test reaches `config/contracts` and the
+// backup registry, which read more of it than this suite replaces (spec 128).
+vi.mock('../../../config/networks', async (importOriginal) => ({
+  ...(await importOriginal()),
+  getNetwork: vi.fn(() => ({ capabilities: {} })),
+}))
 vi.mock('../../../config/contracts', () => ({
   getContractAddress: vi.fn(),
   getContractAddressForChain: vi.fn(),

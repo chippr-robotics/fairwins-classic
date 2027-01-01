@@ -13,6 +13,7 @@ import { getDefaultCurrencyKind } from '../../utils/homePreference'
 import { buildPaymentRequestUri, NOTE_MAX_LENGTH } from '../../lib/payments/paymentRequest'
 import PillSelect from '../ui/PillSelect'
 import NavIcon from '../nav/NavIcon'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import FundingPoolCreatePanel from '../funding/FundingPoolCreatePanel'
 import MyFundingPoolsSheet from '../funding/MyFundingPoolsSheet'
 import '../funding/funding.css'
@@ -41,7 +42,10 @@ const shortAddr = (a) => (a && a.length > 10 ? `${a.slice(0, 6)}…${a.slice(-4)
  */
 function RequestPanel({ initialKind = 'once', kindNonce = 0 }) {
   const { address: connectedAddress, isConnected, openConnectModal } = useWallet()
-  const [kind, setKind] = useState(initialKind)
+  const [chosenKind, setKind] = useState(initialKind)
+  // Spec 128: without funding pools there is one kind of request, and nothing to switch between.
+  const fundingOffered = isSurfaceOffered('funding-pools')
+  const kind = fundingOffered ? chosenKind : 'once'
   const [showMyPools, setShowMyPools] = useState(false)
   // A deep link that arrives while mounted re-applies the requested kind (HomeScreen bumps the nonce).
   useEffect(() => {
@@ -134,7 +138,7 @@ function RequestPanel({ initialKind = 'once', kindNonce = 0 }) {
 
   const requestDisabled = !amountValid || !selectedAsset || (isBitcoin && btc.status !== 'ready')
 
-  const kindSwitch = (
+  const kindSwitch = fundingOffered && (
     <div className="fp-kind-switch">
       <PillSelect
         label="Request kind"

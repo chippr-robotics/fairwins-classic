@@ -2,6 +2,8 @@ import { useNavigate } from 'react-router-dom'
 import Header from './Header'
 import Footer from './Footer'
 import { tenantBrand, tenantLinks } from '../config/tenant'
+import { NETWORKS, cohortChainIds, getCurrentChainId } from '../config/networks'
+import { isSurfaceOffered, unavailableSurfacePolicy } from '../config/surfaceAvailability'
 import { useIsMobile } from '../hooks/useMediaQuery'
 import { resolveLandingPath } from '../utils/landingViewPreference'
 import DeployedNetworks from './landing/DeployedNetworks'
@@ -78,14 +80,64 @@ const CONTROLS = [
   },
 ]
 
-const MODULES = [
-  { title: 'Peer-to-peer wagers', body: 'Escrowed two-party agreements settled from external oracles.' },
-  { title: 'Group and funding pools', body: 'Shared escrows with member-approved payouts or refunds.' },
-  { title: 'Prediction markets', body: 'Polymarket orders, signed by the client’s own wallet.' },
-  { title: 'Yield', body: 'Third-party lending vaults and liquid staking.' },
-  { title: 'Swaps and bridging', body: 'DEX swaps and Across bridging, without platform custody.' },
-  { title: 'Collectibles', body: 'NFT holdings with floor prices, listed through OpenSea.' },
-]
+/*
+ * Which networks and modules the page names is decided by the build (spec 128): the network
+ * bound and the availability table. The words and their order are editorial.
+ */
+const NETWORK_ORDER = [1, 10, 8453, 42161, 137, 61]
+const SHORT_NAMES = { 42161: 'Arbitrum' }
+
+/**
+ * The networks the page names. A `hide` edition names only the networks this build can reach;
+ * otherwise every mainnet inside the bound, on either cohort's build.
+ */
+function namedNetworks() {
+  const ids =
+    unavailableSurfacePolicy() === 'hide'
+      ? cohortChainIds()
+      : Object.values(NETWORKS).filter((net) => !net.isTestnet).map((net) => net.chainId)
+  const rank = (id) => (NETWORK_ORDER.includes(id) ? NETWORK_ORDER.indexOf(id) : NETWORK_ORDER.length)
+  const names = [...ids].sort((a, b) => rank(a) - rank(b)).map((id) => SHORT_NAMES[id] ?? NETWORKS[id].name)
+  if (isSurfaceOffered('bitcoin')) names.push('Bitcoin')
+  return names
+}
+
+const joinNames = (names) =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+
+function offeredModules() {
+  const yieldParts = [
+    isSurfaceOffered('earn') && 'third-party lending vaults',
+    isSurfaceOffered('staking') && 'liquid staking',
+  ].filter(Boolean)
+  const yieldText = yieldParts.join(' and ')
+  const swap = isSurfaceOffered('swap')
+  const bridge = isSurfaceOffered('bridge')
+  const trade = [swap && 'DEX swaps', bridge && 'Across bridging'].filter(Boolean).join(' and ')
+  return [
+    isSurfaceOffered('wagers') && {
+      title: 'Peer-to-peer wagers',
+      body: 'Escrowed two-party agreements settled from external oracles.',
+    },
+    (isSurfaceOffered('pools') || isSurfaceOffered('funding-pools')) && {
+      title: 'Group and funding pools',
+      body: 'Shared escrows with member-approved payouts or refunds.',
+    },
+    isSurfaceOffered('predict') && {
+      title: 'Prediction markets',
+      body: 'Polymarket orders, signed by the client’s own wallet.',
+    },
+    yieldText && { title: 'Yield', body: `${yieldText[0].toUpperCase()}${yieldText.slice(1)}.` },
+    trade && {
+      title: swap && bridge ? 'Swaps and bridging' : swap ? 'Swaps' : 'Bridging',
+      body: `${trade}, without platform custody.`,
+    },
+    isSurfaceOffered('collect') && {
+      title: 'Collectibles',
+      body: 'NFT holdings with floor prices, listed through OpenSea.',
+    },
+  ].filter(Boolean)
+}
 
 const ACCESS_STEPS = [
   { title: 'Request access', body: 'Tell us who you are and what you are evaluating.' },
@@ -118,6 +170,11 @@ function LandingPage() {
   const brand = tenantBrand()
   const { support } = tenantLinks()
   const name = brand.displayName
+  const networks = namedNetworks()
+  const modules = offeredModules()
+  // The example policy is in USDC, or in the edition's own stablecoin where it has another.
+  const stablecoin =
+    (unavailableSurfacePolicy() === 'hide' && NETWORKS[getCurrentChainId()]?.stablecoin?.symbol) || 'USDC'
 
   const signIn = () => navigate(resolveLandingPath(isMobile))
 
@@ -153,11 +210,11 @@ function LandingPage() {
               </figcaption>
               <ol className="lp-policy-rules">
                 <li>
-                  <span className="lp-rule-scope">Up to 50,000 USDC to approved counterparties</span>
+                  <span className="lp-rule-scope">{`Up to 50,000 ${stablecoin} to approved counterparties`}</span>
                   <span className="lp-rule-need">2 of 3 operations</span>
                 </li>
                 <li>
-                  <span className="lp-rule-scope">Above 50,000 USDC</span>
+                  <span className="lp-rule-scope">{`Above 50,000 ${stablecoin}`}</span>
                   <span className="lp-rule-need">3 of 3, incl. head of treasury</span>
                 </li>
                 <li className="lp-rule-deny">
@@ -197,10 +254,9 @@ function LandingPage() {
                 </p>
               </article>
               <article className="lp-card lp-card-wide">
-                <h3>Multi-network portfolio</h3>
+                <h3>{networks.length > 1 ? 'Multi-network portfolio' : 'Portfolio'}</h3>
                 <p>
-                  Ethereum, Optimism, Base, Arbitrum, Polygon, Ethereum Classic and Bitcoin in one
-                  view, with an activity ledger and exportable statements.
+                  {`${joinNames(networks)} in one view, with an activity ledger and exportable statements.`}
                 </p>
               </article>
             </div>
@@ -235,15 +291,17 @@ function LandingPage() {
           </div>
         </section>
 
-        <section className="lp-section" id="modules" aria-labelledby="lp-modules-title">
-          <div className="lp-container">
-            <header className="lp-section-head">
-              <h2 id="lp-modules-title">Optional modules</h2>
-              <p>Turn each one on or off for your deployment.</p>
-            </header>
-            <CardGrid items={MODULES} className="lp-grid-compact" />
-          </div>
-        </section>
+        {modules.length > 0 && (
+          <section className="lp-section" id="modules" aria-labelledby="lp-modules-title">
+            <div className="lp-container">
+              <header className="lp-section-head">
+                <h2 id="lp-modules-title">Optional modules</h2>
+                <p>Turn each one on or off for your deployment.</p>
+              </header>
+              <CardGrid items={modules} className="lp-grid-compact" />
+            </div>
+          </section>
+        )}
 
         <section className="lp-section lp-section-alt" id="diligence" aria-labelledby="lp-diligence-title">
           <div className="lp-container">

@@ -18,8 +18,14 @@ vi.mock('../config/contracts', async (importOriginal) => {
 })
 
 import { purchaseRoleWithStablecoin, getUserTierOnChain } from '../utils/blockchainService'
-import { membershipChainId } from '../config/networks'
+import { NETWORKS, membershipChainId } from '../config/networks'
 import { makeSigner } from './helpers/chainMocks'
+
+// The instruction names the network membership lives on in THIS build (spec 128). It said
+// "Polygon" for every build; the test build is a testnet one, where that network is Polygon Amoy,
+// and a pattern of just /Polygon/ kept passing on the prefix. Hold it to the whole name.
+const MEMBERSHIP_NETWORK = NETWORKS[membershipChainId()].name
+const SWITCH_TO_MEMBERSHIP_NETWORK = new RegExp(`switch your wallet to ${MEMBERSHIP_NETWORK} and try again`)
 
 // makeSigner (shared) returns a signer whose provider reports chainId via
 // getNetwork() and returns `code` from getCode(); on the "no code on this chain"
@@ -43,13 +49,13 @@ describe('purchaseRoleWithStablecoin — chain-aware contract resolution', () =>
     expect(resolverMock).toHaveBeenCalledWith('membershipManager', 80002)
   })
 
-  it('throws an actionable "switch to Polygon" error (not the misleading legacy one) when the contract has no code on the connected chain', async () => {
+  it('throws an actionable "switch to the membership network" error (not the misleading legacy one) when the contract has no code on the connected chain', async () => {
     resolverMock.mockReturnValue(POLYGON_MM)
     const signer = makeSigner({ chainId: 80002, code: '0x' })
 
     await expect(
       purchaseRoleWithStablecoin(signer, 'WAGER_PARTICIPANT', 2, 1, 'purchase', null)
-    ).rejects.toThrow(/switch your wallet to Polygon/i)
+    ).rejects.toThrow(SWITCH_TO_MEMBERSHIP_NETWORK)
 
     // And the message must NOT be the old misleading wording.
     await expect(
@@ -73,7 +79,7 @@ describe('purchaseRoleWithStablecoin — onProgress callback (spec 022)', () => 
 
     await expect(
       purchaseRoleWithStablecoin(signer, 'WAGER_PARTICIPANT', 2, 1, 'purchase', null, onProgress)
-    ).rejects.toThrow(/switch your wallet to Polygon/i)
+    ).rejects.toThrow(SWITCH_TO_MEMBERSHIP_NETWORK)
   })
 
   it('behaves identically whether or not onProgress is provided', async () => {
@@ -85,8 +91,8 @@ describe('purchaseRoleWithStablecoin — onProgress callback (spec 022)', () => 
 
     // A throwing callback does not surface as the rejection reason; both paths
     // reject with the same actionable contract error.
-    await expect(withCb).rejects.toThrow(/switch your wallet to Polygon/i)
-    await expect(without).rejects.toThrow(/switch your wallet to Polygon/i)
+    await expect(withCb).rejects.toThrow(SWITCH_TO_MEMBERSHIP_NETWORK)
+    await expect(without).rejects.toThrow(SWITCH_TO_MEMBERSHIP_NETWORK)
   })
 })
 

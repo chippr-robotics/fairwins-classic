@@ -45,6 +45,7 @@ import ActionSheet from '../account/ActionSheet'
 import { useWallet } from '../../hooks/useWalletManagement'
 import useRoleDetails from '../../hooks/useRoleDetails'
 import { isFeatureEnabled } from '../../config/tenant'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import { resolveGrantSigner } from '../../lib/apiAccess/grantSigner'
 import {
   ASSISTANT_SESSION_SCOPES,
@@ -376,6 +377,10 @@ function PanelBody({ onClose, surface, membership, onRetryMembership }) {
               <button type="button" className="btn" onClick={chooseFairWins} data-testid="assistant-choose-fairwins">
                 Use the FairWins assistant (membership)
               </button>
+            ) : !isSurfaceOffered('membership') ? (
+              <p className="assistant-panel__hint" data-testid="assistant-choose-fairwins">
+                Membership is not available on this network.
+              </p>
             ) : membership && membership.readable !== false ? (
               <Link to="/wallet?tab=membership" className="btn assistant-panel__linkbtn" onClick={onClose} data-testid="assistant-choose-fairwins">
                 Become a member

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useBitcoinStamps } from '../../hooks/useBitcoinStamps'
+import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import BitcoinLockedNote from '../wallet/BitcoinLockedNote'
 import './CollectiblesPanel.css'
 import NavIcon from '../nav/NavIcon'
@@ -38,6 +39,10 @@ function StampCard({ stamp }) {
  * never an endless spinner, never a confident partial gallery.
  */
 export default function BitcoinStampsSection() {
+  return isSurfaceOffered('bitcoin') ? <Stamps /> : null
+}
+
+function Stamps() {
   const { status, stamps, refresh } = useBitcoinStamps()
 
   // No bitcoin footprint, module off, or recognition healthy with zero
