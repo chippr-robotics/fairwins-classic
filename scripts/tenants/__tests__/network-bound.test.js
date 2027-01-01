@@ -93,6 +93,21 @@ test("MUST-FAIL: a home stated for a cohort the tenant does not list", () => {
   rejects(classic((c) => { c.mainnet = []; }), /home\.mainnet: 61 is not listed in settings\.chains\.mainnet/);
 });
 
+test("MUST-FAIL: the apps catalog offered on testnet without its testnet network", () => {
+  // The catalog's testnet chain is Mordor whatever the tenant's home is. A tenant that lists
+  // other testnets only would have the chain its catalog is read from removed by the bound.
+  const m = manifest("fairwins");
+  m.settings.chains.testnet = m.settings.chains.testnet.filter((id) => id !== 63);
+  rejects(validateManifest("fairwins", m, features()), /testnet must list 63: the "miniapps" feature/);
+});
+
+test("a tenant without the apps catalog may leave its testnet network out", () => {
+  const m = manifest("example");
+  assert.ok(!m.settings.features.includes("miniapps"));
+  assert.ok(!m.settings.chains.testnet.includes(63));
+  assert.deepEqual(validateManifest("example", m, features()), []);
+});
+
 test("a testnet-only tenant needs no mainnet home", () => {
   assert.deepEqual(classic((c) => { c.mainnet = []; delete c.home.mainnet; }), []);
 });

@@ -64,6 +64,8 @@ const TESTNET_CHAINS = new Set([80002, 63, 11155111, 560048, 1337]);
 // fallbacks in frontend/src/config/networks.js.
 const COHORTS = ["mainnet", "testnet"];
 const DEFAULT_HOME = { mainnet: 137, testnet: 80002 };
+// The apps catalog's testnet network (frontend/src/config/networks.js MINIAPP_TESTNET_CHAIN_ID).
+const MINIAPP_TESTNET_CHAIN = 63;
 
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, "utf8"));
@@ -240,6 +242,21 @@ function validateManifest(id, manifest, knownFeatures) {
       // it is building.
       if (chains.mainnet.length === 0 && chains.testnet.length === 0) {
         err("settings.chains: a tenant must list at least one network");
+      }
+
+      // Spec 128: the apps catalog has its own testnet network (spec 073: Mordor, not the
+      // membership testnet). It is a fixed chain, so a tenant that offers the catalog on testnet
+      // must list it, or the bound removes the chain its catalog is read from.
+      if (
+        Array.isArray(settings.features) &&
+        settings.features.includes("miniapps") &&
+        chains.testnet.length > 0 &&
+        !chains.testnet.includes(MINIAPP_TESTNET_CHAIN)
+      ) {
+        err(
+          `settings.chains.testnet must list ${MINIAPP_TESTNET_CHAIN}: the "miniapps" feature reads ` +
+            `its catalog there on a testnet build`
+        )
       }
 
       // Spec 128: the edition home. Membership is bought and read there, and

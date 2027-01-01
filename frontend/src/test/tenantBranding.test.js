@@ -11,6 +11,7 @@ import {
   transformIndexHtml,
   buildWebManifest,
   tenantBrandingPlugin,
+  assertBuildChainInBound,
 } from '../../vite-plugins/tenant-branding'
 
 const INDEX_HTML = fs.readFileSync(
@@ -94,5 +95,30 @@ describe('tenant branding plugin (spec 072)', () => {
     expect(() =>
       plugin.config({}, { command: 'build', mode: 'production' })
     ).not.toThrow()
+  })
+})
+
+describe('a build for a network outside its tenant (spec 128)', () => {
+  const classic = { id: 'classic', settings: { chains: { mainnet: [61], testnet: [63] } } }
+
+  it('is refused when it is made, naming the tenant and its networks', () => {
+    expect(() => assertBuildChainInBound(classic, '137')).toThrow(
+      /VITE_NETWORK_ID=137 is not one of tenant "classic"'s networks \(61, 63\)/,
+    )
+    expect(() => assertBuildChainInBound(classic, 'polygon')).toThrow(/not one of tenant "classic"/)
+  })
+
+  it('accepts the tenant’s own networks, and an unset network', () => {
+    for (const ok of ['61', '63', 61, undefined, null, '', '  ']) {
+      expect(() => assertBuildChainInBound(classic, ok)).not.toThrow()
+    }
+  })
+
+  it('the plugin runs the check on the resolved environment, outside test runs', () => {
+    const plugin = tenantBrandingPlugin()
+    expect(typeof plugin.configResolved).toBe('function')
+    // This suite is itself a test run, so the hook must not refuse here: tests set the network
+    // per case and `config/networks.js` makes the refusal at import.
+    expect(() => plugin.configResolved({ mode: 'test', env: { VITE_NETWORK_ID: '56' }, build: { outDir: 'dist' } })).not.toThrow()
   })
 })

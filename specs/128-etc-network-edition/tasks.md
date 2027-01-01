@@ -26,10 +26,17 @@ Owner: `satchel` (cohort and estate read layer), `mark` (manifest, validator, Do
 
 - [x] T003 [P] [US1] Add `settings.chains.home` (`mainnet`, `testnet`, both optional integers) to
       `tenants/manifest.schema.json`. Keep `additionalProperties: false`.
-- [x] T004 [US1] Validator rules in `scripts/tenants/validate-tenant-manifest.js`: home inside its
-      cohort list; a tenant without 137 or 80002 must state the matching home; an empty cohort list
-      on a `live` tenant is an error; home immutable once a deployment record exists. Add the five
-      must-fail fixtures from contracts/network-bound.md to `scripts/tenants/__tests__/`.
+- [x] T004 [US1] Validator rules in `scripts/tenants/validate-tenant-manifest.js`: a home is in its
+      own cohort list and in the right cohort; a tenant whose list lacks the default home (137,
+      80002) states one; a tenant lists at least one network (one empty cohort is allowed: a
+      testnet-only tenant); a tenant that offers the apps catalog on testnet lists Mordor, the
+      catalog's fixed testnet network. Must-fail fixtures in
+      `scripts/tenants/__tests__/network-bound.test.js`. NOT a gate: "a stated home does not
+      change once members have used it". The validator sees one manifest at one moment; it is a
+      review rule, stated in the schema and the tenant guide.
+- [x] T004a [US1] `frontend/vite-plugins/tenant-branding.js#assertBuildChainInBound`: a build whose
+      `VITE_NETWORK_ID` is outside its tenant's list fails when it is made. The refusal in
+      `config/networks.js` happens at evaluation, which for a build is the member's browser.
 - [x] T005 [P] [US1] Make the default manifest complete: `tenants/fairwins/manifest.json` testnet
       becomes `[80002, 63, 11155111, 560048, 1337]`. No other field changes.
 - [x] T006 [P] [US1] Write `frontend/src/test/edition/networkBound.test.js` first: `boundChainIds`,
@@ -82,10 +89,13 @@ Owner: `satchel` (cohort and estate read layer), `mark` (manifest, validator, Do
       chain the build does not have is asked to switch to the build's network (it was the
       primary network, which in a testnet build is the other cohort), and the refusal text names
       that network.
-- [ ] T019 [US1] Gates for the slice: `tenants:validate`, `check:specs`, `check:finops`, scoped
-      vitest (`src/test/edition/`, `tenantConfig`, `networks.miniapps`, screening, estate reads),
-      frontend lint. Record the three-constant report from
-      `node scripts/release/check-promotion-config.js` in the pull request; it is expected.
+- [x] T019 [US1] Gates for the slice: `tenants:validate`, `test:tenants`, `check:specs`,
+      `check:finops`, scoped vitest (edition, tenant, networks, backup, screening, estate, nav,
+      custody, admin, miniapps, wallet), frontend lint, and `witness`.
+      `check-promotion-config.js --base origin/staging --head HEAD` FAILS on the three cohort
+      constants, as the plan's Complexity Tracking says it will. That gate runs only on a pull
+      request from `staging` into `main`. This work is on `128-etc-network-edition` and is not
+      promoted, so nothing is blocked; promoting it would need that gate's own review.
 
 **Checkpoint**: a dev build with `VITE_TENANT_ID=classic` shows one network per cohort and reads
 membership and the catalog from it.
@@ -152,6 +162,9 @@ Owner: `glass`, `teller` (price).
       Test: an ETC balance is never multiplied by a POL quote.
 - [ ] T036 [P] [US1] `components/LandingPage.jsx`: the network sentence and `MODULES` come from the
       bound and the availability table. `Footer.jsx`: the Polymarket link renders with `predict`.
+- [ ] T036a [US1] `components/ui/PremiumPurchaseModal.jsx` (`chainId || 80002`) and
+      `hooks/usePredictTrade.js`, `hooks/usePredictPortfolio.js` (literal 137): replace the
+      literal fallbacks with the home or the build's network.
 - [ ] T037 [P] [US1] `pages/WalletPage.jsx` Markets settings card renders with `predict`.
       `components/account/PortfolioPreferencesPanel.jsx`, `ui/StagingBanner.jsx`,
       `fairwins/FriendMarketsModal.jsx`: network names from `NETWORKS`.
