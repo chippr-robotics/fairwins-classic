@@ -33,7 +33,10 @@ A tarball unpacks to one directory. Inside it:
 | `EDITION.json` | What this bundle is (section 2) |
 | `HEADERS.json` | The response headers the host must send (section 4) |
 | `FILES.sha256` | The SHA-256 of every other file in the directory |
-| `nginx-edition.conf` | The same serving rules as an nginx configuration, for a host that is nginx |
+| `nginx-edition.conf` | The headers and static-file rules as an nginx configuration. It does not forward `POST /` or the host's own paths, so on its own it is not a host under this contract. |
+
+A tarball that is not a release is named `…-dryrun.tar.gz` and says `"release": false`. A host never
+pins one.
 
 The network is fixed when the bundle is built. A host serves the bundle whose `networkId` is the
 chain it runs, and refuses to serve any other.
@@ -46,18 +49,24 @@ chain it runs, and refuses to serve any other.
   "tenantId": "classic",
   "networkId": 61,
   "version": "0.1.0",
+  "release": true,
   "platformVersion": "v1.21.4",
   "commit": "<40 hex>",
+  "commitTime": "<ISO 8601>",
   "uncommittedChanges": false,
   "buildMode": "production",
   "base": "/",
   "rpc": "same-origin",
   "reservedPaths": ["/health", "/readiness", "/healthcheck", "/buildinfo", "/graphql", "/mcp"],
+  "gatewayConfigured": false,
   "connectSrc": ["'self'", "https:", "http://localhost:*", "http://127.0.0.1:*"]
 }
 ```
 
 - `rpc: "same-origin"` means the app's default endpoint is the origin that served the page.
+- `release` is true only for a bundle built by the release workflow from `main`.
+- `platformVersion` is the newest final platform release the commit contains. When none can be
+  found it is `null` and `platformVersionReason` says why.
 - A release is never built from a tree with uncommitted changes or in development mode. A bundle
   that says otherwise is not a release.
 
@@ -67,13 +76,16 @@ chain it runs, and refuses to serve any other.
    relative base and `file://` do not work.
 2. **Methods.** `GET` and `HEAD` serve files. `POST /` is the host's JSON-RPC and is not touched.
 3. **Files first.** A `GET` whose path names a file in the bundle returns that file with its media
-   type (`.js` as `text/javascript`, `.webmanifest` as `application/manifest+json`).
+   type (`.js` as `text/javascript`, `.webmanifest` as `application/manifest+json`). The build refuses
+   a bundle that holds a file under one of the host's paths.
 4. **Then the host's own paths.** The paths in `reservedPaths` belong to the host. The app defines
    no route under them, and a test in this repository fails if it ever does.
 5. **Then the app.** Any other `GET` returns `index.html` with status 200. The app's router reads
    the path (`/app`, `/wallet`, `/fund/<words>`, `/apps/<slug>`, `/admin/<app>` and others).
-6. **Caching.** `index.html`, `sw.js`, `manifest.webmanifest`, `EDITION.json`: `no-cache`. Files under
-   `assets/` carry a content hash in their name: `public, max-age=31536000, immutable`.
+6. **Caching.** `HEADERS.json` ▸ `cache` holds the rules: the first rule whose pattern matches the
+   path of the file actually served gives `Cache-Control`, else `default`. A path answered with
+   `index.html` is matched as `/index.html`. Some files matched as immutable carry no content hash
+   in their name; that is the platform's existing rule, mirrored here, not a promise about them.
 7. **Secure context.** The app needs one for hardware wallets, passkeys and the service worker.
    `http://localhost` and `http://127.0.0.1` qualify. Any other host name needs https.
 
@@ -84,7 +96,15 @@ chain it runs, and refuses to serve any other.
 ```json
 {
   "all": { "Content-Security-Policy": "…", "X-Content-Type-Options": "nosniff", "…": "…" },
-  "httpsOnly": { "Strict-Transport-Security": "max-age=31536000" }
+  "httpsOnly": { "Strict-Transport-Security": "max-age=31536000" },
+  "cache": {
+    "appliesTo": "served-file",
+    "default": "no-cache",
+    "rules": [
+      { "pattern": "/sw\\.js$", "ignoreCase": true, "value": "no-cache" },
+      { "pattern": "\\.(?:js|mjs|css|png|…)$", "ignoreCase": true, "value": "public, max-age=31536000, immutable" }
+    ]
+  }
 }
 ```
 
@@ -100,8 +120,8 @@ chain it runs, and refuses to serve any other.
 - `eth_chainId` must answer the bundle's `networkId`. If it answers another chain the app says so
   and reads nothing from it.
 - No CORS entry is needed: the app and the endpoint share an origin.
-- The methods the app calls are listed in `docs/developer-guide/etc-network-edition.md`. A method
-  the host does not serve degrades the one surface that needs it and is named in place.
+- A method the host does not serve degrades the one surface that needs it and is named in place.
+  The list of methods the app calls is not written yet; it is a prerequisite of the host's spec.
 
 ## 6. What the app contacts besides the host
 
@@ -115,7 +135,13 @@ With nothing configured at build time:
 | `connect.trezor.io` | Only after the member turns Trezor on, then on each connect or sign | Off by default |
 
 Nothing else is contacted. IPFS uploads, WalletConnect and a FairWins gateway appear only when the
-build configures them, and each is named in the bundle's policy when it does.
+build configures them.
+
+The bundle's content security policy is wider than this table. It always names the WalletConnect
+relay, the Trezor frame and the public IPFS gateway, because it is fixed at build time and derived
+from the platform's policy by removal. It also allows a connection to any https host, which is what
+lets a member use their own node. The table says what the app does; the policy says what the
+browser would permit.
 
 ## 7. What the host verifies
 

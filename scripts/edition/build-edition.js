@@ -225,7 +225,7 @@ function repositoryFacts(cwd = ROOT) {
   const shallow = git(["rev-parse", "--is-shallow-repository"], cwd);
   const tags = git(["tag", "--list", `${EDITION_TAG_PREFIX}*`], cwd);
   const ancestry = spawnSync("git", ["merge-base", "--is-ancestor", "HEAD", RELEASE_BRANCH], { cwd, stdio: "ignore" });
-  const platformVersion = git(["describe", "--tags", "--match", "v[0-9]*", "--abbrev=0"], cwd);
+  const platformVersion = git(["describe", "--tags", "--match", "v[0-9]*", "--exclude", "*-rc*", "--abbrev=0"], cwd);
   const commitTime = git(["log", "-1", "--format=%ct"], cwd);
   return {
     commit: git(["rev-parse", "HEAD"], cwd),
