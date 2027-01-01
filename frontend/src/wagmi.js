@@ -356,6 +356,11 @@ const orderedChains = boundChains.some((chain) => chain.id === polygon.id)
 // Spec 128: a chain's `rpcUrls` is what a wallet is handed on `wallet_addEthereumChain` (and what
 // WalletConnect maps it to), so a `same-origin` build must not leave a public host there unsaid.
 // The same object comes back wherever nothing changes.
+//
+// A limit of the node check (lib/network/nodeCheck.js): the WalletConnect connector builds its own
+// `rpcMap` from this URL (or the transport's) and reads through it with its own client, so what a
+// member signs through WalletConnect is not held by that check. Only where the deployment set a
+// WalletConnect project id.
 export const chains = orderedChains.map((chain) => {
   const publicUrl = chain.rpcUrls.default.http[0]
   const url = walletRpcUrl(chain.id, publicUrl)

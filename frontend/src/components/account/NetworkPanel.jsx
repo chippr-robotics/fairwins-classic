@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { useSwitchChain } from 'wagmi'
+import { useDisclosedSwitchChain } from '../../lib/network/useDisclosedSwitchChain'
 import { useNavigate } from 'react-router-dom'
 import { WalletContext } from '../../contexts/WalletContext.js'
 import { getSelectableNetworks, getNetwork } from '../../config/networks'
@@ -155,7 +155,7 @@ function NetworkPanel() {
   // opens without a wallet in a `same-origin` build (spec 128). Read as optional context: only a
   // statement that nothing is connected removes the badge.
   const disconnected = useContext(WalletContext)?.isConnected === false
-  const { switchChain, isPending, variables, error } = useSwitchChain()
+  const { switchChain, isPending, variables, error } = useDisclosedSwitchChain()
   const navigate = useNavigate()
   const networks = getSelectableNetworks()
   // The one Bitcoin network this build/mode may offer (task 13): the active

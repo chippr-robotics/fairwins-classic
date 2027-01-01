@@ -75,24 +75,6 @@ export function walletHostFor(chainId) {
   return walletHosts.get(Number(chainId)) ?? null
 }
 
-// The switch being asked of the wallet right now, for offers that have no room to say it inline.
-let pendingSwitch = null
-const switchListeners = new Set()
-
-export function setPendingSwitch(chainId) {
-  pendingSwitch = walletHostFor(chainId) === null ? null : Number(chainId)
-  for (const listener of switchListeners) listener()
-}
-
-export function getPendingSwitch() {
-  return pendingSwitch
-}
-
-export function subscribePendingSwitch(listener) {
-  switchListeners.add(listener)
-  return () => switchListeners.delete(listener)
-}
-
 /**
  * Resolve the sentinel in the network map, in place, and remember which chains carried it. When
  * `buildChainId`'s default carried it, every other network's build default is removed.

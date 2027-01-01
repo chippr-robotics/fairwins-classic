@@ -160,7 +160,10 @@ export function checkNode(chainId, { again = false, revalidate = false } = {}) {
 /** Resolve only when a request to `url` may be sent; throw `NodeCheckError` otherwise. */
 export async function assertNode(chainId, url) {
   if (!isNodeLeg(chainId, url)) return
-  const verdict = await checkNode(chainId)
+  // A re-ask under way holds requests until it settles, even while an `ok` is held: the tab has
+  // just come back, which is when the node may have been repointed. It is bounded by the same
+  // deadline, and an unanswered one leaves the held verdict as it was.
+  const verdict = await (inflight.get(Number(chainId)) ?? checkNode(chainId))
   if (verdict.state !== NODE_STATES.OK) throw new NodeCheckError(Number(chainId), verdict)
 }
 

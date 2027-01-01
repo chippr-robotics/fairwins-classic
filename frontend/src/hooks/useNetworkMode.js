@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import { useSwitchChain } from 'wagmi'
+import { useDisclosedSwitchChain } from '../lib/network/useDisclosedSwitchChain'
 import { NETWORKS, TESTNET_MAINNET_PAIR, getCurrentChainId } from '../config/networks'
 import { useWalletChainId } from './useWalletChainId'
 
@@ -29,7 +29,7 @@ export function useNetworkMode() {
   // the chain you are on" — every consumer already reads it as `network?.name`, and the one
   // display site falls through to `Chain <id>`.
   const network = NETWORKS[chainId]
-  const { switchChain, isPending: isSwitching, error } = useSwitchChain()
+  const { switchChain, isPending: isSwitching, error } = useDisclosedSwitchChain()
 
   const mode = useMemo(() => {
     if (chainId === TESTNET_MAINNET_PAIR.mainnet) return 'mainnet'

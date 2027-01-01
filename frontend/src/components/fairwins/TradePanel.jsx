@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { parseUnits } from '../../lib/evm/units'
-import { useSwitchChain } from 'wagmi'
+import { useDisclosedSwitchChain } from '../../lib/network/useDisclosedSwitchChain'
 import { useDex } from '../../hooks/useDex'
 import {
   SLIPPAGE_OPTIONS,
@@ -96,7 +96,7 @@ function TradePanel() {
   } = useDex()
 
   const { isConnected, chainId, loginMethod } = useWallet()
-  const { switchChainAsync, isPending: switching } = useSwitchChain()
+  const { switchChainAsync, isPending: switching } = useDisclosedSwitchChain()
 
   // The acting account (spec 043 + 062), read-only here: the personal wallet, one
   // of the member's saved multisig vaults, or a recovered legacy account. A vault

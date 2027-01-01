@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { formatUnits } from '../../lib/evm/units'
-import { useSwitchChain } from 'wagmi'
+import { useDisclosedSwitchChain } from '../../lib/network/useDisclosedSwitchChain'
 import AmountKeypad from '../ui/AmountKeypad'
 import AddressInput from '../ui/AddressInput'
 import AddressBookButton from '../ui/AddressBookButton'
@@ -70,7 +70,7 @@ function PayPanel({ onSuccess, initialChainId = null, initialToken = null }) {
   const { send, status, error: sendError, refreshBalances } = useTransfer()
   const { screenOne } = useAddressScreening()
   const { showNotification } = useNotification()
-  const { switchChainAsync, isPending: switching } = useSwitchChain()
+  const { switchChainAsync, isPending: switching } = useDisclosedSwitchChain()
   const btc = useBitcoinWallet()
 
   // Balances and assets come from the account the member is ACTING AS, through the shared seam that

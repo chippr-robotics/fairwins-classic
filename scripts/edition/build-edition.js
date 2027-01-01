@@ -17,8 +17,11 @@
  *                  VITE_RPC_URL_* or networks.js). --release defaults to same-origin.
  * --release        refuse anything that may not be published (see releaseRefusals).
  *
- * `VITE_*` values in the environment or in frontend/.env* are compiled into the bundle, as in any
- * build of this app. VITE_TENANT_ID and VITE_NETWORK_ID are set from the arguments.
+ * EVERY `VITE_*` value Vite sees is compiled into the bundle, read by the app or not, because the
+ * app reads some by a computed name (`import.meta.env[key]`). So this build passes on only the
+ * settings in SETTINGS: any other `VITE_*` name in the environment or in frontend/.env* is blanked
+ * and listed (by name, never by value), and with --release a non-empty one refuses the build.
+ * VITE_TENANT_ID and VITE_NETWORK_ID are set from the arguments.
  *
  * No dependency of its own: it drives the Vite the frontend already uses.
  */
@@ -58,6 +61,36 @@ const EDITION_TAG_PREFIX = "classic-v";
 const RELEASE_BRANCH = "refs/remotes/origin/main";
 /** The build variable that sets each network's default endpoint (config/networks.js). */
 const RPC_VARS = { 61: "VITE_RPC_URL_ETC", 63: "VITE_RPC_URL_MORDOR" };
+
+/**
+ * The deployment settings an edition build takes from the environment or frontend/.env*. Public
+ * once compiled, so nothing here is a credential, and endpoints that usually carry one (RPC,
+ * bundler, subgraph) are not here: the network's endpoint is stated with --rpc.
+ */
+const SETTINGS = [
+  "VITE_APP_URL",
+  "VITE_CHALLENGE_SITEKEY",
+  "VITE_COMMIT_SHA",
+  "VITE_IPFS_GATEWAY",
+  "VITE_IPFS_UPLOAD_API",
+  "VITE_MINIAPP_GATEWAY",
+  "VITE_PINATA_GATEWAY",
+  "VITE_RELAYER_URL",
+  "VITE_WALLETCONNECT_PROJECT_ID",
+  // Token and swap addresses of the edition's two networks (config/networks.js).
+  ...["ETC", "MORDOR"].flatMap((network) =>
+    ["FACTORY", "SWAP_ROUTER", "QUOTER", "POSITION_MANAGER", "URL"]
+      .map((part) => `VITE_${network}_ETCSWAP_${part}`)
+      .concat(`VITE_${network}_WETC`, `VITE_${network}_USC`),
+  ),
+  "VITE_MORDOR_FAUCET",
+];
+// What `--rpc default` means: "the build's own endpoint variables". Never in a release.
+const ENDPOINT_VARS = [
+  "VITE_RPC_URL",
+  ...Object.values(RPC_VARS),
+  ...Object.values(RPC_VARS).map((name) => `${name}_FAILOVER`),
+];
 
 // A VITE_ value is public once compiled. The production-only guard in vite.config.js does not run
 // for a development-mode (draft tenant) build, so it is repeated here for every edition build.
@@ -155,8 +188,14 @@ function newestEditionVersion(tags) {
  * Why this may not be a release. Tags are immutable, so every unknown refuses.
  * @returns {string[]} empty when a release may be built
  */
-function releaseRefusals({ lifecycle, version, status, shallow, tags, onMain }) {
+function releaseRefusals({ lifecycle, version, status, shallow, tags, onMain, refusedEnv = [] }) {
   const refusals = [];
+  if (refusedEnv.length) {
+    refusals.push(
+      `${refusedEnv.join(", ")} is set (shell or frontend/.env*) and is not an edition setting; a release is ` +
+        "built from the commit and the documented settings only. Unset it.",
+    );
+  }
   if (status === null) refusals.push("cannot tell whether there are uncommitted changes (git status failed)");
   else if (status !== "") refusals.push(`there are uncommitted changes:\n${status}`);
   if (lifecycle !== "live") {
@@ -260,6 +299,26 @@ function rpcOverrides(rpc, chainId) {
 }
 
 /**
+ * What the child build is given. `found` is every VITE_ name Vite would compile in (loadEnv: the
+ * process environment over frontend/.env*), `stated` is what this build sets itself. Returns the
+ * variables to set, the names taken from the environment, and the names refused to it; only the
+ * last block a release.
+ */
+function editionEnv(found, stated, { rpc, release }) {
+  const allowed = new Set(rpc === "default" && !release ? [...SETTINGS, ...ENDPOINT_VARS] : SETTINGS);
+  const set = (name) => String(found[name] ?? "").trim() !== "";
+  const names = Object.keys(found).filter((name) => name.startsWith("VITE_")).sort();
+  const others = names.filter((name) => !(name in stated) && !allowed.has(name));
+  return {
+    // Empty, not deleted: only a process variable, empty or not, wins over frontend/.env*.
+    env: { ...Object.fromEntries(others.map((name) => [name, ""])), ...stated },
+    inputs: names.filter((name) => allowed.has(name) && !(name in stated) && set(name)),
+    ignored: names.filter((name) => set(name) && (others.includes(name) || stated[name] === "")),
+    refused: others.filter(set),
+  };
+}
+
+/**
  * Everything done to Vite's output to make it an edition bundle, ending with the checks and the
  * digests. Separate from main() so it is tested without a Vite build.
  */
@@ -282,10 +341,6 @@ async function main(argv) {
   const mode = buildModeFor(manifest);
   const facts = repositoryFacts();
   const { commit, commitTime, status } = facts;
-  if (release) {
-    const refusals = releaseRefusals({ ...facts, lifecycle: manifest.lifecycle, version });
-    if (refusals.length) fail(`not a release:\n  - ${refusals.join("\n  - ")}`);
-  }
 
   const overrides = {
     VITE_TENANT_ID: tenantId,
@@ -293,18 +348,35 @@ async function main(argv) {
     // Vite takes NODE_ENV from the shell; a development React build must never be shipped.
     NODE_ENV: "production",
   };
-  if (!process.env.VITE_COMMIT_SHA && commit) overrides.VITE_COMMIT_SHA = commit.slice(0, 7);
+  if (commit) overrides.VITE_COMMIT_SHA = commit.slice(0, 7);
   if (!process.env.SOURCE_DATE_EPOCH && commitTime) overrides.SOURCE_DATE_EPOCH = String(commitTime);
   Object.assign(overrides, rpcOverrides(rpc, chainId));
-  Object.assign(process.env, overrides);
 
-  // What Vite will compile in: the process environment over frontend/.env*.
+  // What Vite would compile in: the process environment over frontend/.env*.
   const { loadEnv } = await import(pathToFileURL(fromFrontend.resolve("vite")).href);
-  const env = loadEnv(mode, FRONTEND, "VITE_");
-  const secrets = SECRET_VARS.filter((name) => (env[name] || "").trim() !== "");
+  const found = loadEnv(mode, FRONTEND, "VITE_");
+  const secrets = SECRET_VARS.filter((name) => (found[name] || "").trim() !== "");
   if (secrets.length) {
     fail(`${secrets.join(", ")} is set (shell or frontend/.env*) and would be published in the bundle. Unset it.`);
   }
+  const childEnv = editionEnv(found, overrides, { rpc, release });
+  if (release) {
+    const refusals = releaseRefusals({
+      ...facts,
+      lifecycle: manifest.lifecycle,
+      version,
+      refusedEnv: childEnv.refused,
+    });
+    if (refusals.length) fail(`not a release:\n  - ${refusals.join("\n  - ")}`);
+  }
+  if (childEnv.ignored.length) {
+    console.log(`[build-edition] ignored, not an edition setting: ${childEnv.ignored.join(", ")}`);
+  }
+  if (childEnv.inputs.length) {
+    console.log(`[build-edition] taken from the environment: ${childEnv.inputs.join(", ")}`);
+  }
+  Object.assign(process.env, childEnv.env);
+  const env = loadEnv(mode, FRONTEND, "VITE_");
 
   const gatewayConfigured = (env.VITE_RELAYER_URL || "").trim() !== "";
   const nginxConf = fs.readFileSync(path.join(FRONTEND, "nginx.conf"), "utf8");
@@ -344,6 +416,8 @@ async function main(argv) {
       buildMode: mode,
       base,
       rpc: rpc !== "default" ? rpc : (env[RPC_VARS[chainId]] || "").trim() || "default",
+      // Names only: which settings came from the environment or frontend/.env*.
+      inputs: childEnv.inputs,
       reservedPaths: RESERVED_PATHS,
       gatewayConfigured,
       connectSrc: parsePolicy(policy).get("connect-src").split(" "),
@@ -370,6 +444,8 @@ module.exports = {
   parseArgs,
   rpcUrlError,
   rpcOverrides,
+  editionEnv,
+  SETTINGS,
   newestEditionVersion,
   releaseRefusals,
   repositoryFacts,

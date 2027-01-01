@@ -2,12 +2,7 @@ import { useContext, useEffect, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { NETWORKS, getCurrentChainId } from '../../config/networks'
 import { WalletContext } from '../../contexts/WalletContext.js'
-import {
-  getPendingSwitch,
-  hasNoBuildEndpoint,
-  isSameOriginDefault,
-  subscribePendingSwitch,
-} from '../../config/sameOriginRpc'
+import { hasNoBuildEndpoint, isSameOriginDefault } from '../../config/sameOriginRpc'
 import { resolveRpcEndpoints } from '../../lib/network/rpcEndpoints'
 import {
   NODE_STATES,
@@ -16,7 +11,6 @@ import {
   subscribeNodeVerdicts,
 } from '../../lib/network/nodeCheck'
 import { useEndpointsRevision } from '../../hooks/useRpcEndpoints'
-import WalletRpcDisclosure from './WalletRpcDisclosure'
 import './NodeCheckNotice.css'
 
 const nameOf = (chainId) => NETWORKS[chainId]?.name ?? `chain ${chainId}`
@@ -36,8 +30,7 @@ function sentence(verdict, chainId) {
  * network (spec 128). Renders nothing in every other build, while the node is being asked, once it
  * has answered correctly, and where the member has set their own endpoint (spec 069).
  *
- * It also says so when the wallet is on a network such a build has no endpoint for, and, while the
- * wallet is being asked to switch, which host it will be given where that is not this node.
+ * It also says so when the wallet is on a network such a build has no endpoint for.
  *
  * An `ok` verdict is kept, not polled: the node was asked before anything was read, and asking
  * before every read would double the traffic. The cost is that the ethers providers are static
@@ -52,7 +45,6 @@ function NodeCheckNotice() {
   const applies = isSameOriginDefault(chainId) && resolveRpcEndpoints(chainId).source !== 'member'
   const verdict = useSyncExternalStore(subscribeNodeVerdicts, () => getNodeVerdict(chainId))
 
-  const pendingSwitch = useSyncExternalStore(subscribePendingSwitch, getPendingSwitch)
 
   useEffect(() => {
     if (!applies) return undefined
@@ -60,17 +52,11 @@ function NodeCheckNotice() {
     const onVisible = () => {
       if (document.visibilityState === 'visible') checkNode(chainId, { revalidate: true })
     }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
+    // Capture, so the re-ask is under way (and holding requests) before anything that refetches
+    // on the same event gets to run.
+    document.addEventListener('visibilitychange', onVisible, true)
+    return () => document.removeEventListener('visibilitychange', onVisible, true)
   }, [applies, chainId])
-
-  if (pendingSwitch !== null) {
-    return (
-      <div className="node-check-notice" role="status" data-node-state="wallet-host">
-        <WalletRpcDisclosure chainId={pendingSwitch} />
-      </div>
-    )
-  }
 
   const unserved =
     hasNoBuildEndpoint(walletChainId) && !resolveRpcEndpoints(walletChainId).primary
