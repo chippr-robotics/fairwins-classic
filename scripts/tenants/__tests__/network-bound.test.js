@@ -115,3 +115,14 @@ test("a testnet-only tenant needs no mainnet home", () => {
 test("a tenant that keeps Polygon and Amoy needs no home", () => {
   assert.deepEqual(validateManifest("example", manifest("example"), features()), []);
 });
+
+test("classic hides what its networks do not have; the default tenant keeps disclosing in place", () => {
+  assert.equal(manifest("classic").settings.unavailableSurfaces, "hide");
+  assert.equal(manifest("fairwins").settings.unavailableSurfaces, undefined);
+});
+
+test("MUST-FAIL: an unknown policy for unavailable surfaces", () => {
+  const m = manifest("classic");
+  m.settings.unavailableSurfaces = "grey-out";
+  rejects(validateManifest("classic", m, features()), /unavailableSurfaces must be one of disclose, hide/);
+});

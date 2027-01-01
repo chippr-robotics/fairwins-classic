@@ -136,6 +136,37 @@ describe('the membership and catalog questions are asked of their home, not of t
   })
 })
 
+describe('what a build offers at all', () => {
+  const offered = (mod) => mod.surfaceIds().filter((id) => mod.isSurfaceOffered(id)).sort()
+
+  it('classic on Ethereum Classic offers only what exists there', async () => {
+    const { mod } = await tableFor(CLASSIC, 61)
+    expect(mod.unavailableSurfacePolicy()).toBe('hide')
+    expect(offered(mod)).toEqual(['protect', 'recovery', 'swap', 'wrap'])
+    expect(mod.whyNotOffered('wagers')).toBe(NETWORK)
+    expect(mod.whyNotOffered('bridge')).toBe(EDITION)
+    expect(mod.whyNotOffered('news')).toBe(GATEWAY)
+  })
+
+  it('classic on Mordor offers what exists there, and not what exists only on mainnet', async () => {
+    const { mod } = await tableFor(CLASSIC, 63)
+    expect(offered(mod)).toEqual(
+      ['backup', 'clearpath', 'hashperp', 'membership', 'miniapps', 'pools', 'protect', 'recovery', 'token-mint', 'wagers', 'wrap'],
+    )
+    // The exchange is recorded on Ethereum Classic. A Mordor build cannot reach it.
+    expect(mod.whyNotOffered('swap')).toBe(NETWORK)
+  })
+
+  it.each([137, 80002, 63])('the default tenant offers every enabled surface on a chain %i build, as it always has', async (chainId) => {
+    const { mod } = await tableFor(FAIRWINS, chainId)
+    expect(mod.unavailableSurfacePolicy()).toBe('disclose')
+    const enabled = new Set(FAIRWINS.settings.features)
+    for (const [id, row] of Object.entries(mod.SURFACE_NEEDS)) {
+      expect(mod.isSurfaceOffered(id), id).toBe(row.feature === null || enabled.has(row.feature))
+    }
+  })
+})
+
 describe('the table is complete', () => {
   it('every feature a tenant can enable has a row', async () => {
     const { mod } = await tableFor(FAIRWINS, 137)

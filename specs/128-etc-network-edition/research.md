@@ -175,3 +175,25 @@ Recorded so the follow-up specs start from evidence.
   row, and it requires a Chainalysis oracle address that does not exist for ETC. A draft fork could
   cap deployments near 5,108 bytes (`docs/research/frame-transactions-and-pq-signatures.md`), which
   argues for deploying the registry before it.
+
+## R11. Hide or disclose: a tenant setting, not one rule for everyone
+
+**Decision**: `settings.unavailableSurfaces: "disclose" | "hide"` in the manifest, default
+`disclose`. `classic` sets `hide`. `config/surfaceAvailability.js#isSurfaceOffered(id)` is the
+question the menu, search, router and deep links ask: a feature the tenant has not enabled is never
+offered; under `hide`, neither is a surface available on no network of the build's COHORT.
+
+**Rationale**: the default product deliberately keeps some surfaces where they cannot be used and
+says so in place: Earn "self-discloses per-network availability", Perps shows a mainnet-only notice
+on a testnet build (spec 082). With eleven networks that is right, because the member can usually
+switch to one that has the feature. Applying FR-007's "absence is total" to every tenant would
+remove Earn, Bridge and Perps from every default testnet build, which breaks the rule that the
+default tenant reproduces the current product. In a two-network edition the same entry leads
+nowhere, so it is hidden. That is a product choice per tenant, so it is stated in the manifest.
+
+The cohort, not the whole bound: the exchange is recorded on Ethereum Classic and not on Mordor. A
+Mordor build cannot reach Ethereum Classic, so it does not offer Swap.
+
+**Alternatives considered**: hide for every tenant (changes the default product); hide when the
+bound has fewer than N networks (a threshold nobody chose); gate on the tenant id (the code must
+never ask which tenant it is).

@@ -201,6 +201,13 @@
           },
           "description": "Subset of tenants/features.json. An absent feature is absent from nav/routes \u2014 not present-but-broken."
         },
+        "unavailableSurfaces": {
+          "enum": [
+            "disclose",
+            "hide"
+          ],
+          "description": "Spec 128: what the build does with a feature that exists on none of its cohort's networks. disclose (default): the surface stays and says where it is not available, as the product always has. hide: the menu entry, the search result, the route and the deep link are absent. An edition bounded to a few networks uses hide."
+        },
         "chains": {
           "type": "object",
           "required": [

@@ -11,6 +11,19 @@ isSurfaceAvailable(featureId, chainId = getCurrentChainId()) -> boolean
 whyAbsent(featureId, chainId) -> 'not-in-edition' | 'not-on-network' | 'no-gateway' | null
 ```
 
+`isSurfaceAvailable` is about one chain. The menu, search, router and deep links ask a different
+question, about the build:
+
+```
+isSurfaceOffered(featureId) -> boolean
+whyNotOffered(featureId)    -> the same reasons, or null
+unavailableSurfacePolicy()  -> 'disclose' | 'hide'   (manifest settings.unavailableSurfaces)
+```
+
+A feature the tenant has not enabled is never offered. Under `hide`, neither is a surface that is
+available on no network of the build's cohort. Under `disclose` (the default tenant) every enabled
+surface is offered and says in place where it is missing, as it always has (research R11).
+
 An id with no row throws. "Unknown" must not read as "available".
 
 ## The table

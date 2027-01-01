@@ -66,6 +66,7 @@ const COHORTS = ["mainnet", "testnet"];
 const DEFAULT_HOME = { mainnet: 137, testnet: 80002 };
 // The apps catalog's testnet network (frontend/src/config/networks.js MINIAPP_TESTNET_CHAIN_ID).
 const MINIAPP_TESTNET_CHAIN = 63;
+const UNAVAILABLE_SURFACE_POLICIES = ["disclose", "hide"];
 
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, "utf8"));
@@ -219,6 +220,14 @@ function validateManifest(id, manifest, knownFeatures) {
           }
         }
       }
+    }
+
+    // Spec 128: what a build does with a feature its networks do not have.
+    if (
+      settings.unavailableSurfaces !== undefined &&
+      !UNAVAILABLE_SURFACE_POLICIES.includes(settings.unavailableSurfaces)
+    ) {
+      err(`settings.unavailableSurfaces must be one of ${UNAVAILABLE_SURFACE_POLICIES.join(", ")}`);
     }
 
     const chains = settings.chains;

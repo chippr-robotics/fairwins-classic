@@ -19,9 +19,9 @@
  * their own, because a parent that is available does not imply them: Ethereum Classic has the
  * Recovery section and no backup registry.
  */
-import { NETWORKS, getCurrentChainId, membershipChainId, miniAppChainId } from './networks'
+import { NETWORKS, cohortChainIds, getCurrentChainId, membershipChainId, miniAppChainId } from './networks'
 import { getContractAddressForChain } from './contracts'
-import { isFeatureEnabled } from './tenant'
+import { getActiveTenant, isFeatureEnabled } from './tenant'
 import { hasWrappedNative } from './wrappedNative'
 import { isPasskeySupported } from './passkeySupport'
 import { hashPerpAvailableFor } from './hashPerp'
@@ -120,6 +120,47 @@ export function whyAbsent(surfaceId, chainId = getCurrentChainId()) {
 
 export function isSurfaceAvailable(surfaceId, chainId = getCurrentChainId()) {
   return whyAbsent(surfaceId, chainId) === null
+}
+
+/**
+ * What this tenant's build does with a surface that exists on none of its networks.
+ *
+ * `disclose` (the default, and the default tenant): the surface stays and says in place where it
+ * is not available. That is what the product has always done, and with eleven networks it is
+ * right: the member can usually reach a network that has it.
+ *
+ * `hide` (an edition bounded to a few networks): the surface is absent. There is nowhere in the
+ * build the member could go to use it, so an entry that leads to "not available here" is an entry
+ * to nothing.
+ */
+export function unavailableSurfacePolicy() {
+  return getActiveTenant().settings.unavailableSurfaces === 'hide' ? 'hide' : 'disclose'
+}
+
+/**
+ * Why this BUILD does not offer `surfaceId` at all, or `null` when it does. This is the question
+ * the menu, the search index, the router and deep-link handling ask. It is not about the chain
+ * the wallet happens to be on:
+ *
+ * - a feature the tenant has not enabled is never offered;
+ * - under `hide`, a surface available on NO network of the build's cohort is not offered, and the
+ *   reason is the first one the table gives;
+ * - under `disclose`, every enabled surface is offered, and says for itself where it is missing.
+ *
+ * The cohort, not the whole bound: a mainnet build cannot reach its tenant's test network, so a
+ * contract that exists only there is not something this build can offer.
+ */
+export function whyNotOffered(surfaceId) {
+  const row = SURFACE_NEEDS[surfaceId]
+  if (!row) throw new Error(`[surface-availability] no row for "${surfaceId}"`)
+  if (row.feature && !isFeatureEnabled(row.feature)) return ABSENT.NOT_IN_EDITION
+  if (unavailableSurfacePolicy() === 'disclose') return null
+  const reasons = cohortChainIds().map((chainId) => whyAbsent(surfaceId, chainId))
+  return reasons.includes(null) ? null : reasons[0] ?? ABSENT.NOT_ON_NETWORK
+}
+
+export function isSurfaceOffered(surfaceId) {
+  return whyNotOffered(surfaceId) === null
 }
 
 /** Every surface id, for tests and for the admin view of what a build offers. */
