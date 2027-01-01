@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useWalletChainId } from './useWalletChainId'
 import { getNetwork, getCurrentChainId } from '../config/networks'
 import { normaliseGammaMarket } from './usePolymarketSearch'
+import { isSurfaceOffered } from '../config/surfaceAvailability'
 import logger from '../utils/logger'
 
 const DEFAULT_GAMMA_BASE = 'https://gamma-api.polymarket.com'
@@ -33,7 +34,8 @@ export function usePolymarketMarket(conditionId, { enabled = true } = {}) {
   const chainId = wagmiChainId || getCurrentChainId()
   const apiBase = apiBaseFor(chainId)
 
-  const active = enabled && isRealConditionId(conditionId)
+  // A build without Predict asks Polymarket nothing, whatever a wager's resolution type says (spec 128).
+  const active = enabled && isSurfaceOffered('predict') && isRealConditionId(conditionId)
 
   const [market, setMarket] = useState(null)
   const [isLoading, setIsLoading] = useState(active)
