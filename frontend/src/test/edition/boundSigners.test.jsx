@@ -232,6 +232,14 @@ describe('a key this app holds', () => {
     await expect((await unlocked(lying)).sendTransaction({ to: TO, value: 1n })).rejects.toThrow(USE)
     expect(lying.sent).toEqual([])
   })
+
+  it('is not sent a transaction that names Mordor', async () => {
+    const node = nodeClient('0x3d')
+    await expect((await unlocked(node)).sendTransaction({ to: TO, value: 1n, chainId: 63 })).rejects.toThrow(
+      `This transaction is for Ethereum Classic Mordor. ${SERVES} ${USE}`,
+    )
+    expect(node.sent).toEqual([])
+  })
 })
 
 describe('a hardware account', () => {
@@ -257,6 +265,14 @@ describe('a hardware account', () => {
     const tx = { type: 0, to: TO, value: 1n, nonce: 0, gasLimit: 21000n, gasPrice: 1n }
     await expect(signer.signTransaction({ ...tx, chainId: 63 })).rejects.toThrow(USE)
     await expect(signer.signTransaction(tx)).rejects.toThrow(UNNAMED)
+    expect(session.signTransaction).not.toHaveBeenCalled()
+  })
+
+  it('is not sent a transaction that names Mordor', async () => {
+    const { session, signer } = await device({ chainId: 61 })
+    await expect(signer.sendTransaction({ to: TO, chainId: 63 })).rejects.toThrow(
+      `This transaction is for Ethereum Classic Mordor. ${SERVES} ${USE}`,
+    )
     expect(session.signTransaction).not.toHaveBeenCalled()
   })
 

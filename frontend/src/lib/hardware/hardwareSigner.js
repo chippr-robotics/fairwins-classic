@@ -280,7 +280,9 @@ export class HardwareSigner {
    * missing, exactly as ethers' did.
    */
   async sendTransaction(tx = {}) {
-    const otherNetwork = otherNetworkRefusal(this.chainId, 'This transaction')
+    // The session's network, then the one the request names: a named chain is never re-aimed.
+    const otherNetwork =
+      otherNetworkRefusal(this.chainId, 'This transaction') ?? otherNetworkRefusal(tx.chainId, 'This transaction')
     if (otherNetwork) refuse(otherNetwork)
     if (!this.client) {
       refuse('This hardware session is not bound to a network, so nothing has been sent.')

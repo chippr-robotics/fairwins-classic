@@ -2,7 +2,7 @@
 // networks and shows one of them. No screen shows a Mordor row, and no write drops or
 // relabels one.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 vi.hoisted(() => {
@@ -161,6 +161,16 @@ describe('what a write keeps', () => {
     expect(saved()).toEqual([
       { nickname: 'Alexis', addresses: [[MORDOR, 63, 'test key'], [OTHER, 61, 'new']] },
     ])
+  })
+
+  it('a save whose list leaves the hidden row out does not remove it', () => {
+    // The form hands the hidden rows back; a caller that does not must not cost the member one.
+    seed([BOTH()])
+    const { result } = renderHook(() => useAddressBook())
+    act(() => {
+      result.current.saveContact('c1', { nickname: 'Alex', addresses: [row(OTHER, 61, 'new')] })
+    })
+    expect(saved()).toEqual([{ nickname: 'Alex', addresses: [[MORDOR, 63, 'test key'], [OTHER, 61, 'new']] }])
   })
 
   it('a row added while the wallet is on Mordor is filed under Ethereum Classic', async () => {

@@ -249,6 +249,9 @@ Owner: `satchel`. Added 2027-01-01 on the owner's two decisions.
   address prefix is refused, and the Safe address set is bounded where it is declared.
 - [x] T081 Every signer checks what it signs: a recovered key, a challenge code key and a device
   refuse typed data or a transaction for another network, or one that names none.
+- [x] T082 Second review: a recovered key and a device refuse a transaction that names another
+  network by name; a save that leaves a hidden address-book row out keeps it; an API key or
+  assistant session is neither offered nor signed (`unboundGrants.test.jsx`).
 
 ## Phase 6: Slice 5 — end-to-end (matrix rows; SC-001 to SC-006)
 

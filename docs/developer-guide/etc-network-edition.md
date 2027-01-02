@@ -53,6 +53,8 @@ comes from `config/bundle.js#otherNetworkRefusal`.
 | Wallet transaction or typed data, and `sendCalls` | `lib/network/bundleSigner.js`, `contexts/WalletContext.jsx` |
 | Opening a recovered or hardware account | `lib/recovery/legacyKeys.js`, `lib/hardware/connectAccount.js`, `lib/chains/localKeySigner.js` |
 | What a recovered key, a challenge code or a device signs | `bundleAccount` in `lib/network/bundleSigner.js`, `lib/hardware/hardwareSigner.js` |
+| A transaction handed to a recovered key or a device that names another network | `sendTransaction` in `lib/chains/localKeySigner.js` and `lib/hardware/hardwareSigner.js` |
+| An API key or an assistant session (typed data that names no network) | `signedNetworkRefusal` in `lib/network/bundleSigner.js`; neither is offered, because the assistant surface needs a gateway |
 | Pasted vault address with a network prefix, known to the app or not | `hooks/useCustodyVaults.js` |
 | Vault creation or deployment | `lib/custody/vaultDeployment.js#buildDeploymentPlan`, `lib/custody/safeVault.js#buildCreateVaultCalldata` |
 | Signed-message document | `components/custody/VerifyMessageForm.jsx` (not adopted; the offline check still runs) |

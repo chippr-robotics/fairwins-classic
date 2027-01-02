@@ -16,8 +16,15 @@ import { beforeEach, vi } from 'vitest'
 // restore left behind, and the next test reads them as its own. So every test in a file that uses
 // this harness starts only when nothing is loading. Registered here, at the file's top level, it
 // runs before any `buildAs`.
+//
+// `restoreBuild` queues an unmock of the tenant module and `buildAs` a mock, and the runner applies
+// the queue at the next import. A test that starts several imports at once has each of them apply
+// both. When one import's unmock is answered after another's mock, the tenant module has no mock
+// for a moment, and a module imported in that moment reads the default tenant inside a classic
+// build. The import below applies the unmock alone, before a test can queue a mock behind it.
 beforeEach(async () => {
   await vi.dynamicImportSettled()
+  await import('virtual:tenant')
 })
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')

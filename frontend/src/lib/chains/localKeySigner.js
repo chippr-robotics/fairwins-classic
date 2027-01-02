@@ -48,7 +48,7 @@ import { getTransactionCount } from 'viem/actions'
 import { getPublicClient } from './publicClient'
 import { providerLike, waitForReceipt } from './ethersCompat'
 import { primaryTypeOf } from '../evm/typedData'
-import { isOutsideBundle } from '../../config/bundle'
+import { isOutsideBundle, otherNetworkRefusal } from '../../config/bundle'
 import { bundleAccount } from '../network/bundleSigner'
 
 /**
@@ -179,6 +179,9 @@ export function localKeySigner({ account: key, chainId, client }) {
      * from (spec 062, issues #1301/#1327).
      */
     async sendTransaction(tx = {}) {
+      // Spec 128: a request that names another network is refused by name, never re-aimed.
+      const named = otherNetworkRefusal(tx.chainId, 'This transaction')
+      if (named) throw new Error(named)
       const request = {
         account,
         chain,
