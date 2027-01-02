@@ -44,6 +44,8 @@ import ControlRoom from './components/admin/ControlRoom'
 import AdminAppRoute from './components/admin/AdminAppRoute'
 import SurfaceRoute from './components/routing/SurfaceRoute'
 import AdminActingLayout from './components/admin/adminActing/AdminActingLayout'
+// node console (spec 129)
+import NodeAppRoute from './components/node/NodeAppRoute'
 
 // dev
 import DevelopmentWarningBanner from './components/ui/DevelopmentWarningBanner'
@@ -225,6 +227,11 @@ function AppContent() {
               so every depth shows the same honest denied/unverified screens. */}
           {/* The layout holds the console's acting identity (act as the admin Safe, sign with
               an owner's key) for both, and renders the acting bar above the gate. */}
+          {/* Node console (spec 129): the node that serves this copy of the app, operated from the
+              browser. Offered only where a node serves the app; needs no wallet and no role,
+              because the node decides what it answers. */}
+          <Route path="/node" element={<SurfaceRoute surface="node-console"><NodeAppRoute /></SurfaceRoute>} />
+          <Route path="/node/:appId" element={<SurfaceRoute surface="node-console"><NodeAppRoute /></SurfaceRoute>} />
           <Route element={<AdminActingLayout />}>
             <Route path="/admin" element={<ControlRoom />} />
             <Route path="/admin/:appId" element={<AdminAppRoute />} />

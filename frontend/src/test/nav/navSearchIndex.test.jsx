@@ -77,6 +77,8 @@ const KNOWN_TABS = new Set([
   // Spec 104 — Tools ▸ Assistant, the tab the `assistant-prefs` / `guttertoken-key` / `api-access`
   // cards moved onto out of Settings.
   'assistant',
+  // Spec 129 — the node console, a Quick Access row with its own route (`/node`).
+  'node',
 ])
 
 describe('nav search index — integrity', () => {

@@ -98,7 +98,8 @@
       "recovery",
       "hashperp",
       "assistant",
-      "news"
+      "news",
+      "node-console"
     ],
     "unavailableSurfaces": "hide",
     "serviceAccounts": "deployment",

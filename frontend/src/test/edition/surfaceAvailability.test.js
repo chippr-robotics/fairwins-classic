@@ -63,6 +63,8 @@ describe('classic on Mordor (63), no gateway', () => {
       assistant: GATEWAY,
       'assistant-byok': EDITION,
       news: GATEWAY,
+      // No node serves this copy: it reads a stated RPC URL. See "a copy that a node serves".
+      'node-console': NETWORK,
       'passkey-signup': NETWORK,
     })
   })
@@ -98,6 +100,8 @@ describe('classic on Ethereum Classic (61), no gateway', () => {
       assistant: GATEWAY,
       'assistant-byok': EDITION,
       news: GATEWAY,
+      // No node serves this copy: it reads a stated RPC URL. See "a copy that a node serves".
+      'node-console': NETWORK,
       'passkey-signup': NETWORK,
     })
   })
@@ -109,6 +113,37 @@ describe('classic on Ethereum Classic (61), no gateway', () => {
     expect(changed.sort()).toEqual(['assistant', 'news'])
     expect(withGateway.assistant).toBe(OK)
     expect(withGateway.news).toBe(OK)
+  })
+})
+
+describe('a copy that a node serves (spec 129)', () => {
+  const served = async (manifest, chainId, variable) => {
+    buildAs(manifest, chainId)
+    stubServices()
+    vi.stubEnv('VITE_RELAYER_URL', '')
+    vi.stubEnv(variable, 'same-origin')
+    return import('../../config/surfaceAvailability')
+  }
+
+  it.each([
+    [63, 'VITE_RPC_URL_MORDOR'],
+    [61, 'VITE_RPC_URL_ETC'],
+  ])('classic on %i, read from the origin that served it, has the node console', async (chainId, variable) => {
+    const mod = await served(CLASSIC, chainId, variable)
+    expect(mod.whyAbsent('node-console', chainId)).toBe(OK)
+    expect(mod.isSurfaceOffered('node-console')).toBe(true)
+  })
+
+  it('classic read from a stated RPC URL has none: there is no node to operate', async () => {
+    const { mod } = await tableFor(CLASSIC, 63)
+    expect(mod.whyAbsent('node-console', 63)).toBe(NETWORK)
+    expect(mod.isSurfaceOffered('node-console')).toBe(false)
+  })
+
+  it('the default tenant has none, whatever serves it', async () => {
+    const { mod, answers } = await tableFor(FAIRWINS, 137)
+    expect(answers['node-console']).toBe(EDITION)
+    expect(mod.isSurfaceOffered('node-console')).toBe(false)
   })
 })
 

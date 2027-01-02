@@ -33,6 +33,26 @@ export const HOME_ITEM = { id: 'home', label: 'Payments', icon: 'home', to: '/ap
 // hold), the route keeps saying `portfolio`.
 export const PORTFOLIO_ITEM = { id: 'portfolio', label: 'Accounts', icon: 'trending' }
 
+// The node console (spec 129): the node that serves this copy of the app, operated from the
+// browser. A Quick Access row like Payments and Accounts, because in a copy a node serves it is a
+// destination the product ships, and it has its own route, not a `?tab=`. Offered only where a
+// node serves the app (`node-console` in config/surfaceAvailability.js), so no other build has it.
+export const NODE_ITEM = { id: 'node', label: 'Node', icon: 'broadcast', to: '/node' }
+
+/**
+ * Whether `pathname` is a surface that works with no account at all. The app prompts to connect
+ * on entry because nothing else is usable disconnected (components/wallet/AutoConnectPrompt.jsx);
+ * the node console is the exception — the node decides what it answers, and no wallet is part of
+ * that — so entering the app there is not met with a connect dialog.
+ */
+export function pathNeedsNoAccount(pathname) {
+  const path = String(pathname ?? '')
+  const inConsole = path === NODE_ITEM.to || path.startsWith(`${NODE_ITEM.to}/`)
+  // Only where the console exists. In any other build `/node` is not a surface, and entering
+  // there is met with the prompt as it always was.
+  return inConsole && isNavItemEnabledForTenant(NODE_ITEM.id)
+}
+
 /*
  * My Account views — the unified account experience (account card carousel on
  * top, one of these views below, switched by a bottom nav on mobile and a tab
@@ -165,6 +185,8 @@ const NAV_FEATURE_IDS = {
   assistant: 'assistant',
   // Not in the drawer: reached from the account button and the menu search.
   membership: 'membership',
+  // The node console (spec 129): a Quick Access row with its own route.
+  node: 'node-console',
 }
 
 /** Section views that are surfaces of their own: tab id -> `?view=` id -> surface id. */
@@ -273,6 +295,7 @@ export function pathForNavItem(id) {
   if (id === HOME_ITEM.id) return HOME_ITEM.to
   if (id === WAGERS_VIEW.id) return WAGERS_PATH
   if (id === PORTFOLIO_ITEM.id) return PORTFOLIO_PATH
+  if (id === NODE_ITEM.id) return NODE_ITEM.to
   return `/wallet?tab=${id}`
 }
 
