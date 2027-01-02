@@ -118,7 +118,9 @@ describe('UnsettledRequestNotice', () => {
   })
 
   const settle = () => act(async () => {})
-  const past = () => ({ ...intent, validBefore: Math.floor(Date.now() / 1000) - 121 })
+  // Well past the 120 s margin, not one second past it. The notice reads the chain's time when it
+  // mounts, so at 121 this passed only when the mount and this line fell in the same second.
+  const past = () => ({ ...intent, validBefore: Math.floor(Date.now() / 1000) - 180 })
 
   it('lets the member dismiss what is past its time limit and unconfirmed, and nothing earlier', async () => {
     rememberUnsettled(intent)
