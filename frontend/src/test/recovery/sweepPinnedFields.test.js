@@ -36,9 +36,10 @@ const hex = (v) => `0x${BigInt(v).toString(16)}`
  * A node that fills every blank with an inflated number and leaves what was stated alone.
  *
  * `legacy` is a chain with no base fee. `gasFor` is the estimate, by recipient. `feeAnswers: false`
- * is a node that will not say what the fee is but still offers to fill one in.
+ * is a node that will not say what the fee is but still offers to fill one in. `rejects` is a
+ * recipient whose transactions the node will not accept.
  */
-function makeNode({ chainId, legacy = false, gasFor = () => TOKEN_GAS, feeAnswers = true }) {
+function makeNode({ chainId, legacy = false, gasFor = () => TOKEN_GAS, feeAnswers = true, rejects = null }) {
   const sent = []
   const fills = []
   const hashes = new Set()
@@ -70,6 +71,9 @@ function makeNode({ chainId, legacy = false, gasFor = () => TOKEN_GAS, feeAnswer
         return { raw: '0x', tx: { chainId: hex(chainId), gas: hex(INFLATED_GAS), ...fees, input: data ?? '0x', ...asked } }
       }
       case 'eth_sendRawTransaction': {
+        if (rejects && parseTransaction(params[0]).to?.toLowerCase() === rejects) {
+          throw Object.assign(new Error('transaction underpriced'), { code: -32000 })
+        }
         const hash = keccak256(params[0])
         sent.push(parseTransaction(params[0]))
         hashes.add(hash)
@@ -166,5 +170,21 @@ describe('the ceiling on a token transfer’s gas estimate', () => {
     const outcomes = await sweepAllAssets(args(node, 42161))
     expect(statuses(outcomes)).toEqual(['AAA:failed', 'BBB:sent', 'COIN:sent'])
     expect(node.sent[0]).toMatchObject({ to: BBB, gas: 2_000_000n })
+  })
+
+  it('takes the chain from the connection when the caller names none', async () => {
+    const node = makeNode({ chainId: 42161, gasFor: () => 2_000_000n })
+    const { chainId: _unnamed, ...unnamed } = args(node, 42161)
+    const outcomes = await sweepAllAssets(unnamed)
+    expect(outcomes.filter((o) => /far more gas/.test(o.error ?? ''))).toEqual([])
+  })
+})
+
+describe('a token leg the node will not accept', () => {
+  it('reports the gas limit it was signed with', async () => {
+    const node = makeNode({ chainId: 1, rejects: AAA })
+    const outcomes = await sweepAllAssets(args(node, 1))
+    expect(statuses(outcomes)).toEqual(['AAA:failed', 'BBB:sent', 'COIN:sent'])
+    expect(outcomes[0].detail.gasLimit).toBe(String(TOKEN_GAS))
   })
 })
