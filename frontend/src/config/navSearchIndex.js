@@ -308,7 +308,8 @@ export const NAV_DESTINATIONS = [
     navId: 'security',
     section: true,
     label: 'Encryption key',
-    summary: 'The key that encrypts your wagers, and its on-chain registration.',
+    // Names no surface: the summary is searched, and wagers are not offered in every build.
+    summary: 'The key that opens your encrypted data, and its on-chain registration.',
     path: '/wallet?tab=security',
     hash: '#encryption-key',
     keywords: ['encryption', 'encryption key', 'key registry', 'register key', 'decrypt'],
