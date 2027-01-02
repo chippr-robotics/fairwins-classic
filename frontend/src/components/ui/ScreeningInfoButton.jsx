@@ -13,6 +13,7 @@ import InfoTip from './InfoTip'
 import { smallScreeningRoster } from './screeningRoster'
 import { NETWORKS, cohortChainIds } from '../../config/networks'
 import { SOURCE_KINDS } from '../../lib/screening/sources'
+import { tenantBrand } from '../../config/tenant'
 import './ScreeningInfo.css'
 
 const names = (ids) => ids.map((id) => NETWORKS[id]?.name || `Chain ${id}`).join(' and ')
@@ -68,6 +69,7 @@ export default function ScreeningInfoButton({ className = '' }) {
       </InfoTip>
     )
   }
+  const { docsUrl } = tenantBrand()
   return (
     <InfoTip
       label="How address screening works"
@@ -96,17 +98,19 @@ export default function ScreeningInfoButton({ className = '' }) {
           <em> Unscreened</em> — never as clear.
         </li>
       </ul>
-      <p className="ab-info-doc">
-        See the{' '}
-        <a
-          href="https://docs.fairwins.app/user-guide/address-book/"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Address Book &amp; screening guide
-        </a>{' '}
-        for full details.
-      </p>
+      {docsUrl && (
+        <p className="ab-info-doc">
+          See the{' '}
+          <a
+            href={`${docsUrl}/user-guide/address-book/`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Address Book &amp; screening guide
+          </a>{' '}
+          for full details.
+        </p>
+      )}
     </InfoTip>
   )
 }

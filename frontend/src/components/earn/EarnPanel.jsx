@@ -34,6 +34,7 @@ import { surfaceForView } from '../../config/appNav'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import { hiddenReason } from '../../lib/nav/surfaceNotice'
 import { SurfaceRedirect } from '../routing/SurfaceRoute'
+import { tenantBrand } from '../../config/tenant'
 import InfoTip from '../ui/InfoTip'
 import EarnLendView from './EarnLendView'
 import EarnRewardsView from './EarnRewardsView'
@@ -44,10 +45,10 @@ import { STAKING_AREA_DESC } from '../../lib/staking/stakingCopy'
 import { LIQUIDITY_AREA_DESC } from '../../lib/liquidity/liquidityCopy'
 import './Earn.css'
 
-const EARN_DOCS_URL = 'https://docs.FairWins.app/user-guide/earn/'
 const VIEWS = ['home', 'lend', 'rewards', 'stake', 'supply']
 
 export default function EarnPanel() {
+  const { docsUrl } = tenantBrand()
   const [searchParams, setSearchParams] = useSearchParams()
 
   // Provider identity + legacy link are the same on every earn network —
@@ -153,9 +154,11 @@ export default function EarnPanel() {
         {(view === 'lend' || view === 'rewards') && (
           <p className="earn-risk">{EARN_DISCLOSURE.risk}</p>
         )}
-        <a className="earn-docs-link" href={EARN_DOCS_URL} target="_blank" rel="noopener noreferrer">
-          Learn more in the Earn guide ↗
-        </a>
+        {docsUrl && (
+          <a className="earn-docs-link" href={`${docsUrl}/user-guide/earn/`} target="_blank" rel="noopener noreferrer">
+            Learn more in the Earn guide ↗
+          </a>
+        )}
       </footer>
     </div>
   )

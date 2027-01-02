@@ -28,6 +28,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useWallet } from '../../hooks/useWalletManagement'
+import { getActiveTenant } from '../../config/tenant'
 import useRoleDetails from '../../hooks/useRoleDetails'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import AccordionSection from './AccordionSection'
@@ -63,7 +64,7 @@ const REVOKE_TIMEOUT_MS = 15000
 const TOKEN_PLACEHOLDER = 'PASTE_YOUR_FW1_TOKEN_HERE'
 
 /** Shown when this build has no gateway configured, so the snippet still reads as instructions. */
-const EXAMPLE_BASE_URL = 'https://relay.fairwins.app'
+const EXAMPLE_BASE_URL = getActiveTenant().settings.gateway?.relayerUrl || 'https://YOUR_GATEWAY_URL'
 
 function formatDate(seconds) {
   if (!seconds) return ''

@@ -55,7 +55,7 @@ quoteAllAssets({ kind, secret, chainId, client?, registry? }) → Promise<{
 ## New: `sweepAllAssets`
 
 ```
-sweepAllAssets({ kind, secret, to, chainId, client?, onProgress? }) → Promise<Array<{
+sweepAllAssets({ kind, secret, to, chainId, quoted, client?, onProgress? }) → Promise<Array<{
   asset, status: 'sent'|'skipped'|'failed', txHash?: string, error?: string,
 }>>
 ```
@@ -64,6 +64,11 @@ sweepAllAssets({ kind, secret, to, chainId, client?, onProgress? }) → Promise<
 - Transfers **ERC-20s first** (an `encodeFunctionData` `transfer(to, value)` call sent through the signer → `.wait()`),
   then **native last** (send `balance - nativeGasReserve` if positive, else native `skipped`).
 - A single asset failure is caught and recorded as `status:'failed'` with `error`; the sweep **continues**.
+- **`quoted` is required** (amended with backlog B-108): it is the `quoteAllAssets` answer the surface
+  displayed. Every leg is signed with a stated nonce, gas limit and fee, and a leg whose gas limit
+  times price is above the `feeLimit` shown for that asset (1.5 times the estimate) is `failed` with
+  a sentence naming both amounts. An asset the quote showed no fee for is not sent. A gas estimate
+  above the ceiling for a token transfer or a coin transfer is `failed`, never signed.
 - `onProgress(outcome)` (optional) is called after each asset for live UI.
 - **Never** logs the secret; the signer is built once via `signerForSecret`, and ONE client serves the reads, the nonce, the fee schedule and every send.
 
@@ -72,4 +77,5 @@ sweepAllAssets({ kind, secret, to, chainId, client?, onProgress? }) → Promise<
 - Invalid/empty destination → `throw new Error('Enter a valid destination address.')`
 - Destination equals the legacy address → `throw new Error('Choose a destination other than the legacy account.')`
 - No route for the chain → `throw new Error('No network connection to read balances.')`
+- `quoted` is for another account, destination or network → `throw new Error('The account, destination or network changed since you checked. Nothing has been sent. Check balances again.')`
 - Per-asset failures never throw out of `sweepAllAssets`; they surface as `failed` outcomes.

@@ -172,8 +172,11 @@ function makeNode(balances, opts = {}) {
   return { client, sent, balances }
 }
 
-const sweep = (node, extra = {}) =>
-  sweepAllAssets({ kind: 'privateKey', secret: PK, to: TO, chainId: 1, client: node.client, ...extra })
+// As the panel does it: quote, then sweep with that quote. The quote is the first fee read.
+const sweep = async (node, extra = {}) => {
+  const request = { kind: 'privateKey', secret: PK, to: TO, chainId: 1, client: node.client, ...extra }
+  return sweepAllAssets({ ...request, quoted: await quoteAllAssets(request) })
+}
 const quote = (node, extra = {}) =>
   quoteAllAssets({ kind: 'privateKey', secret: PK, chainId: 1, client: node.client, ...extra })
 
@@ -329,7 +332,7 @@ describe('sweepAllAssets', () => {
  */
 describe('sweepAllAssets — the native reserve tracks a rising fee', () => {
   it('leaves enough behind to pay the fee that is current when the coin moves', async () => {
-    const LATER = GAS * 3n
+    const LATER = (GAS * 3n) / 2n
     const balance = 10n ** 17n
     const node = makeNode({ native: balance, [USDC]: 5_000_000n }, { prices: [GAS, LATER] })
 
@@ -373,7 +376,7 @@ describe('sweepAllAssets — the native reserve tracks a rising fee', () => {
   })
 
   it('pins the RISEN price when the fee moved between the quote and the send', async () => {
-    const LATER = GAS * 3n
+    const LATER = (GAS * 3n) / 2n
     const node = makeNode({ native: 10n ** 17n, [USDC]: 5_000_000n }, { prices: [GAS, LATER] })
     await sweep(node)
     expect(legOf(node, 'native').maxFeePerGas, 'the transaction carries the fee that was reserved').toBe(LATER)
@@ -454,7 +457,7 @@ describe('sweepAllAssets — a stale balance read never over-sizes the coin leg'
   it('stays affordable when the price jumps between the quote and the send', async () => {
     // Both failures at once: the read is stale AND the fee rose after the quote — the draw the
     // reserve was still marginal under.
-    const LATER = GAS * 3n
+    const LATER = (GAS * 3n) / 2n
     const start = 10n ** 17n
     const node = makeNode({ native: start, [USDC]: 5_000_000n }, {
       gasUsed: GAS_USED, frozenBalance: start, prices: [GAS, LATER],
@@ -534,7 +537,7 @@ describe('sweepAllAssets — the ERC-20 legs are pinned to the same fee schedule
   it('never pins a token leg BELOW a risen base fee — the schedule only goes up', async () => {
     // A pinned price that the chain has already outgrown is its own stranding: the transfer sits
     // unmineable and `wait()` never returns. The schedule is monotone for exactly that reason.
-    const LATER = GAS * 4n
+    const LATER = (GAS * 3n) / 2n
     const node = makeNode({ native: 10n ** 18n, [USDC]: 5_000_000n }, { prices: [GAS, LATER] })
     await sweep(node)
 

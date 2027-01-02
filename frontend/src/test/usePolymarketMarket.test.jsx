@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 import { usePolymarketMarket } from '../hooks/usePolymarketMarket'
 import { installGammaFetch, urlHas } from './helpers/mockGammaFetch'
+import { FUTURE_END_DATE } from './fixtures/polymarket'
 
 const ZERO_HASH = '0x0000000000000000000000000000000000000000000000000000000000000000'
 
@@ -11,7 +12,7 @@ const rawMarket = (over = {}) => ({
   question: 'Will it happen?',
   conditionId: '0xabc123',
   slug: 'will-it-happen',
-  endDate: '2026-12-31T00:00:00Z',
+  endDate: FUTURE_END_DATE,
   volume: 12345,
   active: true,
   closed: false,

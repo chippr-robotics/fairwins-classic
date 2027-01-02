@@ -32,6 +32,7 @@ import {
 } from '../../lib/passkey/smartAccount'
 import { holdsOnlyCopy, unwrapMasterSeed, wrapForController, revokeController } from '../../lib/passkey/prfKeys'
 import { screenController } from '../../utils/sanctionsScreen'
+import { tenantBrand } from '../../config/tenant'
 import AddressInput from '../ui/AddressInput'
 import AddressBookButton from '../ui/AddressBookButton'
 import QRScanner from '../ui/QRScanner'
@@ -43,7 +44,6 @@ import AccordionSection from './AccordionSection'
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/
 
 // User-facing guide for how losing/replacing passkeys and recovery via a linked wallet work.
-const RECOVERY_DOCS_URL = 'https://docs.FairWins.app/user-guide/account-recovery/'
 
 /** The passkeys that still control the account once `credentialId` is gone. */
 const remainingAfter = (credentialId, controllers) =>
@@ -80,6 +80,8 @@ function requireIncluded(res) {
 }
 
 function ControllersPanel({ deps = {}, defaultOpen = false }) {
+  const { docsUrl } = tenantBrand()
+  const recoveryDocsUrl = docsUrl ? `${docsUrl}/user-guide/account-recovery/` : null
   const { address, sendCalls, provider, chainId } = useWallet()
   const account = usePasskeyAccount(deps)
   const [busy, setBusy] = useState(false)
@@ -262,9 +264,11 @@ function ControllersPanel({ deps = {}, defaultOpen = false }) {
         <p className="controllers-panel__intro">
           Passkeys and linked wallets that can control this account. Keep at least two so losing one device never
           locks you out.{' '}
-          <a href={RECOVERY_DOCS_URL} target="_blank" rel="noopener noreferrer">
-            Learn how account recovery works →
-          </a>
+          {recoveryDocsUrl && (
+            <a href={recoveryDocsUrl} target="_blank" rel="noopener noreferrer">
+              Learn how account recovery works →
+            </a>
+          )}
         </p>
         {!account.deployed && (
           <p className="controllers-panel__counterfactual" role="note">
