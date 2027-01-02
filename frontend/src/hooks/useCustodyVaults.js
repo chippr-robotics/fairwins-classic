@@ -15,7 +15,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useWallet } from '.'
 import { isCustodySupported, CUSTODY_SUPPORTED_CHAIN_IDS } from '../config/safeContracts'
-import { isOutsideBundle, otherNetworkRefusal } from '../config/bundle'
+import { bundleNetworkId, isOutsideBundle, otherNetworkRefusal } from '../config/bundle'
 import { NETWORKS } from '../config/networks'
 import { getProvider } from '../utils/blockchainService'
 import {
@@ -24,6 +24,7 @@ import {
   loadVault,
   findVaultAcrossChains,
   parseVaultAddressInput,
+  unknownVaultPrefix,
   isVaultOwner,
 } from '../lib/custody/safeVault'
 import {
@@ -182,7 +183,12 @@ export function useCustodyVaults() {
       // recognized one as a chain hint, ranked below an explicit member choice.
       const { address: cleanAddress, chainHint } = parseVaultAddressInput(rawAddress)
       // Spec 128: an address that names another network is refused, not looked up on this one.
-      const refusal = otherNetworkRefusal(chainHint, 'This vault address')
+      const unknownPrefix = bundleNetworkId() === null ? null : unknownVaultPrefix(rawAddress)
+      const refusal = unknownPrefix
+        ? `This vault address starts with “${unknownPrefix}:”, a network this app does not know. ` +
+          `This app serves only ${chainIdentity(bundleNetworkId()).chainName}. If the vault is on ` +
+          `${chainIdentity(bundleNetworkId()).chainName}, paste the address without it.`
+        : otherNetworkRefusal(chainHint, 'This vault address')
       if (refusal) {
         const err = new Error(refusal)
         err.classification = 'other-network'
@@ -328,7 +334,11 @@ export function useCustodyVaults() {
       // References are keyed (chainId, address); with a cross-chain list the caller's vault may not
       // live on the connected chain, so accept its chain explicitly and fall back to the connected
       // one for legacy call sites.
-      removeVaultReference(address, vaultChainId ?? chainId, vaultAddress)
+      const target = vaultChainId ?? chainId
+      // Spec 128: a record for another network is not shown here, so it is not removed from here.
+      const refusal = otherNetworkRefusal(target, 'This vault')
+      if (refusal) throw new Error(refusal)
+      removeVaultReference(address, target, vaultAddress)
       if (activeAddress === vaultAddress) setActiveAddress(null)
       await refresh()
     },
@@ -338,11 +348,16 @@ export function useCustodyVaults() {
   /**
    * Spec 102 (FR-015) — "Remove from Protect" forgets the vault on EVERY network. The store is the
    * source of truth for which references exist (not the enriched list, which may be mid-refresh).
+   *
+   * Spec 128: in a single-network bundle that means this bundle's network. A reference for another
+   * network is hidden, the confirmation does not name it, and removing it would lose the vault from
+   * the app that does serve it.
    */
   const forgetVault = useCallback(
     async (vaultAddress) => {
       const target = String(vaultAddress || '').toLowerCase()
       for (const r of loadVaultReferences(address)) {
+        if (isOutsideBundle(r.chainId)) continue
         if (String(r.address).toLowerCase() === target) removeVaultReference(address, r.chainId, r.address)
       }
       if (String(activeAddress || '').toLowerCase() === target) setActiveAddress(null)

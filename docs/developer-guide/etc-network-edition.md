@@ -47,12 +47,17 @@ comes from `config/bundle.js#otherNetworkRefusal`.
 | Any network switch, hence `wallet_addEthereumChain` | `lib/network/useDisclosedSwitchChain.js`, `contexts/WalletContext.jsx#switchNetwork` |
 | Wallet transaction or typed data, and `sendCalls` | `lib/network/bundleSigner.js`, `contexts/WalletContext.jsx` |
 | Unlocked recovered account, hardware account | `lib/chains/localKeySigner.js`, `lib/hardware/connectAccount.js` |
-| Pasted vault address with a network prefix | `hooks/useCustodyVaults.js` |
+| Pasted vault address with a network prefix, known to the app or not | `hooks/useCustodyVaults.js` |
+| Vault creation or deployment | `lib/custody/vaultDeployment.js#buildDeploymentPlan`, `lib/custody/safeVault.js#buildCreateVaultCalldata` |
 | Signed-message document | `components/custody/VerifyMessageForm.jsx` (not adopted; the offline check still runs) |
 
 Records saved for the other network (vault references, address-book addresses) are kept and not
-shown. A personal message signature carries no network and is not refused. Open-challenge and wager
-links carry no network, so the app cannot tell which one they were made on.
+shown. "Remove from Protect" removes only this network's reference. A vault creation record names no
+network and replays to the same address in either bundle, but a vault known only on the other network
+is not listed, so this bundle does not offer to deploy it here.
+
+A personal message signature carries no network and is not refused. Open-challenge and wager links
+carry no network, so the app cannot tell which one they were made on.
 
 ## What the edition offers
 
