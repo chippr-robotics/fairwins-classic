@@ -10,9 +10,11 @@
  */
 
 import InfoTip from './InfoTip'
+import { tenantBrand } from '../../config/tenant'
 import './ScreeningInfo.css'
 
 export default function ScreeningInfoButton({ className = '' }) {
+  const { docsUrl } = tenantBrand()
   return (
     <InfoTip
       label="How address screening works"
@@ -41,17 +43,19 @@ export default function ScreeningInfoButton({ className = '' }) {
           <em> Unscreened</em> — never as clear.
         </li>
       </ul>
-      <p className="ab-info-doc">
-        See the{' '}
-        <a
-          href="https://docs.fairwins.app/user-guide/address-book/"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Address Book &amp; screening guide
-        </a>{' '}
-        for full details.
-      </p>
+      {docsUrl && (
+        <p className="ab-info-doc">
+          See the{' '}
+          <a
+            href={`${docsUrl}/user-guide/address-book/`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Address Book &amp; screening guide
+          </a>{' '}
+          for full details.
+        </p>
+      )}
     </InfoTip>
   )
 }

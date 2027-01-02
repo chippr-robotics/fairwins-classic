@@ -25,6 +25,13 @@ vi.mock('../../../hooks/useWalletManagement', () => ({
   useWallet: () => mockWallet,
 }))
 
+// Spec 072: null is the real (default) tenant; a test sets another brand to prove nothing is hardcoded.
+const { brandOverride } = vi.hoisted(() => ({ brandOverride: { current: null } }))
+vi.mock('../../../config/tenant', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, tenantBrand: () => ({ ...actual.tenantBrand(), ...brandOverride.current }) }
+})
+
 vi.mock('../../../config/networks', () => ({
   getNetwork: vi.fn(() => ({ name: 'Polygon' })),
 }))
@@ -103,6 +110,7 @@ beforeEach(() => {
   mockWallet.loginMethod = 'injected'
   mockWallet.isConnected = true
   reads.length = 0
+  brandOverride.current = null
   isOwnerAddress.mockResolvedValue(true)
   txWait.mockResolvedValue({ status: 1 })
   addOwnerPublicKey.mockResolvedValue({ wait: txWait })
@@ -269,6 +277,69 @@ describe('RecoverAccountPanel', () => {
       expect(screen.getByText(/can't create passkeys/i)).toBeInTheDocument()
     )
     expect(screen.getByText(/default browser/i)).toBeInTheDocument()
+  })
+
+  describe.each([
+    ['the default tenant', null, 'fairwins.app', 'https://docs.FairWins.app'],
+    ['another tenant', { appUrl: 'https://app.acme.example', docsUrl: 'https://docs.acme.example' }, 'app.acme.example', 'https://docs.acme.example'],
+  ])('app address for %s (spec 072)', (_name, brand, host, docs) => {
+    const noFairwins = () => {
+      if (!brand) return
+      expect(document.body.textContent).not.toMatch(/fairwins\.app/i)
+      expect(document.body.innerHTML).not.toMatch(/fairwins\.app/i)
+    }
+
+    it('names the tenant host and docs where this browser cannot create passkeys', async () => {
+      brandOverride.current = brand
+      const user = userEvent.setup()
+      renderPanel({
+        deps: baseDeps({ detectCapability: () => Promise.resolve({ available: false }) }),
+      })
+      expect(screen.getByRole('link', { name: /how account recovery works/i })).toHaveAttribute(
+        'href',
+        `${docs}/user-guide/account-recovery/`,
+      )
+      await openToAccountStep(user)
+      // Intro sheet is behind us; the account step leads to the confirm step's warning.
+      await user.type(screen.getByLabelText('Passkey account address'), ACCOUNT)
+      await user.click(screen.getByRole('button', { name: 'Verify ownership' }))
+      await waitFor(() =>
+        expect(screen.getByText(/can't create passkeys/i)).toHaveTextContent(
+          `Open ${host} in your device's default browser`,
+        ),
+      )
+      noFairwins()
+    })
+
+    it('names the tenant host on the intro warning and the in-app browser failure', async () => {
+      brandOverride.current = brand
+      createCredential.mockRejectedValueOnce(
+        Object.assign(new Error('No authenticator'), { name: 'AuthenticatorUnavailable' }),
+      )
+      const user = userEvent.setup()
+      renderPanel({
+        deps: baseDeps({ detectCapability: () => Promise.resolve({ available: false }) }),
+      })
+      await user.click(screen.getByRole('button', { name: 'Recover an account' }))
+      await waitFor(() =>
+        expect(screen.getByText(/can't create passkeys/i)).toHaveTextContent(`open ${host} in your`),
+      )
+      noFairwins()
+    })
+
+    it('names the tenant host when the passkey ceremony is unavailable', async () => {
+      brandOverride.current = brand
+      createCredential.mockRejectedValueOnce(
+        Object.assign(new Error('No authenticator'), { name: 'AuthenticatorUnavailable' }),
+      )
+      const user = userEvent.setup()
+      renderPanel({ deps: baseDeps() })
+      await enterAndVerify(user)
+      await waitFor(() => expect(screen.getByTestId('recover-verified')).toBeInTheDocument())
+      await user.click(screen.getByRole('button', { name: 'Create & authorize new passkey' }))
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(`open ${host} in your`))
+      noFairwins()
+    })
   })
 
   it('offers known local addresses as one-tap chips in the address step', async () => {

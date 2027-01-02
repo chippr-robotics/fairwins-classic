@@ -24,6 +24,7 @@ import { readContract, normalizeAbi } from '../../lib/chains/readContract'
 import { getAddress } from '../../lib/evm/address'
 import { useWallet } from '../../hooks/useWalletManagement'
 import { getNetwork } from '../../config/networks'
+import { tenantBrand } from '../../config/tenant'
 import {
   createCredential,
   rememberCredential,
@@ -54,9 +55,6 @@ const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/
 const isHexAddress = (s) => ADDRESS_RE.test((s || '').trim())
 const shortAddr = (a) => (a ? `${a.substring(0, 6)}…${a.substring(a.length - 4)}` : '')
 
-// User-facing guide for how passkey account recovery via a linked wallet works.
-const RECOVERY_DOCS_URL = 'https://docs.FairWins.app/user-guide/account-recovery/'
-
 const STEP_TITLES = {
   intro: 'Recover your account',
   account: 'Which account?',
@@ -65,6 +63,11 @@ const STEP_TITLES = {
 }
 
 function RecoverAccountPanel({ deps = {}, defaultOpen = false }) {
+  // The app's own host and docs are tenant identity (spec 072), never literals.
+  const { appUrl, docsUrl } = tenantBrand()
+  const appHost = new URL(appUrl).host
+  // User-facing guide for how passkey account recovery via a linked wallet works.
+  const recoveryDocsUrl = docsUrl ? `${docsUrl}/user-guide/account-recovery/` : null
   const { address: walletAddress, signer, provider, loginMethod, isConnected, chainId } = useWallet()
 
   const [open, setOpen] = useState(false)
@@ -228,7 +231,7 @@ function RecoverAccountPanel({ deps = {}, defaultOpen = false }) {
       setNotice({
         kind: 'error',
         text: unavailable
-          ? `${e.message}. This usually happens inside in-app browsers — open fairwins.app in your device's default browser (Safari or Chrome) and run recovery again.`
+          ? `${e.message}. This usually happens inside in-app browsers — open ${appHost} in your device's default browser (Safari or Chrome) and run recovery again.`
           : e.message,
       })
       return
@@ -258,7 +261,7 @@ function RecoverAccountPanel({ deps = {}, defaultOpen = false }) {
         text: incompleteLock.note(e) ?? `Authorizing the new passkey failed: ${e.reason || e.shortMessage || e.message}`,
       })
     }
-  }, [target, signer, deps])
+  }, [target, signer, deps, appHost])
 
   // Wallet-session only: a passkey session manages controllers in the
   // Controllers panel instead; disconnected visitors must connect first.
@@ -279,9 +282,11 @@ function RecoverAccountPanel({ deps = {}, defaultOpen = false }) {
         <p className="section-description">
           Lost your passkeys? If this wallet was linked to your passkey account as a controller, it can
           authorize a new passkey — no FairWins involvement required.{' '}
-          <a href={RECOVERY_DOCS_URL} target="_blank" rel="noopener noreferrer">
-            Learn how account recovery works →
-          </a>
+          {recoveryDocsUrl && (
+            <a href={recoveryDocsUrl} target="_blank" rel="noopener noreferrer">
+              Learn how account recovery works →
+            </a>
+          )}
         </p>
         <button type="button" className="btn btn-primary recover-account-panel__start" onClick={openWizard}>
           Recover an account
@@ -312,15 +317,17 @@ function RecoverAccountPanel({ deps = {}, defaultOpen = false }) {
             {passkeyBlocked && (
               <p className="recover-step__warn" role="status">
                 ⚠ This browser can&apos;t create passkeys{capability?.reason ? ` (${capability.reason})` : ''}. You
-                can still verify ownership, but to finish you&apos;ll need to open fairwins.app in your
+                can still verify ownership, but to finish you&apos;ll need to open {appHost} in your
                 device&apos;s default browser (Safari or Chrome).
               </p>
             )}
-            <p className="recover-step__hint">
-              <a href={RECOVERY_DOCS_URL} target="_blank" rel="noopener noreferrer">
-                Learn how account recovery works →
-              </a>
-            </p>
+            {recoveryDocsUrl && (
+              <p className="recover-step__hint">
+                <a href={recoveryDocsUrl} target="_blank" rel="noopener noreferrer">
+                  Learn how account recovery works →
+                </a>
+              </p>
+            )}
             <div className="recover-step__actions">
               <button type="button" className="btn" onClick={closeWizard}>
                 Cancel
@@ -424,7 +431,7 @@ function RecoverAccountPanel({ deps = {}, defaultOpen = false }) {
             {passkeyBlocked && (
               <p className="recover-step__warn" role="status">
                 ⚠ This browser can&apos;t create passkeys{capability?.reason ? ` (${capability.reason})` : ''}.
-                Open fairwins.app in your device&apos;s default browser (Safari or Chrome) and run recovery
+                Open {appHost} in your device&apos;s default browser (Safari or Chrome) and run recovery
                 there to finish.
               </p>
             )}
