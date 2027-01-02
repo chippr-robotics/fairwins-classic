@@ -56,3 +56,14 @@ describe('upload probe', () => {
     await expect(probeIpfsUpload(entry, { fetchImpl })).resolves.toMatchObject({ code, refused })
   })
 })
+
+describe('the upload probe never follows a redirect', () => {
+  it.each([
+    ['a node', { url: 'https://n.example', apiType: 'node' }],
+    ['a pinning service', { url: 'https://p.example', apiType: 'pinning' }],
+  ])('%s: a redirect is an error, so the credential goes to no other address', async (_name, entry) => {
+    const fetchImpl = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ Version: '1' }) }))
+    await probeIpfsUpload(entry, { fetchImpl })
+    expect(fetchImpl.mock.calls[0][1].redirect).toBe('error')
+  })
+})

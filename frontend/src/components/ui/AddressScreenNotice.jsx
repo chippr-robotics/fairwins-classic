@@ -25,6 +25,7 @@ import { isValidAddress } from '../../lib/addressBook/addressBookStore'
 import { describeVerdict, VERDICTS } from '../../lib/screening/verdict'
 import ScreeningPill from './ScreeningPill'
 import ScreeningStatusBar from './ScreeningStatusBar'
+import { screeningProgressText } from './screeningRoster'
 
 const networkName = (chainId) => NETWORKS[chainId]?.name || `Chain ${chainId}`
 
@@ -36,7 +37,7 @@ export default function AddressScreenNotice({ address, chainId }) {
 
   const done = status === 'done' && result
   const flagged = done && result.verdict === VERDICTS.FLAGGED
-  const text = done ? describeVerdict(result, networkName) : 'Checking the sanctions and issuer freeze lists…'
+  const text = done ? describeVerdict(result, networkName) : screeningProgressText()
 
   return (
     <div

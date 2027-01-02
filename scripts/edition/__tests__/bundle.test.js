@@ -259,3 +259,9 @@ test("verification applies the same checks to a package", () => {
     assert.throws(() => verifyPackages({ ...options, rpc: "default" }), /EDITION\.json rpc/);
   });
 });
+
+test("the policy drops the gateway's challenge origin from every directive", () => {
+  // Turnstile guards the gateway, and an edition has none.
+  assert.ok(nginxConf.includes("https://challenges.cloudflare.com"), "the premise: the web policy names it");
+  assert.ok(!String(policy).includes("challenges.cloudflare.com"), policy);
+});

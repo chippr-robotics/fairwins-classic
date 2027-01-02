@@ -2,6 +2,7 @@
 // and MyMarketsModal so the same display logic and acceptance-URL format apply
 // everywhere.
 
+import { withBundleChain } from '../../config/bundle'
 import { isOpenChallengeMarket } from './wagerCardHelpers'
 import { recordTitle } from '../../lib/wagers/displayTitle'
 
@@ -65,5 +66,5 @@ export const getMarketUrl = (market, fallbackCreator = '') => {
     params.set('cid', market.ipfsCid)
   }
 
-  return `${window.location.origin}/friend-market/accept?${params.toString()}`
+  return withBundleChain(`${window.location.origin}/friend-market/accept?${params.toString()}`)
 }

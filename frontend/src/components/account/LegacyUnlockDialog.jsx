@@ -11,6 +11,7 @@ import { useCallback, useState } from 'react'
 import PropTypes from 'prop-types'
 import { useWallet } from '../../hooks/useWalletManagement'
 import { getNetwork } from '../../config/networks'
+import { otherWalletNetworkRefusal } from '../../config/bundle'
 import { unlockLegacyAccount } from '../../lib/recovery/legacyKeys'
 import ActionSheet from './ActionSheet'
 import './LegacyKeyRecoveryPanel.css'
@@ -25,6 +26,8 @@ export default function LegacyUnlockDialog({ open, entry, onClose, onUnlocked, d
 
   const isPasskey = entry?.protection === 'passkey'
   const networkName = getNetwork(chainId)?.name || 'this network'
+  // Spec 128: said on open, before a passphrase is asked for.
+  const refusal = otherWalletNetworkRefusal(chainId)
 
   const close = useCallback(() => {
     if (phase === 'unlocking') return
@@ -57,6 +60,19 @@ export default function LegacyUnlockDialog({ open, entry, onClose, onUnlocked, d
   }, [entry, passphrase, chainId, deps, onUnlocked])
 
   const busy = phase === 'unlocking'
+
+  if (refusal) {
+    return (
+      <ActionSheet open={open} onClose={close} title="Use this account" tier="ceremony">
+        <div className="recover-step">
+          <p role="alert" className="lkr-notice lkr-notice--error">{refusal}</p>
+          <div className="recover-step__actions">
+            <button type="button" className="btn" onClick={close}>Cancel</button>
+          </div>
+        </div>
+      </ActionSheet>
+    )
+  }
 
   return (
     <ActionSheet open={open} onClose={close} title="Use this account" closeDisabled={busy} tier="ceremony">
