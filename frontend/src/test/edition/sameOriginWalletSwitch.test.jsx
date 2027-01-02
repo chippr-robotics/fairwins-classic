@@ -357,6 +357,18 @@ describe('one network, one wallet request', () => {
   })
 })
 
+/**
+ * A passkey session makes `WalletContext` import these two lazily, and nothing in a test awaits
+ * that. Left in flight, the import finishes after `restoreBuild()` has dropped the tenant mock and
+ * puts the default tenant's configuration into the NEXT test's module cache, where a "same-origin"
+ * build of eleven networks stops at load. Importing the same specifiers joins the pending load.
+ */
+async function passkeyImportsSettled() {
+  await act(async () => {
+    await Promise.all([import('../../lib/passkey/prfKeys'), import('../../lib/passkey/credentials')])
+  })
+}
+
 describe('a passkey session has no wallet to hand a host to', () => {
   it.each([
     ['id', { id: 'fairwinsPasskey' }],
@@ -370,6 +382,7 @@ describe('a passkey session has no wallet to hand a host to', () => {
     expect(h.switchChain.mock.calls).toEqual([[{ chainId: 61 }]])
     expect(h.switchChainAsync.mock.calls).toEqual([[{ chainId: 61 }]])
     expect(screen.queryByText(SAID)).toBeNull()
+    await passkeyImportsSettled()
   })
 
   it('a wallet session is still told beside the offer', async () => {
