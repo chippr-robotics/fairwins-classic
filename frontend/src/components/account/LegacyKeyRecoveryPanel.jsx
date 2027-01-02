@@ -16,7 +16,7 @@
  * save the account to their address book so it is usable across the platform.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { isAddress } from 'viem'
 import { formatUnits } from '../../lib/evm/units'
@@ -128,7 +128,8 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
   // Transfer working state.
   const [destInput, setDestInput] = useState('')
   const [destResolved, setDestResolved] = useState('')
-  const [quote, setQuote] = useState(null)
+  const [checked, setChecked] = useState(null) // { quote, account, to, chainId } — what was asked, and the answer
+  const checkId = useRef(0) // the newest balance check; an older one's answer is dropped
   const [outcomes, setOutcomes] = useState(null)
 
   // Unlock (stored-key → move funds later).
@@ -161,11 +162,21 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
   }, [])
 
   const destTarget = useMemo(() => {
-    const r = (destResolved || '').trim()
-    if (isAddress(r)) return r
+    // A typed address is itself. The resolved one can still be the previous entry's for a moment.
     const i = destInput.trim()
-    return isAddress(i) ? i : ''
+    if (isAddress(i)) return i
+    const r = (destResolved || '').trim()
+    return isAddress(r) ? r : ''
   }, [destResolved, destInput])
+
+  // The fee shown is for one account, destination and network, so it stops standing when any changes.
+  const quote =
+    checked &&
+    checked.account === active?.address &&
+    checked.to === destTarget &&
+    checked.chainId === chainId
+      ? checked.quote
+      : null
 
   const refreshStored = useCallback(() => setStored(vault.list()), [vault])
   useEffect(() => { refreshStored() }, [refreshStored])
@@ -185,7 +196,8 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
     setActive(null)
     setBookName('')
     setBookSaved(false)
-    setQuote(null)
+    setChecked(null)
+    checkId.current += 1
     setOutcomes(null)
     setUnlockEntry(null)
     setUnlockPass('')
@@ -291,7 +303,8 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
 
   const openTransfer = useCallback(() => {
     setNotice(null)
-    setQuote(null)
+    setChecked(null)
+    checkId.current += 1
     setOutcomes(null)
     const suggest = suggestedDest()
     setDestInput(suggest)
@@ -303,20 +316,22 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
     if (!active) return
     setNotice(null)
     setPhase('quoting')
+    const id = (checkId.current += 1)
     try {
-      // Pass the destination so the native-leg fee is estimated against it (a
-      // smart-account recipient needs more than the 21k EOA baseline).
+      // Pass the destination so every fee is estimated against it.
       const q = await quoteAllAssets({ kind: active.kind, secret: active.secret, chainId, client: deps.client, to: destTarget || undefined })
-      setQuote(q)
+      if (id !== checkId.current) return
+      setChecked({ quote: q, account: active.address, to: destTarget, chainId })
       setPhase('idle')
     } catch (e) {
+      if (id !== checkId.current) return
       setPhase('idle')
       setNotice({ kind: 'error', text: `Could not read balances on ${networkName}: ${e.reason || e.shortMessage || e.message}` })
     }
   }, [active, chainId, deps.client, networkName, destTarget])
 
   const doSweep = useCallback(async () => {
-    if (!active || !destTarget) return
+    if (!active || !destTarget || !quote) return
     setNotice(null)
     setPhase('sweeping')
     setOutcomes([])
@@ -327,6 +342,8 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
         to: destTarget,
         chainId,
         client: deps.client,
+        // What is on screen now is the limit on what gets signed.
+        quoted: quote,
         onProgress: (o) => setOutcomes((prev) => [...(prev || []), o]),
       })
       setOutcomes(results)
@@ -337,7 +354,7 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
       setPhase('idle')
       setNotice({ kind: 'error', text: `The transfer could not start: ${e.reason || e.shortMessage || e.message}` })
     }
-  }, [active, destTarget, chainId, deps.client])
+  }, [active, destTarget, chainId, deps.client, quote])
 
   const startTransferStored = useCallback((entry) => {
     resetWizard()
@@ -380,6 +397,15 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
   // Tokens present but no native to pay gas ⇒ nothing can be moved from here.
   const noNativeForGas = Boolean(quote && !quote.hasNative && quote.holdings.length > 0)
 
+  // Assets no fee could be worked out for. They are named, because the total leaves them out.
+  const noFee = quote?.hasNative ? quote.holdings.filter((h) => h.feeLimit == null) : []
+  const noFeeSymbols = noFee.map((h) => h.asset.symbol)
+  // Coin cannot refuse a transfer, so when it is on the list the network's answer is the cause.
+  const noFeeReason = noFee.some((h) => h.asset.kind === 'native')
+    ? 'The network did not give a usable answer.'
+    : 'The token may be refusing the transfer, or the network did not answer.'
+  const nothingHasAFee = Boolean(quote) && noFeeSymbols.length === quote.holdings.length
+
   const renderOutcomes = () =>
     outcomes && outcomes.length > 0 && (
       <ul className="lkr-outcomes" aria-label="Transfer results">
@@ -390,7 +416,7 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
               {o.status === 'sent'
                 ? '✓ sent'
                 : o.status === 'skipped'
-                  ? 'skipped'
+                  ? `skipped${o.error ? ` — ${o.error}` : ''}`
                   : o.status === 'uncertain'
                     ? o.error
                     : `failed${o.error ? ` — ${o.error}` : ''}`}
@@ -787,11 +813,23 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
                         <strong>{formatUnits(h.balance, h.asset.decimals ?? 18)}</strong>
                       </div>
                     ))}
-                    {quote.hasNative && (
-                      <div className="lkr-quote__fee">
-                        <span>Estimated network fee</span>
-                        <strong>≈ {formatUnits(quote.nativeGasReserve ?? 0n, nativeDecimals)} {nativeSymbol}</strong>
-                      </div>
+                    {quote.hasNative && !nothingHasAFee && (
+                      <>
+                        <div className="lkr-quote__fee">
+                          <span>Estimated network fee</span>
+                          <strong>≈ {formatUnits(quote.networkFee, nativeDecimals)} {nativeSymbol}</strong>
+                        </div>
+                        <div>
+                          <span>Network fee limit</span>
+                          <strong>{formatUnits(quote.networkFeeLimit, nativeDecimals)} {nativeSymbol}</strong>
+                        </div>
+                      </>
+                    )}
+                    {noFeeSymbols.length > 0 && (
+                      <p className="lkr-notice lkr-notice--warn">
+                        No network fee could be worked out for {noFeeSymbols.join(', ')}, so nothing will be sent for{' '}
+                        {noFeeSymbols.length === 1 ? 'it' : 'them'}. {noFeeReason} Check balances again.
+                      </p>
                     )}
                   </>
                 )}
@@ -806,7 +844,8 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
 
             <p className="recover-step__meta-line">
               Only platform-supported assets ({nativeSymbol} + supported tokens) are moved — collectibles/NFTs are
-              not. The legacy key pays the network fee from its {nativeSymbol}. Checked on {networkName}.
+              not. The legacy key pays the network fee from its {nativeSymbol}. An asset is not
+              sent if its fee rises above its share of the limit. Checked on {networkName}.
             </p>
 
             {renderOutcomes()}
@@ -820,7 +859,7 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={busy || !destTarget || !quote || quote.holdings.length === 0 || noNativeForGas}
+                  disabled={busy || !destTarget || !quote || quote.holdings.length === 0 || noNativeForGas || nothingHasAFee}
                   onClick={doSweep}
                 >
                   {phase === 'sweeping' ? 'Transferring…' : 'Transfer all'}

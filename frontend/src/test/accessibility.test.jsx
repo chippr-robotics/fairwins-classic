@@ -219,7 +219,7 @@ vi.mock('../hooks/usePolymarketMarket', () => ({
       slug: 'will-eth-flip-btc',
       question: 'Will ETH flip BTC?',
       conditionId: '0xc0ffee',
-      endDate: '2026-12-31T00:00:00Z',
+      endDate: new Date(Date.now() + 10 * 24 * 3600 * 1000).toISOString(),
       active: true,
       closed: false,
       outcomes: [{ name: 'Yes', price: 0.62 }, { name: 'No', price: 0.38 }],

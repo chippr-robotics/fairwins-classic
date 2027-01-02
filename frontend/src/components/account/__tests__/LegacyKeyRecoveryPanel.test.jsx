@@ -9,7 +9,7 @@
  * component's orchestration; their internals are covered in their own suites.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { axe } from 'vitest-axe'
 import { __resetRuntimeForTests } from '../../../lib/native/runtime'
@@ -75,6 +75,19 @@ vi.mock('../../../lib/recovery/legacyKeys', () => ({
 }))
 
 import LegacyKeyRecoveryPanel from '../LegacyKeyRecoveryPanel'
+
+/** A quote as the library answers it. `fee: null` is an asset the network gave no usable fee for. */
+const quoteOf = (...rows) => {
+  const holdings = rows.map(([symbol, balance, fee]) => ({
+    asset: { id: symbol, symbol, kind: symbol === 'MATIC' ? 'native' : 'erc20', decimals: symbol === 'USDC' ? 6 : 18 },
+    balance, fee, feeLimit: fee == null ? null : (fee * 3n) / 2n,
+  }))
+  return {
+    from: LEGACY_ADDR, holdings, hasNative: rows.some(([symbol]) => symbol === 'MATIC'),
+    networkFee: holdings.reduce((sum, h) => sum + (h.fee ?? 0n), 0n),
+    networkFeeLimit: holdings.reduce((sum, h) => sum + (h.feeLimit ?? 0n), 0n),
+  }
+}
 
 const LEGACY_ADDR = '0x' + 'f'.repeat(40)
 const DEST = mockWallet.address
@@ -241,15 +254,7 @@ describe('LegacyKeyRecoveryPanel', () => {
   it('moves all supported assets to the smart account and shows per-asset outcomes', async () => {
     const user = userEvent.setup()
     lib.encryptLegacySecret.mockResolvedValue({ v: 1, address: LEGACY_ADDR, importedAt: 1, ct: 'x' })
-    lib.quoteAllAssets.mockResolvedValue({
-      from: LEGACY_ADDR,
-      holdings: [
-        { asset: { id: 'usdc', symbol: 'USDC', decimals: 6 }, balance: 5_000_000n },
-        { asset: { id: 'native', symbol: 'MATIC', decimals: 18 }, balance: 10n ** 17n },
-      ],
-      nativeGasReserve: 1n,
-      hasNative: true,
-    })
+    lib.quoteAllAssets.mockResolvedValue(quoteOf(['USDC', 5_000_000n, 1n], ['MATIC', 10n ** 17n, 1n]))
     lib.sweepAllAssets.mockResolvedValue([
       { asset: { symbol: 'USDC' }, status: 'sent', txHash: '0x1' },
       { asset: { symbol: 'MATIC' }, status: 'sent', txHash: '0x2' },
@@ -270,15 +275,7 @@ describe('LegacyKeyRecoveryPanel', () => {
   it('keeps a partial failure visible instead of declaring success', async () => {
     const user = userEvent.setup()
     lib.encryptLegacySecret.mockResolvedValue({ v: 1, address: LEGACY_ADDR, importedAt: 1, ct: 'x' })
-    lib.quoteAllAssets.mockResolvedValue({
-      from: LEGACY_ADDR,
-      holdings: [
-        { asset: { id: 'usdc', symbol: 'USDC', decimals: 6 }, balance: 5_000_000n },
-        { asset: { id: 'native', symbol: 'MATIC', decimals: 18 }, balance: 10n ** 17n },
-      ],
-      nativeGasReserve: 1n,
-      hasNative: true,
-    })
+    lib.quoteAllAssets.mockResolvedValue(quoteOf(['USDC', 5_000_000n, 1n], ['MATIC', 10n ** 17n, 1n]))
     lib.sweepAllAssets.mockResolvedValue([
       { asset: { symbol: 'USDC' }, status: 'failed', error: 'reverted' },
       { asset: { symbol: 'MATIC' }, status: 'sent', txHash: '0x2' },
@@ -317,19 +314,125 @@ describe('LegacyKeyRecoveryPanel', () => {
   it('discloses the estimated network fee before signing', async () => {
     const user = userEvent.setup()
     lib.encryptLegacySecret.mockResolvedValue({ v: 1, address: LEGACY_ADDR, importedAt: 1, ct: 'x' })
-    lib.quoteAllAssets.mockResolvedValue({
-      from: LEGACY_ADDR,
-      holdings: [{ asset: { id: 'native', symbol: 'MATIC', decimals: 18 }, balance: 10n ** 18n }],
-      nativeGasReserve: 5n * 10n ** 16n, // 0.05 MATIC
-      nativeGasLimit: 25200n,
-      hasNative: true,
-    })
+    // 0.03 for the token and 0.02 for the coin: the total is shown, not the coin's fee alone.
+    const quoted = quoteOf(['USDC', 5_000_000n, 3n * 10n ** 16n], ['MATIC', 10n ** 18n, 2n * 10n ** 16n])
+    lib.quoteAllAssets.mockResolvedValue(quoted)
+    lib.sweepAllAssets.mockResolvedValue([])
     renderPanel()
     await importToSaved(user)
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Move funds' }))
     await user.click(screen.getByRole('button', { name: 'Check balances' }))
     expect(await screen.findByText(/Estimated network fee/i)).toBeInTheDocument()
     expect(screen.getByText(/≈ 0.05 MATIC/)).toBeInTheDocument()
+    expect(screen.getByText('Network fee limit').nextSibling).toHaveTextContent('0.075 MATIC')
+
+    // And what was shown is what the sweep is held to.
+    await user.click(screen.getByRole('button', { name: 'Transfer all' }))
+    await waitFor(() => expect(lib.sweepAllAssets).toHaveBeenCalledWith(expect.objectContaining({ quoted })))
+  })
+
+  let panel
+  const checkBalances = async (user) => {
+    lib.encryptLegacySecret.mockResolvedValue({ v: 1, address: LEGACY_ADDR, importedAt: 1, ct: 'x' })
+    panel = renderPanel()
+    await importToSaved(user)
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Move funds' }))
+    await user.click(screen.getByRole('button', { name: 'Check balances' }))
+  }
+
+  it('names an asset with no usable fee, and still offers the rest', async () => {
+    lib.quoteAllAssets.mockResolvedValue(quoteOf(['USDC', 5_000_000n, null], ['MATIC', 10n ** 18n, 2n * 10n ** 16n]))
+    await checkBalances(userEvent.setup())
+    expect(await screen.findByText(/No network fee could be worked out for USDC, so nothing will be sent for it\. The token may be refusing the transfer, or the network did not answer\. Check balances again\./)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Transfer all' })).toBeEnabled()
+  })
+
+  it('shows no fee figure and offers no transfer when the network gave no fee at all', async () => {
+    lib.quoteAllAssets.mockResolvedValue(quoteOf(['USDC', 5_000_000n, null], ['MATIC', 10n ** 18n, null]))
+    await checkBalances(userEvent.setup())
+    expect(await screen.findByText(/worked out for USDC, MATIC, so nothing will be sent for them\. The network did not give a usable answer\./)).toBeInTheDocument()
+    expect(screen.queryByText('Estimated network fee')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Transfer all' })).toBeDisabled()
+  })
+
+  it('withdraws the quote when the destination changes', async () => {
+    const user = userEvent.setup()
+    lib.quoteAllAssets.mockResolvedValue(quoteOf(['MATIC', 10n ** 18n, 2n * 10n ** 16n]))
+    await checkBalances(user)
+    expect(await screen.findByText('Network fee limit')).toBeInTheDocument()
+
+    const destination = screen.getByLabelText('Destination smart account')
+    await user.clear(destination)
+    await user.type(destination, '0x' + 'e'.repeat(40))
+    expect(screen.queryByText('Network fee limit')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Transfer all' })).toBeDisabled()
+  })
+
+  it('withdraws the quote when the network changes, until balances are checked again', async () => {
+    const user = userEvent.setup()
+    lib.quoteAllAssets.mockResolvedValue(quoteOf(['MATIC', 10n ** 18n, 2n * 10n ** 16n]))
+    const chainId = mockWallet.chainId
+    try {
+      await checkBalances(user)
+      expect(await screen.findByText('Network fee limit')).toBeInTheDocument()
+
+      mockWallet.chainId = 1
+      panel.rerender(<LegacyKeyRecoveryPanel />)
+      expect(screen.queryByText('Network fee limit')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Transfer all' })).toBeDisabled()
+
+      await user.click(screen.getByRole('button', { name: 'Check balances' }))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Transfer all' })).toBeEnabled())
+    } finally {
+      mockWallet.chainId = chainId
+    }
+  })
+
+  describe('a balance check still running when another account is opened', () => {
+    const OTHER = '0x' + 'a'.repeat(40)
+    const quoted = quoteOf(['MATIC', 10n ** 18n, 2n * 10n ** 16n])
+
+    /** Check `LEGACY_ADDR`, close the sheet before the answer, and open the other account's sheet. */
+    const openOther = async (user) => {
+      lib.store.set(OTHER, { address: OTHER, kind: 'privateKey', protection: 'passkey', importedAt: 2 })
+      lib.decryptLegacySecretWithPasskey.mockResolvedValue('0xother')
+      let late
+      lib.quoteAllAssets.mockImplementationOnce(() => new Promise((resolve, reject) => { late = { resolve, reject } }))
+      await checkBalances(user)
+      await user.click(screen.getByRole('button', { name: 'Do this later' }))
+      const row = within(screen.getByRole('list', { name: /Recovered legacy keys/ })).getAllByRole('listitem')[0]
+      await user.click(within(row).getByRole('button', { name: 'Move funds' }))
+      await user.click(screen.getByRole('button', { name: 'Unlock with biometrics' }))
+      await screen.findByRole('button', { name: 'Check balances' })
+      return late
+    }
+
+    it('is not shown as the other account’s', async () => {
+      const late = await openOther(userEvent.setup())
+      await act(async () => late.resolve(quoted))
+      expect(screen.queryByText('Network fee limit')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Transfer all' })).toBeDisabled()
+    })
+
+    it('does not replace the other account’s own quote, or report its failure there', async () => {
+      const user = userEvent.setup()
+      const late = await openOther(user)
+      lib.quoteAllAssets.mockResolvedValue(quoted)
+      await user.click(screen.getByRole('button', { name: 'Check balances' }))
+      expect(await screen.findByText('Network fee limit')).toBeInTheDocument()
+      await act(async () => late.reject(new Error('too late')))
+      expect(screen.queryByText(/too late/)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Transfer all' })).toBeEnabled()
+    })
+  })
+
+  it('says why an asset was skipped', async () => {
+    const user = userEvent.setup()
+    lib.quoteAllAssets.mockResolvedValue(quoteOf(['MATIC', 5n, 2n]))
+    lib.sweepAllAssets.mockResolvedValue([{ asset: { symbol: 'MATIC' }, status: 'skipped', error: 'Not enough to cover the network fee.' }])
+    await checkBalances(user)
+    await user.click(await screen.findByRole('button', { name: 'Transfer all' }))
+    expect(await screen.findByText('skipped — Not enough to cover the network fee.')).toBeInTheDocument()
   })
 
   it('unlocks a stored key before moving funds', async () => {

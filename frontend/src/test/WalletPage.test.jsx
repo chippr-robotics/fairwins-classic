@@ -12,6 +12,13 @@ import { LEGAL_LINKS } from '../constants/legalLinks'
 
 const registerKeyNow = vi.fn()
 
+// Whether this build offers wagers (a tenant feature). Everything else answers as configured.
+const tenant = vi.hoisted(() => ({ wagers: true }))
+vi.mock('../config/tenant', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, isFeatureEnabled: (id) => (id === 'wagers' ? tenant.wagers : actual.isFeatureEnabled(id)) }
+})
+
 // Stub heavy children that are irrelevant to the entry-point contract.
 vi.mock('../components/fairwins/TradePanel', () => ({
   default: () => <div data-testid="trade-panel" />,
@@ -514,5 +521,32 @@ describe('WalletPage — creating a first encryption key', () => {
     fireEvent.click(await screen.findByRole('button', { name: /register encryption key/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/already has an encryption key/i)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('WalletPage — what the encryption key card says it is for', () => {
+  const card = () => {
+    renderPage(connectedWalletContext, '/wallet?tab=security#encryption-key')
+    const heading = screen.getByRole('button', { name: /^encryption key(?! phrase)/i })
+    return document.getElementById(heading.getAttribute('aria-controls'))
+  }
+
+  it('names encrypted wagers where wagers are offered', () => {
+    expect(card()).toHaveTextContent(
+      'Your encryption key allows you to send and receive encrypted wagers. It is derived from your wallet signature and registered on-chain.'
+    )
+  })
+
+  it('names no wager where none is offered', () => {
+    tenant.wagers = false
+    try {
+      const body = card()
+      expect(body).toHaveTextContent(
+        'Your encryption key lets data be encrypted so that only you can open it. It is derived from your wallet signature and registered on-chain.'
+      )
+      expect(body.textContent).not.toMatch(/wager/i)
+    } finally {
+      tenant.wagers = true
+    }
   })
 })

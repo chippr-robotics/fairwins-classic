@@ -27,6 +27,17 @@ const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 const CSS_VAR = /^--[a-z][a-z0-9-]*$/;
 const DOMAIN_PATTERN = /^[a-z0-9.-]+$/;
 
+/** Whether `value` is a string the URL parser accepts as an https URL with a host. */
+function isHttpsUrl(value) {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 const LIFECYCLES = ["draft", "live", "suspended", "retired"];
 const CONTRACT_MODES = ["shared", "dedicated"];
 
@@ -130,8 +141,13 @@ function validateManifest(id, manifest, knownFeatures) {
         }
       }
     }
-    if (typeof identity.appUrl !== "string" || !identity.appUrl.startsWith("https://")) {
+    // The app parses these (`new URL(appUrl).host`, `${docsUrl}/user-guide/…`), so a value that
+    // only starts with https:// is not enough: "https://" and "https://a:99999" throw at render.
+    if (!isHttpsUrl(identity.appUrl)) {
       err("identity.appUrl must be an https:// URL");
+    }
+    if (identity.docsUrl != null && (!isHttpsUrl(identity.docsUrl) || identity.docsUrl.endsWith("/"))) {
+      err("identity.docsUrl must be an https:// URL with no trailing slash");
     }
   }
 

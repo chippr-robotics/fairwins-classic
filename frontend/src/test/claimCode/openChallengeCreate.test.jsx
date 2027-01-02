@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { FUTURE_END_DATE } from '../fixtures/polymarket'
 
 // Spec 064: stub the stake-asset data hook so this provider-light test stays isolated.
 vi.mock('../../hooks/useSelectableAssets', async () => await import('../helpers/selectableAssetsMock'))
@@ -173,7 +174,7 @@ describe('Oracle open challenges — create-hook foundations (spec 041)', () => 
         question: 'Will ETH flip BTC?',
         outcomes: ['Yes', 'No'],
         creatorSide: 0,
-        endDate: '2026-12-31T00:00:00Z',
+        endDate: FUTURE_END_DATE,
         slug: 'will-eth-flip-btc',
       },
     }

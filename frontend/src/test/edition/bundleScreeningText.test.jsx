@@ -58,6 +58,7 @@ describe('screening words', () => {
     const { progress, explainer, link } = await words(DEFAULT, 137)
     expect(progress).toBe('Checking the sanctions and issuer freeze lists…')
     expect(explainer).toContain('the Chainalysis sanctions oracle and the USDC / USDT issuer freeze')
-    expect(link).toHaveAttribute('href', 'https://docs.fairwins.app/user-guide/address-book/')
+    // The link is the tenant manifest's docs address (platform #1824), in the manifest's own spelling.
+    expect(link).toHaveAttribute('href', 'https://docs.FairWins.app/user-guide/address-book/')
   })
 })
