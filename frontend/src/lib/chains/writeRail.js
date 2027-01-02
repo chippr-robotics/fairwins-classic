@@ -41,6 +41,7 @@
  */
 
 import { NETWORKS } from '../../config/networks'
+import { otherNetworkRefusal, otherWalletNetworkRefusal } from '../../config/bundle'
 import { getPasskeySupport } from '../../config/passkeySupport'
 
 export const RAILS = Object.freeze({
@@ -90,7 +91,13 @@ export function resolveWriteRail({
     return {
       rail: RAILS.NONE,
       available: false,
-      reason: `FairWins is not configured for ${where}, so nothing can be sent there.`,
+      // Spec 128: a single-network bundle names its sibling network, and blames the wallet only
+      // where the caller said the wallet is there.
+      reason:
+        (chainId != null && Number(walletChainId) === Number(chainId)
+          ? otherWalletNetworkRefusal(chainId)
+          : otherNetworkRefusal(chainId, 'This action')) ??
+        `FairWins is not configured for ${where}, so nothing can be sent there.`,
       reachability: REACHABILITY.UNREACHABLE,
     }
   }
