@@ -14,6 +14,7 @@ const SERVES = 'This app serves only Ethereum Classic.'
 const USE = 'Use the app for Ethereum Classic Mordor.'
 const ON_MORDOR = `Your wallet is on Ethereum Classic Mordor. ${SERVES.slice(0, -1)}, so nothing has been signed. Switch your wallet to Ethereum Classic.`
 const UNNAMED = /does not say which network it is for/
+const UNREADABLE = 'This transaction names a network this app cannot read, so nothing has been sent.'
 const TYPES = { Ping: [{ name: 'n', type: 'uint256' }] }
 const domain = (chainId) => ({ name: 'T', version: '1', chainId, verifyingContract: TO })
 
@@ -99,6 +100,13 @@ describe('the signer WalletProvider hands out', () => {
     expect(signedAnything()).toEqual([])
   })
 
+  it('sends nothing for a chain id it cannot read', async () => {
+    const sink = await wallet()
+    const said = 'This signature names a network this app cannot read, so nothing has been sent.'
+    await expect(sink.wallet.signer.sendTransaction({ to: TO, value: 1n, chainId: 'eip155:63' })).rejects.toThrow(said)
+    expect(signedAnything()).toEqual([])
+  })
+
   it('passes both for Ethereum Classic', async () => {
     const sink = await wallet()
     await sink.wallet.signer.sendTransaction({ to: TO, value: 1n, chainId: 61 })
@@ -178,6 +186,18 @@ describe('sendCalls', () => {
   it.each([
     ['a browser wallet', { id: 'injected' }],
     ['a passkey session', { id: 'fairwinsPasskey' }],
+  ])('refuses a batch for a chain id it cannot read: %s', async (_, connector) => {
+    const sink = await wallet({ connector })
+    const { sendPasskeyBatch } = await import('../../lib/passkey/sendBatch')
+    sendPasskeyBatch.mockClear()
+    await expect(sink.wallet.sendCalls(CALLS, { chainId: 'eip155:63' })).rejects.toThrow(UNREADABLE)
+    expect(sendPasskeyBatch).not.toHaveBeenCalled()
+    expect(signedAnything()).toEqual([])
+  })
+
+  it.each([
+    ['a browser wallet', { id: 'injected' }],
+    ['a passkey session', { id: 'fairwinsPasskey' }],
   ])('refuses while the session is on Mordor: %s', async (_, connector) => {
     const sink = await wallet({ app: 63, connector })
     const { sendPasskeyBatch } = await import('../../lib/passkey/sendBatch')
@@ -240,6 +260,18 @@ describe('a key this app holds', () => {
     )
     expect(node.sent).toEqual([])
   })
+
+  it.each(['eip155:63', 'mordor', 61.5, NaN, ''])('is not sent a transaction whose chain id is %j', async (chainId) => {
+    const node = nodeClient('0x3d')
+    await expect((await unlocked(node)).sendTransaction({ to: TO, value: 1n, chainId })).rejects.toThrow(UNREADABLE)
+    expect(node.request).not.toHaveBeenCalled()
+  })
+
+  it.each([61, 61n, '61', '0x3d', null])('sends for its own network when the chain id is %s', async (chainId) => {
+    const node = nodeClient('0x3d')
+    await (await unlocked(node)).sendTransaction({ to: TO, value: 1n, chainId })
+    expect(parseTransaction(node.sent[0]).chainId).toBe(61)
+  })
 })
 
 describe('a hardware account', () => {
@@ -274,6 +306,22 @@ describe('a hardware account', () => {
       `This transaction is for Ethereum Classic Mordor. ${SERVES} ${USE}`,
     )
     expect(session.signTransaction).not.toHaveBeenCalled()
+  })
+
+  it.each(['eip155:63', 'mordor', 61.5, NaN, ''])('is not asked for a transaction whose chain id is %j', async (chainId) => {
+    const client = { chain: { id: 61 }, prepareTransactionRequest: vi.fn() }
+    const { session, signer } = await device({ chainId: 61, client })
+    await expect(signer.sendTransaction({ to: TO, chainId })).rejects.toThrow(UNREADABLE)
+    expect(client.prepareTransactionRequest).not.toHaveBeenCalled()
+    expect(session.signTransaction).not.toHaveBeenCalled()
+  })
+
+  it.each([61, 61n, '61', '0x3d', null])('is asked when the chain id is its own: %s', async (chainId) => {
+    const prepared = { type: 'legacy', to: TO, nonce: 0, gas: 21000n, gasPrice: 1n, chainId: 61 }
+    const client = { chain: { id: 61 }, prepareTransactionRequest: vi.fn(async () => prepared) }
+    const { session, signer } = await device({ chainId: 61, client })
+    session.signTransaction.mockRejectedValue(new Error('reached the device'))
+    await expect(signer.sendTransaction({ to: TO, chainId })).rejects.toThrow('reached the device')
   })
 
   // What the operations console does with a device session when the wallet moves.

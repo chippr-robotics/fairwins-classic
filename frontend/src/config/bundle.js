@@ -65,6 +65,21 @@ export function otherNetworkRefusal(chainId, subject = 'This request') {
   )
 }
 
+/**
+ * Why a transaction that names `chainId` is not sent here, or `null`.
+ *
+ * A named network is never re-aimed, and that includes a name nobody here can read: an id that is
+ * present and is not the bundle's is refused, whether it names a network or is not a number at all.
+ */
+export function namedNetworkRefusal(chainId, subject = 'This transaction') {
+  const own = bundleNetworkId()
+  if (own === null || chainId == null || Number(chainId) === own) return null
+  return (
+    otherNetworkRefusal(chainId, subject) ??
+    `${subject} names a network this app cannot read, so nothing has been sent.`
+  )
+}
+
 /** The same for a wallet that is connected on another network, or `null`. */
 export function otherWalletNetworkRefusal(chainId) {
   if (!isOutsideBundle(chainId)) return null

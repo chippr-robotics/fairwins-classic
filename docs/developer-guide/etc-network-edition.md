@@ -53,8 +53,8 @@ comes from `config/bundle.js#otherNetworkRefusal`.
 | Wallet transaction or typed data, and `sendCalls` | `lib/network/bundleSigner.js`, `contexts/WalletContext.jsx` |
 | Opening a recovered or hardware account | `lib/recovery/legacyKeys.js`, `lib/hardware/connectAccount.js`, `lib/chains/localKeySigner.js` |
 | What a recovered key, a challenge code or a device signs | `bundleAccount` in `lib/network/bundleSigner.js`, `lib/hardware/hardwareSigner.js` |
-| A transaction handed to a recovered key or a device that names another network | `sendTransaction` in `lib/chains/localKeySigner.js` and `lib/hardware/hardwareSigner.js` |
-| An API key or an assistant session (typed data that names no network) | `signedNetworkRefusal` in `lib/network/bundleSigner.js`; neither is offered, because the assistant surface needs a gateway |
+| A transaction that names another network, or a chain id that is not a number | `namedNetworkRefusal` in `config/bundle.js`, asked by `sendTransaction` in `lib/network/bundleSigner.js`, `lib/chains/localKeySigner.js` and `lib/hardware/hardwareSigner.js`, and by `sendCalls` |
+| An API key or an assistant session (typed data that names no network) | `signedNetworkRefusal` in `lib/network/bundleSigner.js`, asked by all four signers: wallet, held key, device and passkey (`lib/passkey/intentSigner.js`). A release bundle offers neither control: the build script passes no relayer URL and the manifest has no `assistant-byok`. A classic build given `VITE_RELAYER_URL` by hand offers the assistant and still signs no grant |
 | Pasted vault address with a network prefix, known to the app or not | `hooks/useCustodyVaults.js` |
 | Vault creation or deployment | `lib/custody/vaultDeployment.js#buildDeploymentPlan`, `lib/custody/safeVault.js#buildCreateVaultCalldata` |
 | Signed-message document | `components/custody/VerifyMessageForm.jsx` (not adopted; the offline check still runs) |

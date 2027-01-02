@@ -7,7 +7,7 @@
  *
  * In every other build a signer and an account are returned untouched.
  */
-import { bundleNetworkId, otherNetworkRefusal, otherWalletNetworkRefusal } from '../../config/bundle'
+import { bundleNetworkId, namedNetworkRefusal, otherNetworkRefusal, otherWalletNetworkRefusal } from '../../config/bundle'
 
 /**
  * Why a payload naming `chainId` may not be signed here, or `null`.
@@ -45,7 +45,7 @@ export function bundleSigner(signer, walletChainId) {
       return signer.signTypedData(domain, types, value)
     },
     async sendTransaction(tx) {
-      const named = otherNetworkRefusal(tx?.chainId, 'This signature')
+      const named = namedNetworkRefusal(tx?.chainId, 'This signature')
       if (named) throw new Error(named)
       assertWallet(walletChainId())
       // `walletChainId` is the app's record and can lag the wallet. A signer built for a chain is

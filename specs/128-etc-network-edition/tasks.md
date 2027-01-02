@@ -252,6 +252,9 @@ Owner: `satchel`. Added 2027-01-01 on the owner's two decisions.
 - [x] T082 Second review: a recovered key and a device refuse a transaction that names another
   network by name; a save that leaves a hidden address-book row out keeps it; an API key or
   assistant session is neither offered nor signed (`unboundGrants.test.jsx`).
+- [x] T083 Third review: a passkey account's typed-data signer asks the same question as the other
+  three before the account is read or the member prompted; a transaction or batch whose chain id
+  is not a number is refused by every signer (`namedNetworkRefusal`).
 
 ## Phase 6: Slice 5 — end-to-end (matrix rows; SC-001 to SC-006)
 

@@ -22,6 +22,7 @@
 
 import { encodeAbiParameters, hashMessage, parseAbiParameters } from 'viem'
 import { hashTypedDataLike } from '../evm/typedData'
+import { signedNetworkRefusal } from '../network/bundleSigner'
 import { INTENT_ACTIONS } from '../relay/intentTypes'
 import { getAssertion } from './credentials'
 import { ACCOUNT_ABI, defaultPublicClient } from './smartAccount'
@@ -128,6 +129,10 @@ export function passkeyIntentSigner({ chainId, address, credentialId, ownerIndex
 
     /** ethers-Signer-compatible signTypedData — returns the ERC-1271 envelope bytes. */
     async signTypedData(domain, types, message) {
+      // Spec 128: asked of the payload, before the account is read or the member prompted. The
+      // envelope binds the account's network; it says nothing about the one the payload names.
+      const refusal = signedNetworkRefusal(domain?.chainId)
+      if (refusal) throw new Error(refusal)
       // `hashTypedDataLike` infers the primary type the way ethers did. viem's `hashTypedData`
       // demands one, and `Object.keys(types)[0]` would be a guess that can hash against a SUB-type
       // — a valid signature over the wrong structure, which nothing downstream could detect.
