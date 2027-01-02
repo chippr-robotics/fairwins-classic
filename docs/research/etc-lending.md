@@ -456,11 +456,11 @@ All read on 2027-01-01. "Opened" means the page was read; "search summary" means
 result's summary was read because the host could not be opened.
 
 Repository files (opened):
-- `/home/user/fairwins-classic/specs/128-etc-network-edition/spec.md` (FR-011, FR-017)
-- `/home/user/fairwins-classic/specs/128-etc-network-edition/research.md` (R7, R8, R10)
-- `/home/user/fairwins-classic/deployments/hashperp-create2.json`, `deployments/etc-chain61-v2.json`
-- `/home/user/fairwins-classic/scripts/deploy/deploy-account-stack.js`
-- `/home/user/fairwins-classic/frontend/src/config/networks.js`
+- `specs/128-etc-network-edition/spec.md` (FR-011, FR-017)
+- `specs/128-etc-network-edition/research.md` (R7, R8, R10)
+- `deployments/hashperp-create2.json`, `deployments/etc-chain61-v2.json`
+- `scripts/deploy/deploy-account-stack.js`
+- `frontend/src/config/networks.js`
 
 Opened on GitHub:
 - https://github.com/ethereumclassic/ECIPs/blob/master/_specs/ecip-1104.md

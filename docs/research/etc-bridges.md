@@ -452,11 +452,11 @@ All read on 2027-01-01. "Opened" means the page was read; "search summary" means
 result's summary was read because the host could not be opened.
 
 Repository files (opened):
-- `/home/user/fairwins-classic/specs/128-etc-network-edition/spec.md` (FR-002, FR-010, FR-011, FR-012, FR-017)
-- `/home/user/fairwins-classic/specs/128-etc-network-edition/research.md` (R7, R10)
-- `/home/user/fairwins-classic/frontend/src/config/networks.js`, `contracts.js` (USC, WETC, ETCswap V3 addresses on 61)
-- `/home/user/fairwins-classic/deployments/hashperp-create2.json`, `deployments/etc-chain61-v2.json`
-- `/home/user/fairwins-classic/scripts/deploy/deploy-account-stack.js`, `scripts/ops/verify-passkey-support.js`
+- `specs/128-etc-network-edition/spec.md` (FR-002, FR-010, FR-011, FR-012, FR-017)
+- `specs/128-etc-network-edition/research.md` (R7, R10)
+- `frontend/src/config/networks.js`, `contracts.js` (USC, WETC, ETCswap V3 addresses on 61)
+- `deployments/hashperp-create2.json`, `deployments/etc-chain61-v2.json`
+- `scripts/deploy/deploy-account-stack.js`, `scripts/ops/verify-passkey-support.js`
 
 ECIPs (opened, GitHub):
 - https://github.com/ethereumclassic/ECIPs/blob/master/_specs/ecip-1100.md
