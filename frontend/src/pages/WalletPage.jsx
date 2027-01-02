@@ -42,6 +42,8 @@ import NetworkPanel from '../components/account/NetworkPanel'
 import RecoveryCodesPanel from '../components/account/RecoveryCodesPanel'
 import TaxReportsPanel from '../components/wallet/TaxReportsPanel'
 import SectionIconNav from '../components/nav/SectionIconNav'
+import { firstKeyWarning } from '../components/account/firstKeyCopy'
+import { isFeatureEnabled } from '../config/tenant'
 import {
   groupForTab,
   isNavItemEnabledForTenant,
@@ -187,6 +189,8 @@ function WalletPage() {
   // the `assistant` tenant feature, and a tab reachable by URL on a tenant with no assistant would
   // offer controls for a thing that does not exist there.
   const assistantEnabled = isNavItemEnabledForTenant('assistant')
+  // The Recovery key card may name wagers only where the app offers them (B-109).
+  const wagersEnabled = isNavItemEnabledForTenant('wagers')
   const {
     isStandalone: pwaStandalone,
     canPrompt: pwaCanPrompt,
@@ -573,7 +577,9 @@ function WalletPage() {
                         badgeTone="warn"
                       >
                         <p className="section-description">
-                          Your encryption key allows you to send and receive encrypted wagers.
+                          {wagersEnabled
+                            ? 'Your encryption key allows you to send and receive encrypted wagers.'
+                            : 'Your encryption key lets data be encrypted so that only you can open it.'}
                           {!passkeyGap && ` It is derived from your ${isPasskey ? 'passkey' : 'wallet signature'} and registered on-chain.`}
                         </p>
 
@@ -629,9 +635,7 @@ function WalletPage() {
                           </p>
                           <FirstKeyDoubt doubt={confirmFirstKey?.doubt} />
                           <p>
-                            If you have used Bitcoin, backup or private wagers with this account before, restore your
-                            key under Encryption key phrase, or go back to that device or browser. A new key opens a different, empty Bitcoin wallet and cannot
-                            read your earlier data.
+                            {firstKeyWarning({ bitcoin: isFeatureEnabled('bitcoin'), wagers: wagersEnabled })}
                           </p>
                           <div className="key-actions">
                             <button type="button" className="key-action-btn secondary" onClick={() => setConfirmFirstKey(null)}>

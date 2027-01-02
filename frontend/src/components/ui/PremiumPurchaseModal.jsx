@@ -5,6 +5,7 @@ import { useWeb3 } from '../../hooks/useWeb3'
 import { useNotification } from '../../hooks/useUI'
 import { useTierPrices } from '../../hooks/useTierPrices'
 import { useEncryption } from '../../hooks/useEncryption'
+import { isNavItemEnabledForTenant } from '../../config/appNav'
 import { recordRolePurchase } from '../../utils/roleStorage'
 import { getUserTierOnChain, buildMembershipPurchaseCalls, checkApprovalNeededForAddress } from '../../utils/blockchainService'
 import { useEffectiveAccount } from '../../hooks/useEffectiveAccount'
@@ -1317,7 +1318,11 @@ function PremiumPurchaseModal({ isOpen = true, onClose, action }) {
                     )}
                     {keyRegStatus === 'success' && (
                       <div className="ppm-info-card ppm-key-reg-success">
-                        <span>Encryption key registered &mdash; you can send and receive private wagers.</span>
+                        <span>
+                          {isNavItemEnabledForTenant('wagers')
+                            ? 'Encryption key registered \u2014 you can send and receive private wagers.'
+                            : 'Encryption key registered.'}
+                        </span>
                       </div>
                     )}
                     {keyRegStatus === 'skipped' && (
