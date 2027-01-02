@@ -16,9 +16,9 @@
  * alone, synchronously, with no network read. An available surface whose read then fails shows its
  * own unreadable state; it does not disappear, and an RPC timeout never removes a menu item.
  *
- * Sub-surfaces (`funding-pools`, `membership`, `wrap`, `backup`, `passkey-signup`) are rows of
- * their own, because a parent that is available does not imply them: Ethereum Classic has the
- * Recovery section and no backup registry.
+ * Sub-surfaces (`funding-pools`, `membership`, `wrap`, `backup`, `passkey-signup`,
+ * `passkey-recovery`) are rows of their own, because a parent that is available does not imply
+ * them: Ethereum Classic has the Recovery section and no backup registry.
  */
 import { NETWORKS, cohortChainIds, getCurrentChainId, membershipChainId, miniAppChainId } from './networks'
 import { getContractAddressForChain } from './contracts'
@@ -117,6 +117,8 @@ export const SURFACE_NEEDS = Object.freeze({
   'node-console': { feature: 'node-console', needs: [when(isSameOriginDefault)] },
   // A passkey can always SIGN IN. Creating an account needs a bundler on the network.
   'passkey-signup': { feature: null, needs: [when(isPasskeySupported)] },
+  // Adding a passkey as an owner is only worth its fee where that passkey can then send.
+  'passkey-recovery': { feature: 'recovery', needs: [when(isPasskeySupported)] },
 })
 
 /** Mini-app packages are IPFS content, and these are mini-apps. */

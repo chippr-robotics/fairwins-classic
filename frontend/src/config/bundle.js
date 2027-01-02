@@ -89,3 +89,11 @@ export function otherWalletNetworkRefusal(chainId) {
     `been signed. Switch your wallet to ${own}.`
   )
 }
+
+/**
+ * The host that served this page, or `null` outside a single-network bundle. A node serves the
+ * bundle from its own address, so the manifest's `appUrl` is not where this copy of the app is.
+ */
+export function servedHost() {
+  return bundleNetworkId() === null ? null : window.location.host
+}

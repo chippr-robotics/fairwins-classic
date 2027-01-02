@@ -58,6 +58,7 @@ An id with no row throws. "Unknown" must not read as "available".
 | `assistant-byok` | `assistant` enabled | not in the edition | not in the edition |
 | `node-console` | the build reads the chain from the origin that served it (`same-origin`, spec 129) | in a copy a node serves | in a copy a node serves |
 | `passkey-signup` | `isPasskeySupported(chain)` | absent | absent |
+| `passkey-recovery` (under `recovery`) | `isPasskeySupported(chain)` | absent | absent |
 
 "Available" in the two right-hand columns assumes the `classic` manifest enables the feature.
 

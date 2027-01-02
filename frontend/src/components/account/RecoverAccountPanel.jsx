@@ -25,6 +25,7 @@ import { getAddress } from '../../lib/evm/address'
 import { useWallet } from '../../hooks/useWalletManagement'
 import { getNetwork } from '../../config/networks'
 import { tenantBrand } from '../../config/tenant'
+import { servedHost } from '../../config/bundle'
 import {
   createCredential,
   rememberCredential,
@@ -66,7 +67,7 @@ const STEP_TITLES = {
 function RecoverAccountPanel({ deps = {}, defaultOpen = false }) {
   // The app's own host and docs are tenant identity (spec 072), never literals.
   const { appUrl, docsUrl } = tenantBrand()
-  const appHost = new URL(appUrl).host
+  const appHost = servedHost() ?? new URL(appUrl).host
   // User-facing guide for how passkey account recovery via a linked wallet works.
   const recoveryDocsUrl = docsUrl ? `${docsUrl}/user-guide/account-recovery/` : null
   const { address: walletAddress, signer, provider, loginMethod, isConnected, chainId } = useWallet()
