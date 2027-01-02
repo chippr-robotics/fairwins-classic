@@ -33,6 +33,7 @@ vi.mock('../../lib/recovery/legacyKeys', async (importOriginal) => ({
   decryptLegacySecret: async () => 'secret',
   quoteAllAssets: async () => ({
     holdings: [{ asset: { symbol: 'USDC', decimals: 6 }, balance: 1_000_000n, fee: 2n, feeLimit: 3n }],
+    unread: [],
     hasNative: true,
     networkFee: 2n,
     networkFeeLimit: 3n,

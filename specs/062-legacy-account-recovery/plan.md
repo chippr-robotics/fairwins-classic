@@ -31,7 +31,7 @@ PR #949 already delivered **US1 (P1)** and a native-only slice of **US2**:
 
 - `frontend/src/lib/recovery/legacyKeys.js` — `classifySecret`, `encryptLegacySecret`/
   `decryptLegacySecret` (PBKDF2 650k + AES-GCM), `legacyKeyVault(storage)`, and a **native-only**
-  `quoteNativeSweep`/`sweepNativeToSmartAccount`.
+  `quoteNativeSweep`/`sweepNativeToSmartAccount` (both since removed, backlog B-111).
 - `frontend/src/components/account/LegacyKeyRecoveryPanel.jsx` — the guided ActionSheet flow
   (intro → enter → secure → transfer → done) plus a stored-key list.
 - Section renamed to "Recovery" in `config/appNav.js` + `pages/WalletPage.jsx` (tab id `security`

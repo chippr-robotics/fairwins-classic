@@ -37,6 +37,7 @@
  */
 
 import { encodeFunctionData } from 'viem'
+import { estimateL1Fee } from 'viem/op-stack'
 import { isAddress } from '../evm/address'
 import { isValidMnemonic } from '../evm/mnemonic'
 import { formatUnits } from '../evm/units'
@@ -354,8 +355,8 @@ export function legacyKeyVault(account, deps = {}) {
   }
 }
 
-// Pad the estimated fee by 20% so a small gas-price bump between quote and send
-// doesn't strand the sweep — the leftover dust stays on the legacy key.
+// The coin transfer's gas limit is padded by 20%: a contract's receive code can cost a little more
+// when it runs than when it was estimated. What is not used stays on the legacy key.
 const GAS_BUFFER_NUM = 12n
 const GAS_BUFFER_DEN = 10n
 const TRANSFER_GAS_LIMIT = 21000n
@@ -378,6 +379,26 @@ const TOKEN_TRANSFER_GAS_CEILING_BY_CHAIN = { 42161: 5_000_000n }
 const COIN_TRANSFER_GAS_CEILING = 100_000n
 const COIN_TRANSFER_GAS_CEILING_BY_CHAIN = { 42161: 1_000_000n }
 
+// The one chain here where sending coin to an ordinary address is not 21,000 gas: its gas also pays
+// for posting to Ethereum. So the amount always has to be asked for.
+const ARBITRUM = 42161
+
+/*
+ * Optimism and Base take a second fee for posting the transaction to Ethereum. It comes out of the
+ * sender's coin on top of gas times price, and no field of the transaction limits it. `NETWORKS`
+ * does not say which chains work this way, so they are named here.
+ */
+const OP_STACK_CHAINS = new Set([10, 8453])
+const OP_GAS_PRICE_ORACLE = '0x420000000000000000000000000000000000000F'
+
+/*
+ * The margin on that fee. It is charged at the price when the transaction is included, and it
+ * follows Ethereum's base fee, which can rise 12.5% per block: half as much again covers three
+ * Ethereum blocks in a row. What is not charged stays on the legacy key.
+ */
+const L1_FEE_NUM = 3n
+const L1_FEE_DEN = 2n
+
 /*
  * How far a transfer's network fee may rise above the estimate the member saw: half as much again.
  * A base fee can rise at most 12.5% per block, so this covers three full blocks in a row between
@@ -386,60 +407,6 @@ const COIN_TRANSFER_GAS_CEILING_BY_CHAIN = { 42161: 1_000_000n }
 const FEE_LIMIT_NUM = 3n
 const FEE_LIMIT_DEN = 2n
 const feeLimitFor = (fee) => (fee * FEE_LIMIT_NUM) / FEE_LIMIT_DEN
-
-/**
- * Quote a native-currency sweep from a legacy key to a destination: how much is
- * on it, the reserved gas, and the sendable remainder. Read-only.
- *
- * @param {object} args
- * @param {number} [args.chainId] - the chain to read; never ambient
- * @param {import('viem').PublicClient} [args.client] - resolved from `chainId` when absent
- * @returns {Promise<{ from: string, balance: bigint, gasReserve: bigint,
- *   sendable: bigint, gasLimit: bigint, gasPrice: bigint,
- *   maxPriorityFeePerGas: bigint|null }>}
- */
-export async function quoteNativeSweep({ kind, secret, chainId, client }) {
-  const publicClient = client ?? getPublicClient(chainId)
-  if (!publicClient) throw new Error('No network connection to check the balance.')
-  const from = addressFromSecret({ kind, secret })
-  const [balance, feeData] = await Promise.all([
-    publicClient.getBalance({ address: from }),
-    estimateFeeData(publicClient),
-  ])
-  const gasPrice = feeData.maxFeePerGas ?? feeData.gasPrice ?? 0n
-  const maxPriorityFeePerGas =
-    feeData.maxFeePerGas != null ? (feeData.maxPriorityFeePerGas ?? 0n) : null
-  const gasReserve = (TRANSFER_GAS_LIMIT * gasPrice * GAS_BUFFER_NUM) / GAS_BUFFER_DEN
-  const sendable = balance > gasReserve ? balance - gasReserve : 0n
-  return { from, balance, gasReserve, sendable, gasLimit: TRANSFER_GAS_LIMIT, gasPrice, maxPriorityFeePerGas }
-}
-
-/**
- * Sweep the sendable native balance of a legacy key to `to`. Leaves the gas
- * reserve behind so the transaction can pay for itself. Native currency only —
- * ERC-20 balances are not moved (disclosed in the UI).
- *
- * No caller in the app. It signs at a price nobody was shown, and its 21,000 gas is too little for
- * a contract. Use `sweepAllAssets`.
- *
- * @returns {Promise<object>} the sent transaction (already broadcast)
- */
-export async function sweepNativeToSmartAccount({ kind, secret, to, chainId, client }) {
-  if (!isAddress(to)) throw new Error('Enter a valid destination address.')
-  const publicClient = client ?? getPublicClient(chainId)
-  const quote = await quoteNativeSweep({ kind, secret, chainId, client: publicClient })
-  if (quote.sendable <= 0n) {
-    throw new Error('This key does not hold enough to cover the network fee — there is nothing to transfer.')
-  }
-  const signer = signerForSecret({ kind, secret }, { chainId, client: publicClient })
-  return signer.sendTransaction({
-    to,
-    value: quote.sendable,
-    gasLimit: quote.gasLimit,
-    // The price the reserve was sized from. Left blank, the node would choose it.
-    ...pinnedFeeFields(quote.gasPrice, quote.maxPriorityFeePerGas),
-  })
-}
 
 // Minimal ABI for reading an arbitrary account's ERC-20 balance. Normalised once, at module
 // scope, because `normalizeAbi` caches on the array's identity.
@@ -485,6 +452,26 @@ async function tokenTransferGas(client, { from, token, data, chainId }) {
 }
 
 /**
+ * What to set aside for the Ethereum data fee of one transfer, margin included. 0 on a chain that
+ * has none, without asking. Throws when the chain has one and did not say what it is.
+ *
+ * viem serialises the transaction and asks the chain's own price oracle. It puts typical values in
+ * for the nonce, gas and price, which change the size by a few bytes; the margin covers that.
+ */
+async function l1DataFee(client, { from, to, value, data, chainId }) {
+  if (!OP_STACK_CHAINS.has(Number(chainId))) return 0n
+  let fee
+  try {
+    fee = await estimateL1Fee(client, { account: from, to, value, data, gasPriceOracleAddress: OP_GAS_PRICE_ORACLE })
+  } catch {
+    throw new Error(
+      'The network did not say what it charges to post this transfer to Ethereum, so nothing has been sent for this asset. Check balances again.',
+    )
+  }
+  return (fee * L1_FEE_NUM) / L1_FEE_DEN
+}
+
+/**
  * Re-read the fee, and never come back with LESS than the floor already reserved.
  *
  * Every leg pays out of the same coin balance, so a fee that climbs mid-sweep has to be picked up
@@ -522,16 +509,19 @@ const asBigInt = (v) => {
  * upper bound) → nothing. Never guessed upward from thin air: this figure is only ever used
  * alongside a live balance read, and the SMALLER of the two is what the coin leg is sized from,
  * so an unknowable cost degrades to trusting the read rather than to inventing a number.
+ *
+ * The Ethereum data fee is on top: the receipt's figure, or else what was set aside for it.
  */
-function coinSpentBy(tx, receipt, price) {
+function coinSpentBy(tx, receipt, price, l1Reserve) {
+  const l1Fee = asBigInt(receipt?.l1Fee) ?? l1Reserve
   const fee = asBigInt(receipt?.fee)
-  if (fee != null) return fee
+  if (fee != null) return fee + l1Fee
   const gasUsed = asBigInt(receipt?.gasUsed)
   const paid = asBigInt(receipt?.gasPrice ?? receipt?.effectiveGasPrice)
-  if (gasUsed != null && paid != null) return gasUsed * paid
+  if (gasUsed != null && paid != null) return gasUsed * paid + l1Fee
   const limit = asBigInt(tx?.gasLimit)
-  if (limit != null) return limit * price
-  return 0n
+  if (limit != null) return limit * price + l1Fee
+  return l1Fee
 }
 
 /**
@@ -582,14 +572,15 @@ export function describeTransferFailure(e) {
 /**
  * Diagnostics for a per-asset outcome: enough to answer "by how much did it miss?" from a CI log
  * alone. Decimal strings so a bigint survives structured cloning and JSON. Balances and fees
- * only — NEVER key material, never the secret, never the mnemonic.
+ * only — NEVER key material, never the secret, never the mnemonic. A figure that is not known is
+ * left out.
  */
 const outcomeDetail = ({ gasPrice, gasLimit, reserve, balance, coinBalance }) => {
   const detail = {
     gasPrice: String(gasPrice),
     ...(reserve != null && { reserve: String(reserve) }),
     balance: String(balance),
-    coinBalance: String(coinBalance),
+    ...(coinBalance != null && { coinBalance: String(coinBalance) }),
   }
   if (gasLimit != null) detail.gasLimit = String(gasLimit)
   return detail
@@ -601,7 +592,12 @@ export function supportedAssetsForChain(chainId, registry) {
   return (all || []).filter((a) => a && (a.kind === 'native' || a.kind === 'erc20'))
 }
 
-/** Every supported asset the account holds, ERC-20s first and the coin last (it pays the fees). */
+/**
+ * Every supported asset the account holds, ERC-20s first and the coin last (it pays the fees).
+ *
+ * `balance` is null for an asset whose balance could not be read. That is not a zero: only an asset
+ * that was read as empty is left out.
+ */
 async function readHoldings({ client, from, chainId, registry }) {
   const assets = supportedAssetsForChain(chainId, registry)
   const reads = await Promise.all(
@@ -620,32 +616,51 @@ async function readHoldings({ client, from, chainId, registry }) {
           }),
         }
       } catch {
-        // A single unreadable token must not fail the whole quote — treat as zero.
-        return { asset, balance: 0n }
+        return { asset, balance: null }
       }
     })
   )
-  const held = reads.filter((h) => h.balance > 0n)
+  const held = reads.filter((h) => h.balance !== 0n)
   return [...held.filter((h) => h.asset.kind === 'erc20'), ...held.filter((h) => h.asset.kind === 'native')]
 }
 
 /**
- * The gas limit for sending coin to `to`, or null when the node's estimate is above the ceiling.
+ * The gas limit for sending coin to `to`, padded by 20%. Throws rather than guess.
  *
- * Estimated against the real destination so a smart account is funded for its receive()/fallback,
- * with the EOA baseline when estimation is unavailable, and buffered by 20%.
+ * An address with no code takes exactly 21,000, so nothing is estimated. A contract, a passkey
+ * account included, runs code of its own, so only the network's estimate will do.
  */
 async function coinTransferGas(client, { from, to, chainId }) {
+  if (!to) throw new Error('Choose a destination to see the network fee.')
+  const needsEstimate = Number(chainId) === ARBITRUM || (await hasCode(client, to))
   let gas = TRANSFER_GAS_LIMIT
-  if (to && isAddress(to)) {
+  if (needsEstimate) {
     try {
       gas = await client.estimateGas({ account: from, to, value: 1n })
     } catch {
-      /* the baseline stands */
+      throw new Error(
+        'The network could not work out the gas for this transfer. The destination may not accept it. Nothing has been sent for this asset. Check balances again.',
+      )
     }
   }
   const ceiling = COIN_TRANSFER_GAS_CEILING_BY_CHAIN[Number(chainId)] ?? COIN_TRANSFER_GAS_CEILING
-  return gas > ceiling ? null : (gas * GAS_BUFFER_NUM) / GAS_BUFFER_DEN
+  if (gas > ceiling) {
+    throw new Error(
+      'The network asked for far more gas than sending coin needs, so nothing has been sent for this asset. Check the RPC endpoint in Network settings, then try again.',
+    )
+  }
+  return (gas * GAS_BUFFER_NUM) / GAS_BUFFER_DEN
+}
+
+async function hasCode(client, address) {
+  try {
+    // viem answers undefined for an address with no code.
+    return (await client.getCode({ address })) !== undefined
+  } catch {
+    throw new Error(
+      'The network could not say whether the destination is a contract, so nothing has been sent for this asset. Check balances again.',
+    )
+  }
 }
 
 const transferData = (to, amount) =>
@@ -657,60 +672,72 @@ const transferData = (to, amount) =>
  *
  * This is what the member is shown, and `sweepAllAssets` takes it back as `quoted`: no transfer is
  * signed for more than its `feeLimit` here. `fee` and `feeLimit` are null where the network gave no
- * usable fee, and that asset will not be sent.
+ * usable fee, and that asset will not be sent. On Optimism and Base both include the Ethereum data
+ * fee. `unread` is the assets whose balance could not be read: they are not sent either, and
+ * `hasNative` is null when the coin is one of them. `hasL1DataFee` says that part of each fee is set
+ * when the transaction is included, so the final fee can be above the limit.
  *
  * @returns {Promise<{ from: string, to: string|null, chainId: number|undefined,
  *   holdings: Array<{ asset: object, balance: bigint, fee: bigint|null, feeLimit: bigint|null }>,
- *   networkFee: bigint, networkFeeLimit: bigint,
+ *   unread: object[], networkFee: bigint, networkFeeLimit: bigint,
  *   nativeGasReserve: bigint|null, nativeGasLimit: bigint|null, gasPrice: bigint,
- *   maxPriorityFeePerGas: bigint|null, hasNative: boolean }>}
+ *   maxPriorityFeePerGas: bigint|null, hasNative: boolean|null,
+ *   hasL1DataFee: boolean }>}
  */
 export async function quoteAllAssets({ kind, secret, chainId, client, registry, to }) {
   const publicClient = client ?? getPublicClient(chainId)
   if (!publicClient) throw new Error('No network connection to read balances.')
   const from = addressFromSecret({ kind, secret })
   const chain = chainId ?? publicClient.chain?.id
-  const held = await readHoldings({ client: publicClient, from, chainId, registry })
+  const reads = await readHoldings({ client: publicClient, from, chainId, registry })
+  const held = reads.filter((h) => h.balance != null)
+  const unread = reads.filter((h) => h.balance == null).map((h) => h.asset)
   const destination = to && isAddress(to) ? to : null
 
   const [feeData, nativeGasLimit] = await Promise.all([
     estimateFeeData(publicClient),
-    coinTransferGas(publicClient, { from, to: destination, chainId: chain }),
+    coinTransferGas(publicClient, { from, to: destination, chainId: chain }).catch(() => null),
   ])
   const gasPrice = feeData.maxFeePerGas ?? feeData.gasPrice ?? 0n
   // The tip that goes with that price, or null on a chain that priced in legacy `gasPrice`.
   const maxPriorityFeePerGas =
     feeData.maxFeePerGas != null ? (feeData.maxPriorityFeePerGas ?? 0n) : null
 
-  const gasFor = async ({ asset, balance }) => {
-    if (asset.kind === 'native') return nativeGasLimit
-    if (!destination) return null
+  const feeFor = async ({ asset, balance }) => {
+    if (!destination || gasPrice === 0n) return null
+    const isCoin = asset.kind === 'native'
+    if (isCoin && nativeGasLimit == null) return null
+    const tx = isCoin ? { to: destination, value: balance } : { to: asset.address, data: transferData(destination, balance) }
     try {
-      return await tokenTransferGas(publicClient, {
-        from, token: asset.address, data: transferData(destination, balance), chainId: chain,
-      })
+      const [gas, l1Fee] = await Promise.all([
+        isCoin ? nativeGasLimit : tokenTransferGas(publicClient, { from, token: tx.to, data: tx.data, chainId: chain }),
+        l1DataFee(publicClient, { from, ...tx, chainId: chain }),
+      ])
+      return gas * gasPrice + l1Fee
     } catch {
       return null
     }
   }
   const holdings = await Promise.all(held.map(async (holding) => {
-    const gas = await gasFor(holding)
-    const fee = gas == null || gasPrice === 0n ? null : gas * gasPrice
+    const fee = await feeFor(holding)
     return { ...holding, fee, feeLimit: fee == null ? null : feeLimitFor(fee) }
   }))
+  const coin = holdings.find((h) => h.asset.kind === 'native')
 
   return {
     from,
     to: destination,
     chainId: chain,
     holdings,
+    unread,
     networkFee: holdings.reduce((sum, h) => sum + (h.fee ?? 0n), 0n),
     networkFeeLimit: holdings.reduce((sum, h) => sum + (h.feeLimit ?? 0n), 0n),
-    nativeGasReserve: nativeGasLimit == null ? null : nativeGasLimit * gasPrice,
+    nativeGasReserve: coin?.fee ?? null,
     nativeGasLimit,
     gasPrice,
     maxPriorityFeePerGas,
-    hasNative: held.some((h) => h.asset.kind === 'native'),
+    hasL1DataFee: OP_STACK_CHAINS.has(Number(chain)),
+    hasNative: unread.some((a) => a.kind === 'native') ? null : Boolean(coin),
   }
 }
 
@@ -746,6 +773,9 @@ function failedLeg(e) {
  * surface displayed, and a leg whose gas limit times price is above its `feeLimit` there is
  * refused. Required, so that a caller cannot sweep without having shown a fee.
  *
+ * Balances are read again here. An asset whose balance cannot be read now is a failed outcome,
+ * whatever the quote said: it is never taken for empty.
+ *
  * @param {object} args
  * @param {object} args.quoted - the quote on screen when the member confirmed
  * @param {(outcome: object) => void} [args.onProgress] - called after each asset
@@ -768,14 +798,16 @@ export async function sweepAllAssets({ kind, secret, to, chainId, client, regist
   ) {
     throw new Error('The account, destination or network changed since you checked. Nothing has been sent. Check balances again.')
   }
-  const [holdings, nativeGasLimit] = await Promise.all([
+  const [holdings, { gas: nativeGasLimit, error: coinGasError }] = await Promise.all([
     readHoldings({ client: publicClient, from, chainId, registry }),
-    coinTransferGas(publicClient, { from, to, chainId: chain }),
+    // Kept until the coin's turn: it is the coin that cannot be sent, not the assets ahead of it.
+    coinTransferGas(publicClient, { from, to, chainId: chain }).then((gas) => ({ gas }), (error) => ({ gas: null, error })),
   ])
   const coin = supportedAssetsForChain(chainId, registry).find((a) => a.kind === 'native')
   const shownLimit = (asset) =>
     quoted.holdings.find((h) => h.asset.kind === asset.kind && h.asset.address === asset.address)?.feeLimit ?? null
-  const reserveAt = (p) => (nativeGasLimit == null ? null : nativeGasLimit * p)
+  // Gas alone: the coin's Ethereum data fee, where there is one, is read when its turn comes.
+  const gasReserveAt = (p) => (nativeGasLimit == null ? null : nativeGasLimit * p)
   /*
    * ONE client for the whole sweep — the reads, the nonce, the fee schedule and every send.
    *
@@ -827,8 +859,14 @@ export async function sweepAllAssets({ kind, secret, to, chainId, client, regist
    * — two independent estimates, neither trusted alone, and the conservative one governs.
    * (Issues #1301/#1327; intermittent in `28-legacy-recovery-sweep.cy.js::LKR-S2`.)
    */
-  const quotedCoin = holdings.find((h) => h.asset.kind === 'native')?.balance ?? 0n
+  const coinHeld = holdings.find((h) => h.asset.kind === 'native')
+  const quotedCoin = coinHeld ? coinHeld.balance : 0n
   let coinSpent = 0n
+  /** What the sweep believes is left, or null when the coin balance was not read. */
+  const trackedCoin = () => {
+    if (quotedCoin == null) return null
+    return quotedCoin > coinSpent ? quotedCoin - coinSpent : 0n
+  }
 
   /*
    * The fee schedule every leg is PINNED to. Starts at the price the member was shown and only ever
@@ -840,6 +878,14 @@ export async function sweepAllAssets({ kind, secret, to, chainId, client, regist
   let priority = quoted.maxPriorityFeePerGas
 
   for (const { asset, balance } of holdings) {
+    if (balance == null) {
+      record({
+        asset,
+        status: 'failed',
+        error: 'The balance could not be read, so nothing has been sent for this asset. Check balances again.',
+      })
+      continue
+    }
     if (asset.kind === 'native') {
       /*
        * Re-read the coin balance instead of trusting the quote's.
@@ -858,8 +904,7 @@ export async function sweepAllAssets({ kind, secret, to, chainId, client, regist
       } catch {
         /* the live read is one of two estimates, not the only one — fall back to the tracked figure */
       }
-      // What the sweep believes is left, from the receipts of the legs it actually broadcast.
-      const tracked = quotedCoin > coinSpent ? quotedCoin - coinSpent : 0n
+      const tracked = trackedCoin()
       const current = read == null ? tracked : (read < tracked ? read : tracked)
 
       /*
@@ -876,39 +921,38 @@ export async function sweepAllAssets({ kind, secret, to, chainId, client, regist
        * member was quoted, and `raisedFeeSchedule` keeps this strictly safer than what it replaces.
        */
       const coinFee = await raisedFeeSchedule(publicClient, price, priority)
-      const reserve = reserveAt(coinFee.price)
-      const detail = outcomeDetail({
+      let fees
+      let l1Fee
+      let reserve = gasReserveAt(coinFee.price)
+      const detail = () => outcomeDetail({
         gasPrice: coinFee.price,
         gasLimit: nativeGasLimit,
         reserve,
         balance: current,
         coinBalance: current,
       })
-      let fees
       try {
         fees = pinnedFeeFields(coinFee.price, coinFee.priority)
-        if (reserve == null) {
-          throw new Error(
-            'The network asked for far more gas than sending coin needs, so nothing has been sent for this asset. Check the RPC endpoint in Network settings, then try again.',
-          )
-        }
+        if (coinGasError) throw coinGasError
+        l1Fee = await l1DataFee(publicClient, { from, to, value: current, chainId: chain })
+        reserve += l1Fee
         // Before the "not enough" answer below: a fee above the limit is a refusal, not an empty account.
         requireShownFee(reserve, shownLimit(asset), coin)
       } catch (e) {
-        record({ asset, ...failedLeg(e), detail })
+        record({ asset, ...failedLeg(e), detail: detail() })
         continue
       }
       price = coinFee.price
       const sendable = current > reserve ? current - reserve : 0n
       if (sendable <= 0n) {
-        record({ asset, status: 'skipped', error: 'Not enough to cover the network fee.', detail })
+        record({ asset, status: 'skipped', error: 'Not enough to cover the network fee.', detail: detail() })
         continue
       }
       /*
        * PIN the fee to the price the reserve was just sized from.
        *
-       * `value` is `balance - gasLimit * price`, so the node's funding check
-       * (`value + gasLimit * maxFeePerGas <= balance`) holds only while the price the transaction
+       * `value` is `balance - gasLimit * price`, less the Ethereum data fee where there is one, so
+       * the node's funding check (`value + gasLimit * maxFeePerGas <= balance`) holds only while the price the transaction
        * carries is no higher than `price`. Left to ethers, that price is read AGAIN during
        * populate — a second read, at a later moment, with no margin between it and the reserve.
        * Whenever it comes back higher the coin is refused for insufficient funds and reported as
@@ -929,11 +973,11 @@ export async function sweepAllAssets({ kind, secret, to, chainId, client, regist
         })
         nonce += 1
         const receipt = await coinTx.wait()
-        coinSpent += coinSpentBy(coinTx, receipt, price)
+        coinSpent += coinSpentBy(coinTx, receipt, price, l1Fee)
         record({ asset, status: 'sent', txHash: coinTx.hash })
       } catch (e) {
-        if (coinTx) coinSpent += coinSpentBy(coinTx, e?.receipt, price)
-        record({ asset, ...failedLeg(e), detail })
+        if (coinTx) coinSpent += coinSpentBy(coinTx, e?.receipt, price, l1Fee)
+        record({ asset, ...failedLeg(e), detail: detail() })
       }
       continue
     }
@@ -949,6 +993,7 @@ export async function sweepAllAssets({ kind, secret, to, chainId, client, regist
     const tokenFee = await raisedFeeSchedule(publicClient, price, priority)
     let tokenTx = null
     let tokenGas = null
+    let l1Fee = 0n
     try {
       const fees = pinnedFeeFields(tokenFee.price, tokenFee.priority)
       const data = transferData(to, balance)
@@ -958,27 +1003,27 @@ export async function sweepAllAssets({ kind, secret, to, chainId, client, regist
         data,
         chainId: chain,
       })
-      requireShownFee(tokenGas * tokenFee.price, shownLimit(asset), coin)
+      l1Fee = await l1DataFee(publicClient, { from, to: asset.address, data, chainId: chain })
+      requireShownFee(tokenGas * tokenFee.price + l1Fee, shownLimit(asset), coin)
       price = tokenFee.price
       priority = tokenFee.priority
       // Every field is stated, so the node is never asked to fill one in.
       tokenTx = await signer.sendTransaction({ to: asset.address, data, gasLimit: tokenGas, nonce, ...fees })
       nonce += 1
       const receipt = await tokenTx.wait()
-      coinSpent += coinSpentBy(tokenTx, receipt, price)
+      coinSpent += coinSpentBy(tokenTx, receipt, price, l1Fee)
       record({ asset, status: 'sent', txHash: tokenTx.hash })
     } catch (e) {
-      if (tokenTx) coinSpent += coinSpentBy(tokenTx, e?.receipt, price)
-      const tracked = quotedCoin > coinSpent ? quotedCoin - coinSpent : 0n
+      if (tokenTx) coinSpent += coinSpentBy(tokenTx, e?.receipt, price, l1Fee)
       record({
         asset,
         ...failedLeg(e),
         detail: outcomeDetail({
           gasPrice: tokenFee.price,
           gasLimit: tokenGas,
-          reserve: reserveAt(tokenFee.price),
+          reserve: gasReserveAt(tokenFee.price),
           balance,
-          coinBalance: tracked,
+          coinBalance: trackedCoin(),
         }),
       })
     }
