@@ -26,10 +26,10 @@ See [the tiering policy](./e2e-testing-policy.md) for what belongs in which tier
 
 | Metric | Count |
 |---|---|
-| Spec directories | 131 |
-| With a member-facing flow | 105 |
-| Member-facing flows | 270 |
-| 🟢 covered | 214 |
+| Spec directories | 132 |
+| With a member-facing flow | 106 |
+| Member-facing flows | 274 |
+| 🟢 covered | 218 |
 | 🟡 partial | 7 |
 | 🔴 absent | 40 |
 | ⚪ out of scope | 9 |
@@ -405,7 +405,7 @@ establish the outcome. They are listed in full at the end of this document.
 
 ## Disclosure — a member consents to a cost
 
-28 flows — 🟢 22 · 🟡 1 · 🔴 4 · ⚪ 1 · covered-but-not-proven 0
+30 flows — 🟢 24 · 🟡 1 · 🔴 4 · ⚪ 1 · covered-but-not-proven 0
 
 ### `050-sponsored-paymaster` — Sponsored paymaster
 
@@ -535,9 +535,16 @@ establish the outcome. They are listed in full at the end of this document.
 |---|---|---|---|---|---|---|
 | `etc-edition.network-bound` | In the edition, Ethereum Classic (or Mordor on the testnet build) is the only network named, selectable or read on every surface that lists networks | 🟡 partial | flow | `no-chain` | `60-classic-edition-bound.cy.js` | Lists driven are the Network panel, address book, pay and wrap pickers, vault creation and drawer search, on a dev server in the node-served mode. The built bundle and its CSP, and other surfaces that name networks, are not driven. Assertions marked `needs claude/classic-single-network` need the single-network bundle. |
 
+### `129-node-operator-apps` — Node operator apps (Mining, Node)
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `node-console.not-served` | A view whose namespace the listener does not serve says so in place and shows no figure | 🟢 covered | flow | `no-chain` | `63-classic-edition-node-console.cy.js` |  |
+| `node-console.unknown-outcome` | A change whose answer never arrived is reported as outcome unknown and is never sent again | 🟢 covered | flow | `no-chain` | `63-classic-edition-node-console.cy.js` |  |
+
 ## Access — gating, identity and permission
 
-71 flows — 🟢 53 · 🟡 1 · 🔴 17 · ⚪ 0 · covered-but-not-proven 1
+73 flows — 🟢 55 · 🟡 1 · 🔴 17 · ⚪ 0 · covered-but-not-proven 1
 
 ### `003-polymarket-only-oracle-ui` — Polymarket-only oracle UI
 
@@ -794,6 +801,13 @@ establish the outcome. They are listed in full at the end of this document.
 |---|---|---|---|---|---|---|
 | `etc-edition.absent-features` | A feature whose contracts or venue are not recorded on the edition's network is absent from the menu, search, its route and its deep link | 🟢 covered | flow | `no-chain` | `61-classic-edition-absent.cy.js` |  |
 | `etc-edition.in-app-only` | Every offered action is completed in the app with outbound navigation blocked | 🟡 partial | flow | `no-chain` | `62-classic-edition-in-app.cy.js` | Pay, request, wrap, message signing and verification, and on Mordor wager creation are driven. Swap, vault deployment, membership purchase, pools, hardware accounts, app launch and the wallet-switch consent dialog (unit tests only) are not. Receipts come from a stand-in node, so no contract is exercised. |
+
+### `129-node-operator-apps` — Node operator apps (Mining, Node)
+
+| Flow | What a member does | Status | Depth | Tier | Evidence / issue | Note |
+|---|---|---|---|---|---|---|
+| `node-console.entry` | In a copy of the app that a node serves, an operator opens the node console from the menu with no wallet and no connect dialog, and sees the node's own readings | 🟢 covered | flow | `no-chain` | `63-classic-edition-node-console.cy.js` |  |
+| `node-console.change` | An operator stops the node's miner: the change is sent once, only on confirm, and the dialog reports the node's answer; cancel and read-only send nothing | 🟢 covered | flow | `no-chain` | `63-classic-edition-node-console.cy.js` |  |
 
 ## Information — read-only surfaces
 

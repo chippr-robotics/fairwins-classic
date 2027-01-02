@@ -4,7 +4,7 @@
   "specs": [
     {
       "id": "001-cypress-e2e-flows",
-      "title": "Core wager lifecycle (create \u2192 accept \u2192 resolve \u2192 claim/refund)",
+      "title": "Core wager lifecycle (create → accept → resolve → claim/refund)",
       "memberFacing": true,
       "flows": [
         {
@@ -252,7 +252,7 @@
             "frontend/cypress/e2e/full/38-passkey-compliance.cy.js::CP-02",
             "frontend/cypress/e2e/full/38-passkey-compliance.cy.js::CP-03"
           ],
-          "note": "CP-01 is no-chain (the entry gate is a browser decision and passkey sign-in needs no chain): it proves the gate is not bypassable by the passkey route, asserted by OCCLUSION rather than absence, and that entering then lets the passkey session complete. CP-02/CP-03 need chain state: screening (SanctionsGuard) and the membership gate. CP-02 grants membership BEFORE flagging so the membership gate cannot explain the refusal, and attributes it to screening by a control \u2014 lifting only the flag makes the pre-submission refusal disappear. It cannot yet assert the refusal's WORDING because the guard's custom error is not decoded (#1292)."
+          "note": "CP-01 is no-chain (the entry gate is a browser decision and passkey sign-in needs no chain): it proves the gate is not bypassable by the passkey route, asserted by OCCLUSION rather than absence, and that entering then lets the passkey session complete. CP-02/CP-03 need chain state: screening (SanctionsGuard) and the membership gate. CP-02 grants membership BEFORE flagging so the membership gate cannot explain the refusal, and attributes it to screening by a control — lifting only the flag makes the pre-submission refusal disappear. It cannot yet assert the refusal's WORDING because the guard's custom error is not decoded (#1292)."
         }
       ]
     },
@@ -527,7 +527,7 @@
         },
         {
           "id": "addressbook.estate-screening-pill",
-          "name": "Enter an address and see whether it is flagged on any list on any network \u2014 never a false green",
+          "name": "Enter an address and see whether it is flagged on any list on any network — never a false green",
           "status": "covered",
           "tier": "no-chain",
           "depth": "settled",
@@ -791,7 +791,7 @@
             "frontend/cypress/e2e/full/37-backup-roundtrip.cy.js::BKC-01",
             "frontend/cypress/e2e/full/37-backup-roundtrip.cy.js::BKC-02"
           ],
-          "note": "The no-chain half pins the honest-state rules (no secret material rendered; an unsettled pointer read is never reported as \"no backup\"). The on-chain half is the round trip itself: recording the pointer is a transaction the member pays gas for, so admission rule 2 puts it there \u2014 BKC-01 reads the pointer back from chain and checks it names the blob that was pinned (and that the pinned bytes are ciphertext), BKC-02 wipes the device and restores from that pointer. Both tiers drive the classic signer rail; the passkey sendCalls pointer path is covered by frontend/src/test/backup/useDataBackup.backup.test.jsx only."
+          "note": "The no-chain half pins the honest-state rules (no secret material rendered; an unsettled pointer read is never reported as \"no backup\"). The on-chain half is the round trip itself: recording the pointer is a transaction the member pays gas for, so admission rule 2 puts it there — BKC-01 reads the pointer back from chain and checks it names the blob that was pinned (and that the pinned bytes are ciphertext), BKC-02 wipes the device and restores from that pointer. Both tiers drive the classic signer rail; the passkey sendCalls pointer path is covered by frontend/src/test/backup/useDataBackup.backup.test.jsx only."
         }
       ]
     },
@@ -921,7 +921,7 @@
           "depth": "none",
           "risk": "custody",
           "tests": [],
-          "reason": "The gateway is a separate service with its own test suite; driving it from the browser suite would test the deployment, not the product. The member-visible half \u2014 the self-submit fallback \u2014 is tracked under intents.sign-and-relay."
+          "reason": "The gateway is a separate service with its own test suite; driving it from the browser suite would test the deployment, not the product. The member-visible half — the self-submit fallback — is tracked under intents.sign-and-relay."
         }
       ]
     },
@@ -1094,7 +1094,7 @@
             "frontend/cypress/e2e/passkey/recovery.cy.js::RC-04"
           ],
           "issue": "#1400",
-          "note": "RC-01 unplugs the authenticator, clears storage, hands the synced credential to a new authenticator and proves the recovered session can still SPEND (recipient balance read off chain). RC-04 drives FR-021's three device-loss warning moments through the real UI \u2014 creation (HomeScreen), first funding (MyAccountView once the portfolio has read a non-zero holding), membership purchase (the Review step) \u2014 each by its own testid (#1405), plus the controllers card's standing disclosure."
+          "note": "RC-01 unplugs the authenticator, clears storage, hands the synced credential to a new authenticator and proves the recovered session can still SPEND (recipient balance read off chain). RC-04 drives FR-021's three device-loss warning moments through the real UI — creation (HomeScreen), first funding (MyAccountView once the portfolio has read a non-zero holding), membership purchase (the Review step) — each by its own testid (#1405), plus the controllers card's standing disclosure."
         },
         {
           "id": "passkey.app-lock",
@@ -1339,7 +1339,7 @@
     },
     {
       "id": "050-earn-lending-rewards",
-      "title": "Earn \u2014 lending",
+      "title": "Earn — lending",
       "memberFacing": true,
       "flows": [
         {
@@ -1530,7 +1530,7 @@
     },
     {
       "id": "055-collectibles-portfolio",
-      "title": "Collect \u2014 buy side",
+      "title": "Collect — buy side",
       "memberFacing": true,
       "flows": [
         {
@@ -1549,7 +1549,7 @@
     },
     {
       "id": "056-collectibles-sell-side",
-      "title": "Collect \u2014 sell side",
+      "title": "Collect — sell side",
       "memberFacing": true,
       "flows": [
         {
@@ -1567,7 +1567,7 @@
     },
     {
       "id": "057-predict-polymarket",
-      "title": "Predict \u2014 Polymarket",
+      "title": "Predict — Polymarket",
       "memberFacing": true,
       "flows": [
         {
@@ -1594,7 +1594,7 @@
           "depth": "none",
           "risk": "custody",
           "tests": [],
-          "reason": "The order book is a third-party venue with no local stand-in; the member-visible half \u2014 quoting, fee disclosure and the Polygon-only gate \u2014 is drivable and tracked as predict.builder-fee-disclosed."
+          "reason": "The order book is a third-party venue with no local stand-in; the member-visible half — quoting, fee disclosure and the Polygon-only gate — is drivable and tracked as predict.builder-fee-disclosed."
         },
         {
           "id": "predict.hidden-off-polygon",
@@ -2015,7 +2015,7 @@
     },
     {
       "id": "068-protect-multi-chain-policies",
-      "title": "Protect \u2014 policy v2",
+      "title": "Protect — policy v2",
       "memberFacing": true,
       "flows": [
         {
@@ -2469,7 +2469,7 @@
       "flows": [
         {
           "id": "verify.three-verdicts",
-          "name": "Verify a signature and get valid, invalid, or unverifiable \u2014 never a forged-looking result from an RPC timeout",
+          "name": "Verify a signature and get valid, invalid, or unverifiable — never a forged-looking result from an RPC timeout",
           "status": "covered",
           "tier": "no-chain",
           "proposedTier": "no-chain",
@@ -2674,7 +2674,7 @@
       "flows": [
         {
           "id": "admin.control-room-gating",
-          "name": "An operator sees granted, denied, or could-not-verify \u2014 never a silent denial",
+          "name": "An operator sees granted, denied, or could-not-verify — never a silent denial",
           "status": "covered",
           "tier": "no-chain",
           "depth": "settled",
@@ -2715,7 +2715,7 @@
       "flows": [
         {
           "id": "assistant.opt-in",
-          "name": "The assistant does not exist until Tools \u25b8 Assistant turns it on, and stops existing when it is turned off",
+          "name": "The assistant does not exist until Tools ▸ Assistant turns it on, and stops existing when it is turned off",
           "status": "covered",
           "tier": "no-chain",
           "depth": "flow",
@@ -2723,7 +2723,7 @@
           "tests": [
             "frontend/cypress/e2e/fast/38-assistant.cy.js::AS-01"
           ],
-          "note": "default OFF is the absence of the feature, not a UI state, so it is proved by absence at both ends \u2014 before the switch and after it is switched back"
+          "note": "default OFF is the absence of the feature, not a UI state, so it is proved by absence at both ends — before the switch and after it is switched back"
         },
         {
           "id": "assistant.honest-unreachable",
@@ -2735,7 +2735,7 @@
           "tests": [
             "frontend/cypress/e2e/fast/38-assistant.cy.js::AS-02"
           ],
-          "note": "no intercept \u2014 the no-chain dev server points VITE_RELAYER_URL at a dead port, so the transport failure is real; the test asserts the named error, the retry, and the ABSENCE of an assistant bubble"
+          "note": "no intercept — the no-chain dev server points VITE_RELAYER_URL at a dead port, so the transport failure is real; the test asserts the named error, the retry, and the ABSENCE of an assistant bubble"
         },
         {
           "id": "assistant.memory-clear",
@@ -2760,7 +2760,7 @@
             "frontend/cypress/e2e/fast/39-api-access.cy.js::API-01",
             "frontend/cypress/e2e/fast/39-api-access.cy.js::API-05"
           ],
-          "note": "cy.assertNoClearSecret sweeps every storage key and the whole DOM after the reveal is dismissed; the metadata record is re-read after a reload. API-05 holds the three-state gate in both directions \u2014 an unreadable membership offers a retry, a chain that answered tier 0 offers the upgrade route, and neither is the console."
+          "note": "cy.assertNoClearSecret sweeps every storage key and the whole DOM after the reveal is dismissed; the metadata record is re-read after a reload. API-05 holds the three-state gate in both directions — an unreadable membership offers a retry, a chain that answered tier 0 offers the upgrade route, and neither is the console."
         },
         {
           "id": "api-access.revoke-key",
@@ -2790,7 +2790,7 @@
             "frontend/cypress/e2e/full/39-api-access-console.cy.js::API-09",
             "frontend/cypress/e2e/full/39-api-access-console.cy.js::API-10"
           ],
-          "note": "The console is a spec-073 registry package, so its surface only exists where a registry can be written to and package bytes can be served: the on-chain tier publishes api-access through publish:local:miniapps and launches it through the real submit/approve/launchable path, with only the IPFS transport and the member API stubbed (bodies copied from services/relay-gateway/src/memberApi/). API-06 reads the permission set out of the manifest the chain committed to \u2014 no wallet:submit, no contracts \u2014 and API-10 asserts the key ceremony lands on the HOST's api-access card \u2014 on Tools \u25b8 Assistant since spec 104, card id unchanged \u2014 because a package cannot sign. API-08 reads the app's store namespace back out of localStorage to prove the bearer token was never persisted. The unconfigured-gateway branch of the host card is NOT reachable from any e2e build (no dev server produces relayerBaseUrl() === ''), so it is held at unit level in frontend/src/test/ApiAccessPanel.test.jsx instead."
+          "note": "The console is a spec-073 registry package, so its surface only exists where a registry can be written to and package bytes can be served: the on-chain tier publishes api-access through publish:local:miniapps and launches it through the real submit/approve/launchable path, with only the IPFS transport and the member API stubbed (bodies copied from services/relay-gateway/src/memberApi/). API-06 reads the permission set out of the manifest the chain committed to — no wallet:submit, no contracts — and API-10 asserts the key ceremony lands on the HOST's api-access card — on Tools ▸ Assistant since spec 104, card id unchanged — because a package cannot sign. API-08 reads the app's store namespace back out of localStorage to prove the bearer token was never persisted. The unconfigured-gateway branch of the host card is NOT reachable from any e2e build (no dev server produces relayerBaseUrl() === ''), so it is held at unit level in frontend/src/test/ApiAccessPanel.test.jsx instead."
         }
       ]
     },
@@ -2919,7 +2919,7 @@
     },
     {
       "id": "103-funding-pools",
-      "title": "Funding pools (Request \u25b8 Pool)",
+      "title": "Funding pools (Request ▸ Pool)",
       "memberFacing": true,
       "flows": [
         {
@@ -2961,7 +2961,7 @@
         },
         {
           "id": "funding.create-and-contribute",
-          "name": "Create a pool from Request \u25b8 Pool; a contributor opens the link and contributes",
+          "name": "Create a pool from Request ▸ Pool; a contributor opens the link and contributes",
           "status": "covered",
           "tier": "on-chain",
           "depth": "settled",
@@ -3018,7 +3018,7 @@
     },
     {
       "id": "102-multisig-chain-abstraction",
-      "title": "Multisig chain abstraction \u2014 one vault, every network",
+      "title": "Multisig chain abstraction — one vault, every network",
       "memberFacing": true,
       "flows": [
         {
@@ -3046,7 +3046,7 @@
         },
         {
           "id": "custody.cross-chain-approve",
-          "name": "Approve a proposal on another network from the queue \u2014 the wallet is switched at tap time, a refusal is stated and nothing is signed",
+          "name": "Approve a proposal on another network from the queue — the wallet is switched at tap time, a refusal is stated and nothing is signed",
           "status": "covered",
           "tier": "no-chain",
           "depth": "flow",
@@ -3150,7 +3150,7 @@
             "frontend/cypress/e2e/fast/47-assistant-rails.cy.js::GT-01",
             "frontend/cypress/e2e/fast/47-assistant-rails.cy.js::GT-02"
           ],
-          "note": "The key spends the member's OWN prepaid GutterToken credit, so the two save outcomes are asserted apart: a 401 refuses the save and stores nothing, while an unreachable GutterToken saves WITH the failure shown (spec 069's rule \u2014 a timeout is a fact about the network, not about the key). GT-01 then sweeps the DOM for the raw key and proves the only storage entry holding it is the wallet-scoped assistant_guttertoken_key_v1; GT-02 removes it and reads the absence back from storage, not from the card's own state."
+          "note": "The key spends the member's OWN prepaid GutterToken credit, so the two save outcomes are asserted apart: a 401 refuses the save and stores nothing, while an unreachable GutterToken saves WITH the failure shown (spec 069's rule — a timeout is a fact about the network, not about the key). GT-01 then sweeps the DOM for the raw key and proves the only storage entry holding it is the wallet-scoped assistant_guttertoken_key_v1; GT-02 removes it and reads the absence back from storage, not from the card's own state."
         },
         {
           "id": "byok.non-member-chat",
@@ -3174,7 +3174,7 @@
           "tests": [
             "frontend/cypress/e2e/fast/47-assistant-rails.cy.js::GT-04"
           ],
-          "note": "SC-002. An empty balance is the member's own money running out, so it names the balance and links to GutterToken billing; a 429 is GutterToken's per-network rate limit and carries the Retry-After it sent. Both are asserted with .assistant-panel__message--assistant absent \u2014 an invented reply is the one failure a member cannot detect."
+          "note": "SC-002. An empty balance is the member's own money running out, so it names the balance and links to GutterToken billing; a 429 is GutterToken's per-network rate limit and carries the Retry-After it sent. Both are asserted with .assistant-panel__message--assistant absent — an invented reply is the one failure a member cannot detect."
         },
         {
           "id": "provider.choice",
@@ -3198,11 +3198,11 @@
           "tests": [
             "frontend/cypress/e2e/fast/47-assistant-rails.cy.js::GT-06"
           ],
-          "note": "The model asks for two reads in one round; the member API answers one and refuses the other. The refused one must render as 'could not be read' in both the live progress row and the Sources line \u2014 an unreadable chain is not an empty one, and the panel never gets to fill the gap with a zero."
+          "note": "The model asks for two reads in one round; the member API answers one and refuses the other. The refused one must render as 'could not be read' in both the live progress row and the Sources line — an unreadable chain is not an empty one, and the panel never gets to fill the gap with a zero."
         },
         {
           "id": "controls.moved-to-tools",
-          "name": "The agent controls live on Tools \u25b8 Assistant, Settings no longer carries them, and the old Settings hashes redirect",
+          "name": "The agent controls live on Tools ▸ Assistant, Settings no longer carries them, and the old Settings hashes redirect",
           "status": "covered",
           "tier": "no-chain",
           "depth": "flow",
@@ -3216,7 +3216,7 @@
     },
     {
       "id": "104-passkey-account-recovery",
-      "title": "Passkey account recovery \u2014 find the account, never guess it",
+      "title": "Passkey account recovery — find the account, never guess it",
       "memberFacing": true,
       "flows": [
         {
@@ -3257,13 +3257,13 @@
           ],
           "issue": "#1504",
           "note": "The member-facing half is covered without a chain: the form, the refusal of a malformed address in words rather than colour, and the address being handed on to be CHECKED rather than trusted. The half that needs a chain -- a real deployed account confirming the key and a session opening on it -- belongs to the full-stack passkey tier.",
-          "missing": "The chain agreeing. This tier reaches no RPC, so what is proven is the form, the refusal of a malformed address, and that the address is handed on to be CHECKED \u2014 never that a verified address opens a session on the account it names. That needs a deployed account whose owner set includes a key this browser has no record of, i.e. the full-stack passkey tier."
+          "missing": "The chain agreeing. This tier reaches no RPC, so what is proven is the form, the refusal of a malformed address, and that the address is handed on to be CHECKED — never that a verified address opens a session on the account it names. That needs a deployed account whose owner set includes a key this browser has no record of, i.e. the full-stack passkey tier."
         }
       ]
     },
     {
       "id": "105-multichain-vault-creation",
-      "title": "Guided Multichain Vault Creation \u2014 One Vault, Chosen Networks",
+      "title": "Guided Multichain Vault Creation — One Vault, Chosen Networks",
       "memberFacing": true,
       "flows": [
         {
@@ -3293,11 +3293,11 @@
             "frontend/cypress/e2e/full/29-protect-custody.cy.js::CV-01"
           ],
           "issue": "#1491",
-          "missing": "deployment to a SECOND network in the same run (identical address, wallet switch mid-orchestration, per-network failure isolation) \u2014 the on-chain tier runs one private chain per leg, so the multi-network half is the staged manual protocol in docs/runbooks/multichain-vault-staging-validation.md (#1491); the state machine and CREATE2 identity across chainIds are Vitest-proven"
+          "missing": "deployment to a SECOND network in the same run (identical address, wallet switch mid-orchestration, per-network failure isolation) — the on-chain tier runs one private chain per leg, so the multi-network half is the staged manual protocol in docs/runbooks/multichain-vault-staging-validation.md (#1491); the state machine and CREATE2 identity across chainIds are Vitest-proven"
         },
         {
           "id": "custody.create-rules-install",
-          "name": "The chosen rules install on each network after deployment \u2014 directly where the creator alone meets the threshold, queued as awaiting-approval where co-owners must sign \u2014 and an over-cap send is refused by the realized policy",
+          "name": "The chosen rules install on each network after deployment — directly where the creator alone meets the threshold, queued as awaiting-approval where co-owners must sign — and an over-cap send is refused by the realized policy",
           "status": "covered",
           "tier": "on-chain",
           "depth": "settled",
@@ -3306,11 +3306,11 @@
             "frontend/cypress/e2e/full/44-vault-rules-lanes.cy.js::RL-01",
             "frontend/cypress/e2e/full/44-vault-rules-lanes.cy.js::RL-02"
           ],
-          "note": "CV-01 deliberately creates with rules OFF (it asserts the no-rules initializer stays byte-identical to spec 043); RL-01/RL-02 are the rules-ON legs \u2014 direct and queued installs read back from the guard's own getRules, and the lanes govern real transfers (banded-lane allow, big-send refusal on one approval, full-vote completion by the executing co-owner)."
+          "note": "CV-01 deliberately creates with rules OFF (it asserts the no-rules initializer stays byte-identical to spec 043); RL-01/RL-02 are the rules-ON legs — direct and queued installs read back from the guard's own getRules, and the lanes govern real transfers (banded-lane allow, big-send refusal on one approval, full-vote completion by the executing co-owner)."
         },
         {
           "id": "custody.create-passkey-batch",
-          "name": "A passkey member creates a governed vault in ONE sendCalls batch (deploy + both rule installs), landing at the predicted address with the record written from it \u2014 and a chain with no bundler states the write-rail reason on its chip instead of attempting the batch",
+          "name": "A passkey member creates a governed vault in ONE sendCalls batch (deploy + both rule installs), landing at the predicted address with the record written from it — and a chain with no bundler states the write-rail reason on its chip instead of attempting the batch",
           "status": "covered",
           "tier": "account-native",
           "depth": "settled",
@@ -3333,11 +3333,11 @@
             "frontend/cypress/e2e/full/44-vault-rules-lanes.cy.js::RL-02"
           ],
           "issue": "#1491",
-          "missing": "the replay deployment itself and FR-019 already-live need a SECOND custody network, which the one-chain full tier cannot host \u2014 staged manual protocol (docs/runbooks/multichain-vault-staging-validation.md, #1491). The record gate is chain-proven: the record holder is OFFERED Deploy for the missing cohort network (RL-01) and the no-record co-owner gets the honest FR-018 reason (RL-02); gating, disclosure and orchestrator handoff stay Vitest/component-proven (VaultDetailsView.test.jsx)."
+          "missing": "the replay deployment itself and FR-019 already-live need a SECOND custody network, which the one-chain full tier cannot host — staged manual protocol (docs/runbooks/multichain-vault-staging-validation.md, #1491). The record gate is chain-proven: the record holder is OFFERED Deploy for the missing cohort network (RL-01) and the no-record co-owner gets the honest FR-018 reason (RL-02); gating, disclosure and orchestrator handoff stay Vitest/component-proven (VaultDetailsView.test.jsx)."
         },
         {
           "id": "custody.vault-details-one-card",
-          "name": "Details renders ONE card \u2014 compact network status rows, shared facts stated once with drift naming the differing network and coverage naming the unread one \u2014 never a repeated per-network card or an up-front switch gate",
+          "name": "Details renders ONE card — compact network status rows, shared facts stated once with drift naming the differing network and coverage naming the unread one — never a repeated per-network card or an up-front switch gate",
           "status": "covered",
           "tier": "no-chain",
           "depth": "flow",
@@ -3364,7 +3364,7 @@
       "id": "106-gateway-caller-auth",
       "title": "Gateway caller authentication",
       "memberFacing": false,
-      "reason": "Gateway-side caller-identity tiers, quota re-keying and enforcement \u2014 server behaviour with no member surface of its own, covered by 34 gateway vitest files (test/identity/). The one member-visible artifact today is the invisible, silently-degrading Turnstile widget (aria-hidden until a surface opts into interactive escalation); member-facing flows arrive when a surface adopts it and when IDENTITY_ENFORCE changes refusal paths on the Predict/Collect/BTC write flows already rowed under specs 055-057/061.",
+      "reason": "Gateway-side caller-identity tiers, quota re-keying and enforcement — server behaviour with no member surface of its own, covered by 34 gateway vitest files (test/identity/). The one member-visible artifact today is the invisible, silently-degrading Turnstile widget (aria-hidden until a surface opts into interactive escalation); member-facing flows arrive when a surface adopts it and when IDENTITY_ENFORCE changes refusal paths on the Predict/Collect/BTC write flows already rowed under specs 055-057/061.",
       "flows": []
     },
     {
@@ -3376,7 +3376,7 @@
     },
     {
       "id": "108-multi-currency-wrap",
-      "title": "Multi-currency wrap/unwrap \u2014 the asset is the entry point",
+      "title": "Multi-currency wrap/unwrap — the asset is the entry point",
       "memberFacing": true,
       "flows": [
         {
@@ -3406,7 +3406,7 @@
             "frontend/cypress/e2e/full/45-wrap-cross-chain.cy.js::WXC-02",
             "frontend/cypress/e2e/full/45-wrap-cross-chain.cy.js::WXC-03"
           ],
-          "note": "The member signs something that costs money, so execution lives here (e2e policy rule 2). WXC-01 starts the mock wallet on Mordor and wraps the local chain's coin \u2014 the switch-then-settle path against a real deposit(), asserted by the wrapped balance read back from the chain; WXC-03 closes the 1:1 round trip."
+          "note": "The member signs something that costs money, so execution lives here (e2e policy rule 2). WXC-01 starts the mock wallet on Mordor and wraps the local chain's coin — the switch-then-settle path against a real deposit(), asserted by the wrapped balance read back from the chain; WXC-03 closes the 1:1 round trip."
         }
       ]
     },
@@ -3448,12 +3448,12 @@
     },
     {
       "id": "110-multichain-write-seam",
-      "title": "Seamless multichain UX \u2014 chain-abstracted writes on a single EVM seam",
+      "title": "Seamless multichain UX — chain-abstracted writes on a single EVM seam",
       "memberFacing": true,
       "flows": [
         {
           "id": "multichain.claim-on-action-chain",
-          "name": "With the wallet on network B, tapping Claim on a wager living on network A resolves the target chain from the wager, moves the wallet through the one switch-and-settle seam, and completes the claim as a real settled transaction \u2014 no in-app 'switch network' step",
+          "name": "With the wallet on network B, tapping Claim on a wager living on network A resolves the target chain from the wager, moves the wallet through the one switch-and-settle seam, and completes the claim as a real settled transaction — no in-app 'switch network' step",
           "status": "absent",
           "tier": "none",
           "proposedTier": "on-chain",
@@ -3476,11 +3476,11 @@
             "frontend/cypress/e2e/fast/50-multichain-write-seam.cy.js::MCW-03"
           ],
           "issue": "#1552",
-          "note": "MCW-03 compares the SENTENCES across two unrelated write surfaces, not just that each names both chains \u2014 and found VaultQueueView still carrying a private copy on its first run. The composer is now lib/chains/submitOn.js#chainSwitchRefusal."
+          "note": "MCW-03 compares the SENTENCES across two unrelated write surfaces, not just that each names both chains — and found VaultQueueView still carrying a private copy on its first run. The composer is now lib/chains/submitOn.js#chainSwitchRefusal."
         },
         {
           "id": "multichain.rail-unavailable-before-tap",
-          "name": "An acting identity whose rail cannot reach the target chain (passkey on bundlerless ETC/Mordor; vault signer elsewhere) sees the unavailability stated BEFORE the tap, naming the chain and the way out \u2014 never a submit-time chain-support error",
+          "name": "An acting identity whose rail cannot reach the target chain (passkey on bundlerless ETC/Mordor; vault signer elsewhere) sees the unavailability stated BEFORE the tap, naming the chain and the way out — never a submit-time chain-support error",
           "status": "absent",
           "tier": "none",
           "proposedTier": "account-native",
@@ -3492,7 +3492,7 @@
         },
         {
           "id": "multichain.intent-signs-without-switch",
-          "name": "A relayed EIP-712 intent targeting network A is signed while connected to network B with no network change requested at all \u2014 the chain lives in the signature domain",
+          "name": "A relayed EIP-712 intent targeting network A is signed while connected to network B with no network change requested at all — the chain lives in the signature domain",
           "status": "absent",
           "tier": "none",
           "proposedTier": "on-chain",
@@ -3506,7 +3506,7 @@
     },
     {
       "id": "111-sigil-cold-signer",
-      "title": "Sigil cold signer in Protect \u25b8 Off chain",
+      "title": "Sigil cold signer in Protect ▸ Off chain",
       "memberFacing": true,
       "flows": [
         {
@@ -3538,7 +3538,7 @@
         },
         {
           "id": "sigil.sign-message",
-          "name": "Acting as the Sigil account, Protect \u25b8 Verify signs a message through the deferred ceremony and the app's own offline check verifies it to the Sigil address",
+          "name": "Acting as the Sigil account, Protect ▸ Verify signs a message through the deferred ceremony and the app's own offline check verifies it to the Sigil address",
           "status": "covered",
           "tier": "no-chain",
           "depth": "settled",
@@ -3572,7 +3572,7 @@
     },
     {
       "id": "114-predict-live-markets",
-      "title": "Predict \u2014 live markets, market pages and an amount-first ticket",
+      "title": "Predict — live markets, market pages and an amount-first ticket",
       "memberFacing": true,
       "flows": [
         {
@@ -3657,7 +3657,7 @@
     },
     {
       "id": "115-predict-live-game-views",
-      "title": "Predict \u2014 live game views for sports markets",
+      "title": "Predict — live game views for sports markets",
       "memberFacing": true,
       "flows": [
         {
@@ -3985,12 +3985,12 @@
     },
     {
       "id": "124-hashprice-perp",
-      "title": "HashPerp \u2014 the ETC hashprice swap in Trade, behind a fee wrapper",
+      "title": "HashPerp — the ETC hashprice swap in Trade, behind a fee wrapper",
       "memberFacing": true,
       "flows": [
         {
           "id": "hashperp.market-read",
-          "name": "Trade \u25b8 Hashprice renders index, mark, funding and open interest from the market's own chain; an unreadable market is stated and shows no zero",
+          "name": "Trade ▸ Hashprice renders index, mark, funding and open interest from the market's own chain; an unreadable market is stated and shows no zero",
           "status": "absent",
           "tier": "none",
           "proposedTier": "no-chain",
@@ -4247,6 +4247,57 @@
           ],
           "issue": "#1815",
           "missing": "Pay, request, wrap, message signing and verification, and on Mordor wager creation are driven. Swap, vault deployment, membership purchase, pools, hardware accounts, app launch and the wallet-switch consent dialog (unit tests only) are not. Receipts come from a stand-in node, so no contract is exercised."
+        }
+      ]
+    },
+    {
+      "id": "129-node-operator-apps",
+      "title": "Node operator apps (Mining, Node)",
+      "memberFacing": true,
+      "flows": [
+        {
+          "id": "node-console.entry",
+          "name": "In a copy of the app that a node serves, an operator opens the node console from the menu with no wallet and no connect dialog, and sees the node's own readings",
+          "status": "covered",
+          "tier": "no-chain",
+          "depth": "flow",
+          "risk": "access",
+          "tests": [
+            "frontend/cypress/e2e/fast/63-classic-edition-node-console.cy.js"
+          ]
+        },
+        {
+          "id": "node-console.not-served",
+          "name": "A view whose namespace the listener does not serve says so in place and shows no figure",
+          "status": "covered",
+          "tier": "no-chain",
+          "depth": "flow",
+          "risk": "disclosure",
+          "tests": [
+            "frontend/cypress/e2e/fast/63-classic-edition-node-console.cy.js"
+          ]
+        },
+        {
+          "id": "node-console.change",
+          "name": "An operator stops the node's miner: the change is sent once, only on confirm, and the dialog reports the node's answer; cancel and read-only send nothing",
+          "status": "covered",
+          "tier": "no-chain",
+          "depth": "flow",
+          "risk": "access",
+          "tests": [
+            "frontend/cypress/e2e/fast/63-classic-edition-node-console.cy.js"
+          ]
+        },
+        {
+          "id": "node-console.unknown-outcome",
+          "name": "A change whose answer never arrived is reported as outcome unknown and is never sent again",
+          "status": "covered",
+          "tier": "no-chain",
+          "depth": "flow",
+          "risk": "disclosure",
+          "tests": [
+            "frontend/cypress/e2e/fast/63-classic-edition-node-console.cy.js"
+          ]
         }
       ]
     }
