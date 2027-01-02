@@ -27,8 +27,13 @@ async function load(manifest, chainId, { served }) {
   stubServices()
   vi.stubEnv('VITE_RELAYER_URL', '')
   if (served) vi.stubEnv(chainId === 61 ? 'VITE_RPC_URL_ETC' : 'VITE_RPC_URL_MORDOR', 'same-origin')
-  const [surfaces, nav, index, drawer, route, wallet, provider, drawerContext] = await Promise.all([
-    import('../../config/surfaceAvailability'),
+  // The first import goes alone. `restoreBuild` and `buildAs` leave an unmock and a mock of the
+  // tenant module queued, and the runner applies the queue on the next import. Imports started
+  // together each start their own pass over it, so one pass can remove the mock the other has
+  // just set, and the configuration then loads as the default tenant (seen in CI, and one run in
+  // three under load).
+  const surfaces = await import('../../config/surfaceAvailability')
+  const [nav, index, drawer, route, wallet, provider, drawerContext] = await Promise.all([
     import('../../config/appNav'),
     import('../../config/navSearchIndex'),
     import('../../components/nav/AppNavDrawer'),
@@ -114,17 +119,23 @@ describe.each([63, 61])('classic on %i, served by a node', (chainId) => {
   // The words the edition's own spec searches for to show a surface is ABSENT (spec 128,
   // `61-classic-edition-absent.cy.js`). "pool" is the wager-pool word on this platform: a node
   // entry that answered it would make an absent surface look present.
-  it.each([
-    'pool', 'funding', 'predict', 'polymarket', 'bitcoin', 'earn', 'morpho', 'bridge', 'perps', 'member',
-    'token mint', 'opensea', 'stake', 'hashprice',
-  ])('no console entry answers a search for "%s"', async (query) => {
+  it('no console entry answers a search for a surface this edition may not have', async () => {
     const mods = await load(CLASSIC, chainId, { served: true })
     const { matchesQuery } = await import('../../lib/nav/navSearch')
     const entries = [
       { label: mods.nav.NODE_ITEM.label, keywords: mods.index.NAV_ITEM_TERMS.node },
       ...mods.index.NAV_DESTINATIONS.filter((d) => d.navId === 'node'),
     ]
-    expect(entries.filter((entry) => matchesQuery(entry, query)).map((entry) => entry.label)).toEqual([])
+    const answered = (query) => entries.filter((entry) => matchesQuery(entry, query)).map((entry) => entry.label)
+    for (const query of [
+      'pool', 'funding', 'predict', 'polymarket', 'bitcoin', 'earn', 'morpho', 'bridge', 'perps', 'member',
+      'token mint', 'opensea', 'stake', 'hashprice',
+    ]) {
+      expect(answered(query), query).toEqual([])
+    }
+    // The check is not vacuous: these entries do answer their own words.
+    expect(answered('mining')).not.toEqual([])
+    expect(answered('mempool')).toEqual(['Pending transactions'])
   })
 })
 
