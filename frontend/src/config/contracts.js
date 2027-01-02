@@ -18,6 +18,8 @@ import { isSameOriginDefault, resolveBuildRpcUrl } from './sameOriginRpc'
 // its own generated set; shared-mode tenants (incl. the default) fall through
 // to the per-chain maps below. tenant.js has no import back into this file.
 import { isDedicatedTenant, tenantContractsForChain } from './tenant'
+// Static per-variable env reads (B-086).
+import { contractAddressFromEnv } from './contractAddressEnv'
 
 // Mordor (Ethereum Classic testnet, chainId 63) — v2 P2P betting deployment.
 // CORE ONLY: no oracle adapters (ETC has no Polymarket/Chainlink/UMA), so those
@@ -539,18 +541,10 @@ export function getContractAddress(contractName) {
     return tenantSet ? tenantSet[contractName] : undefined
   }
 
-  // Check environment variables first (for custom deployments)
-  // Support both legacy style (VITE_ROLEMANAGER_ADDRESS) and snake-case style (VITE_ROLE_MANAGER_ADDRESS)
-  const upper = contractName.toUpperCase()
-  const snake = contractName
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .toUpperCase()
-
-  const envKeys = [`VITE_${upper}_ADDRESS`, `VITE_${snake}_ADDRESS`]
-  for (const envKey of envKeys) {
-    const envAddress = import.meta.env[envKey]
-    if (envAddress) return envAddress
-  }
+  // Check environment variables first (for custom deployments). The reads are static and live in
+  // contractAddressEnv.js: never index the env object by a computed name (B-086).
+  const envAddress = contractAddressFromEnv(contractName)
+  if (envAddress) return envAddress
 
   // Fall back to deployed contract addresses
   return DEPLOYED_CONTRACTS[contractName]

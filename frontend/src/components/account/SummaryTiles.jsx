@@ -25,17 +25,16 @@ function SummaryTiles({ summary, isEmpty }) {
   const pnl = Number(s.netPnlUsd) || 0
   const unpriced = s.walletUnpriced || []
   const balanceUnknown = s.walletBalanceUsd === null
-  const unread = s.walletUnread || []
-  // One clause per reason a coin is missing from the figure: it has no price, or its balance
-  // has not been read on this network.
+  // One clause per reason a coin is missing from the figure.
   const missing = [
-    ...(unpriced.length
-      ? [balanceUnknown ? `not priced: ${unpriced.join(', ')}` : `${unpriced.join(', ')} (not priced)`]
-      : []),
-    ...(unread.length
-      ? [balanceUnknown ? `balance not read: ${unread.join(', ')}` : `${unread.join(', ')} (balance not read)`]
-      : []),
+    ['not priced', unpriced],
+    ['loading price', s.walletPricePending || []],
+    ['balance not read', s.walletUnread || []],
   ]
+    .filter(([, symbols]) => symbols.length)
+    .map(([reason, symbols]) =>
+      balanceUnknown ? `${reason}: ${symbols.join(', ')}` : `${symbols.join(', ')} (${reason})`,
+    )
   const balanceSub = !missing.length
     ? 'available'
     : balanceUnknown

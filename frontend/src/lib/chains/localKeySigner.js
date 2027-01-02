@@ -50,6 +50,7 @@ import { providerLike, waitForReceipt } from './ethersCompat'
 import { primaryTypeOf } from '../evm/typedData'
 import { isOutsideBundle, namedNetworkRefusal } from '../../config/bundle'
 import { bundleAccount } from '../network/bundleSigner'
+import { changedField } from './pinnedFields'
 
 /**
  * viem's nonce manager with the zero case closed (see the header).
@@ -100,6 +101,43 @@ export function localAccount({ kind, secret }, { managed = false } = {}) {
   return kind === 'mnemonic' ? mnemonicToAccount(secret, options) : privateKeyToAccount(secret, options)
 }
 
+/** The refusals `accountForSend` raised, so `sendTransaction` can hand back the sentence itself. */
+const refusals = new WeakSet()
+
+const refuse = (message) => {
+  const error = new Error(message)
+  refusals.add(error)
+  throw error
+}
+
+/**
+ * The account for ONE send: it signs only a transaction for `chainId` that still carries what
+ * `asked` said.
+ *
+ * The check is inside the account because that is the last step before a signature exists. Unless
+ * every field is pinned, viem asks the node for `eth_fillTransaction` and copies the answer's
+ * `chainId` over the one asked for; it compares the two only for a wallet that signs for itself,
+ * never for a local key. An answer can also replace gas and fees the caller pinned
+ * (`pinnedFields.js`). So what is passed to `sendTransaction` is a request, and the transaction
+ * handed here is the fact.
+ */
+function accountForSend(account, chainId, asked) {
+  const remedy = `so nothing has been signed. Check the RPC endpoint for chain ${chainId} in Network settings, then try again.`
+  return {
+    ...account,
+    async signTransaction(tx, options) {
+      if (Number(tx?.chainId) !== chainId) {
+        refuse(
+          `This account is signing on chain ${chainId}, but the network connection prepared this transaction for ${tx?.chainId == null ? 'no named chain' : `chain ${tx.chainId}`}, ${remedy}`,
+        )
+      }
+      const changed = changedField(asked, tx)
+      if (changed) refuse(`The network connection changed the ${changed} of this transaction on chain ${chainId}, ${remedy}`)
+      return account.signTransaction(tx, options)
+    },
+  }
+}
+
 /**
  * An ethers-shaped signer for a local key on a named chain.
  *
@@ -117,6 +155,8 @@ export function localKeySigner({ account: key, chainId, client }) {
   if (!key || !publicClient) return null
   const account = bundleAccount(key)
   const chain = publicClient.chain ?? { id: Number(chainId) }
+  // A caller may hand over a client alone; its chain is then the one this signer is for.
+  const signingChainId = Number(chainId ?? chain.id)
 
   /*
    * One wallet client over the SAME transport the reads use, so a populated nonce and the balance
@@ -126,12 +166,13 @@ export function localKeySigner({ account: key, chainId, client }) {
    * retries at 150ms, and this transport DELEGATES to `publicClient.request`, which carries its
    * own policy — so the default here does not add retries, it MULTIPLIES them. It also applies to
    * probes that are supposed to fail: viem asks a node for `eth_fillTransaction` before it
-   * populates, and a node that answers anything other than "method not found" is asked four times,
-   * on every send, before the real work starts. Measured at 5.3s per transfer against a node that
-   * refused it in the wrong words — on a sweep, once per asset.
+   * populates (unless every field is pinned), and a node that answers anything other than
+   * "method not found" is asked four times, on every send, before the real work starts. Measured
+   * at 5.3s per transfer against a node that refused it in the wrong words — on a sweep, once
+   * per asset.
    */
+  // No account on the client: each send brings its own, so there is no unchecked one to fall back to.
   const walletClient = createWalletClient({
-    account,
     chain,
     transport: custom({ request: (args) => publicClient.request(args) }, { retryCount: 0 }),
   })
@@ -183,8 +224,9 @@ export function localKeySigner({ account: key, chainId, client }) {
       const named = namedNetworkRefusal(tx.chainId)
       if (named) throw new Error(named)
       const request = {
-        account,
         chain,
+        // Named here so viem has nothing to ask the node for when the caller pinned the rest.
+        chainId: signingChainId,
         to: tx.to,
         ...(tx.data !== undefined ? { data: tx.data } : {}),
         ...(tx.value !== undefined ? { value: BigInt(tx.value) } : {}),
@@ -197,7 +239,11 @@ export function localKeySigner({ account: key, chainId, client }) {
           : {}),
         ...(tx.gasPrice != null ? { gasPrice: BigInt(tx.gasPrice) } : {}),
       }
-      const hash = await walletClient.sendTransaction(request)
+      const signingAccount = accountForSend(account, signingChainId, request)
+      const hash = await walletClient.sendTransaction({ ...request, account: signingAccount }).catch((error) => {
+        // viem wraps what the account threw as "An error occurred"; the member needs the sentence.
+        throw refusals.has(error?.cause) ? error.cause : error
+      })
       return {
         hash,
         // Carried so a caller can price what it sent without a receipt (`coinSpentBy`).

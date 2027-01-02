@@ -162,7 +162,7 @@ describe('MyAccountView — unified account experience (spec 074)', () => {
     expect(screen.queryByText('Total balance')).not.toBeInTheDocument()
   })
 
-  it('shows no total, not $0.00, when nothing held has a price (spec 128)', () => {
+  it('shows no total, not $0.00, when nothing held has a price', () => {
     usePortfolioMock.mockImplementation(() => ({
       ...readyPortfolio(),
       totalUsd: 0,

@@ -21,11 +21,10 @@ import { purchaseRoleWithStablecoin, getUserTierOnChain } from '../utils/blockch
 import { NETWORKS, membershipChainId } from '../config/networks'
 import { makeSigner } from './helpers/chainMocks'
 
-// The instruction names the network membership lives on in THIS build (spec 128). It said
-// "Polygon" for every build; the test build is a testnet one, where that network is Polygon Amoy,
-// and a pattern of just /Polygon/ kept passing on the prefix. Hold it to the whole name.
-const MEMBERSHIP_NETWORK = NETWORKS[membershipChainId()].name
-const SWITCH_TO_MEMBERSHIP_NETWORK = new RegExp(`switch your wallet to ${MEMBERSHIP_NETWORK} and try again`)
+// The instruction names the network membership lives on in this build (Polygon Amoy here).
+const SWITCH_TO_MEMBERSHIP_NETWORK = new RegExp(
+  `switch your wallet to ${NETWORKS[membershipChainId()].name} and try again`,
+)
 
 // makeSigner (shared) returns a signer whose provider reports chainId via
 // getNetwork() and returns `code` from getCode(); on the "no code on this chain"
@@ -49,6 +48,8 @@ describe('purchaseRoleWithStablecoin — chain-aware contract resolution', () =>
     expect(resolverMock).toHaveBeenCalledWith('membershipManager', 80002)
   })
 
+  // These asserted /switch your wallet to Polygon/, which passed in a testnet build on the prefix
+  // of the right name: the message said Polygon, a mainnet, where membership is on Polygon Amoy.
   it('throws an actionable "switch to the membership network" error (not the misleading legacy one) when the contract has no code on the connected chain', async () => {
     resolverMock.mockReturnValue(POLYGON_MM)
     const signer = makeSigner({ chainId: 80002, code: '0x' })
@@ -61,6 +62,18 @@ describe('purchaseRoleWithStablecoin — chain-aware contract resolution', () =>
     await expect(
       purchaseRoleWithStablecoin(signer, 'WAGER_PARTICIPANT', 2, 1, 'purchase', null)
     ).rejects.not.toThrow(/No purchase contract found/i)
+  })
+})
+
+describe('purchaseRoleWithStablecoin — no purchase path on the connected chain', () => {
+  beforeEach(() => resolverMock.mockReset())
+
+  it('names the membership network when neither contract is configured', async () => {
+    resolverMock.mockReturnValue(undefined)
+
+    await expect(
+      purchaseRoleWithStablecoin(makeSigner({ chainId: 63 }), 'WAGER_PARTICIPANT', 2, 1, 'purchase', null)
+    ).rejects.toThrow(SWITCH_TO_MEMBERSHIP_NETWORK)
   })
 })
 

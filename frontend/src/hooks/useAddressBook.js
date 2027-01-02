@@ -10,13 +10,13 @@ import {
   loadAddressBook,
   saveAddressBook,
   createEmptyBook,
+  addressKey,
   addContact as addContactPure,
   updateContact as updateContactPure,
   deleteContact as deleteContactPure,
   addAddress as addAddressPure,
   updateAddress as updateAddressPure,
   removeAddress as removeAddressPure,
-  addressKey,
   findByAddress as findByAddressPure,
   searchEntries as searchEntriesPure,
   listEntries as listEntriesPure,
@@ -90,8 +90,12 @@ export function useAddressBook() {
     [book, commit],
   )
 
-  // Spec 128: the edit form's save in a single-network bundle, as ONE write. `draft.addresses` is
-  // the whole list (hidden rows included); rows are added, removed and re-noted from one book.
+  // The edit form's save, as ONE write. Each function above starts from the book of the render it
+  // was made in, so calling three of them in one handler kept only the last: a rename was lost,
+  // and replacing a contact's only address left it with none (backlog B-098). `draft.addresses`
+  // is the whole list the contact should hold.
+  // Spec 128: in a single-network bundle the list includes the rows the form does not show, and
+  // a row of another network is neither removed nor re-noted here.
   const saveContact = useCallback(
     (id, draft) => {
       const rows = book.contacts.find((c) => c.id === id)?.addresses ?? []

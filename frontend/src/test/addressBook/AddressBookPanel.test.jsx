@@ -29,6 +29,7 @@ vi.mock('../../hooks/useEstateScreening', async (importOriginal) => ({
 }))
 
 import AddressBookPanel from '../../components/account/AddressBookPanel'
+import { loadAddressBook } from '../../lib/addressBook/addressBookStore'
 
 const ADDR = '0x2222222222222222222222222222222222222222'
 
@@ -69,6 +70,37 @@ describe('AddressBookPanel', () => {
 
     render(<AddressBookPanel address={walletState.address} />)
     expect(screen.getByText('Alex')).toBeInTheDocument()
+  })
+
+  it('an edit that changes the name and the only address saves both (backlog B-098)', async () => {
+    // The edit made three writes, each from the book as it stood before the first, so only the
+    // last one survived: the name reverted, and a replaced address left the contact with none.
+    const OTHER = '0x4444444444444444444444444444444444444444'
+    const user = userEvent.setup()
+    const { unmount } = render(<AddressBookPanel address={walletState.address} />)
+    await user.click(screen.getByRole('button', { name: 'Add contact' }))
+    await user.type(screen.getByLabelText('Nickname *'), 'Alex')
+    await user.type(screen.getByLabelText('Address *'), ADDR)
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await user.click(screen.getByRole('button', { name: 'Show details for Alex' }))
+    await user.click(screen.getByRole('button', { name: 'Edit contact Alex' }))
+    const form = within(screen.getByRole('dialog', { name: 'Edit contact' }))
+    await user.clear(form.getByLabelText('Nickname *'))
+    await user.type(form.getByLabelText('Nickname *'), 'Alexa')
+    await user.clear(form.getByLabelText('Address *'))
+    await user.type(form.getByLabelText('Address *'), OTHER)
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    const stored = () => loadAddressBook(walletState.address).contacts
+    expect(stored()).toHaveLength(1)
+    expect(stored()[0].nickname).toBe('Alexa')
+    expect(stored()[0].addresses.map((a) => a.address)).toEqual([OTHER])
+    unmount()
+
+    render(<AddressBookPanel address={walletState.address} />)
+    expect(screen.getByText('Alexa')).toBeInTheDocument()
+    expect(screen.queryByText('Alex')).toBeNull()
   })
 
   it('shows a no-wallet state when disconnected', () => {

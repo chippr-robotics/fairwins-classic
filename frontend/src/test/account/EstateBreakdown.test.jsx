@@ -56,29 +56,14 @@ describe('EstateBreakdown (account estate overview)', () => {
     expect(screen.getByText(/1 holding without an on-chain price is excluded/i)).toBeInTheDocument()
   })
 
-  it('an estate of only unpriced holdings has no total, not $0 (spec 128)', () => {
-    const { container } = render(
-      <EstateBreakdown
-        portfolio={portfolio({
-          holdings: [{ network: 'Ethereum Classic', balance: 3, usd: null, asset: { id: 'etc' } }],
-          categories: [],
-          totalUsd: 0,
-        })}
-      />,
+  it('has no total, not $0, when nothing held has a price', () => {
+    const only = (holding) => portfolio({ holdings: [holding], categories: [], totalUsd: 0 })
+    const { container, rerender } = render(
+      <EstateBreakdown portfolio={only({ network: 'Ethereum Classic', balance: 3, usd: null, asset: { id: 'etc' } })} />,
     )
     expect(container.querySelector('.estate-total').textContent).toBe('—')
-  })
-
-  it('an estate that is priced and worth nothing still says $0', () => {
-    const { container } = render(
-      <EstateBreakdown
-        portfolio={portfolio({
-          holdings: [{ network: 'Polygon', balance: 0, usd: 0, asset: { id: 'usdc' } }],
-          categories: [],
-          totalUsd: 0,
-        })}
-      />,
-    )
+    // Priced and worth nothing is still $0.
+    rerender(<EstateBreakdown portfolio={only({ network: 'Polygon', balance: 0, usd: 0, asset: { id: 'usdc' } })} />)
     expect(container.querySelector('.estate-total').textContent).toContain('$0')
   })
 

@@ -248,8 +248,11 @@ describe('a key this app holds', () => {
     await (await unlocked(honest)).sendTransaction({ to: TO, value: 1n })
     expect(parseTransaction(honest.sent[0]).chainId).toBe(61)
 
+    // The node named Mordor, not the member: the refusal points at the connection.
     const lying = nodeClient('0x3f')
-    await expect((await unlocked(lying)).sendTransaction({ to: TO, value: 1n })).rejects.toThrow(USE)
+    await expect((await unlocked(lying)).sendTransaction({ to: TO, value: 1n })).rejects.toThrow(
+      /signing on chain 61, but the network connection prepared this transaction for chain 63, so nothing has been signed/,
+    )
     expect(lying.sent).toEqual([])
   })
 

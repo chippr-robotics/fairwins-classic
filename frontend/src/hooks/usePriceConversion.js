@@ -5,11 +5,14 @@ import { getPortfolioRegistry, getPortfolioChainIds } from '../config/assetTaxon
 import { fetchPortfolioPrices, underlyingSymbolOf } from '../lib/portfolio/prices'
 
 const REFRESH_MS = 300000
-const POL = 'POL'
+// The on-chain reads have no timeout of their own; past this the coin counts as not priced.
+const ONCHAIN_DEADLINE_MS = 10_000
 
-/** Whether any network of this build is paid for in POL, which is the only use for the quote. */
-const buildHasPolNetwork = () =>
-  Object.values(NETWORKS).some((net) => net.nativeCurrency?.symbol === POL)
+function withDeadline(promise, ms) {
+  let timer
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), ms) })
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer))
+}
 
 /**
  * USD price of `chainId`'s native coin from the portfolio's on-chain ladder (Chainlink feed,
@@ -33,20 +36,18 @@ async function readOnchainNativeUsd(chainId, symbol) {
 /**
  * The USD price of a chain's native coin (`chainId`, default the build's network).
  *
- * Which source prices it is decided by the network's native currency:
+ * The network's native currency decides the source:
  *  - POL: the CoinGecko quote, falling back to VITE_POL_USD_FALLBACK (legacy
  *    VITE_MATIC_USD_FALLBACK still honoured, else 0.5) when the request fails.
- *  - anything else: the on-chain ladder the portfolio uses. No source ⇒ the rate is `null` and
- *    the value is unavailable. A POL quote is never applied to another coin.
- *
- * A build with no POL network (spec 128) makes no request to CoinGecko at all.
+ *  - anything else: the on-chain ladder the portfolio uses. No source means the rate is `null`
+ *    and the value is unavailable. A POL quote is never applied to another coin.
  */
 function usePriceConversion({ chainId } = {}) {
   const targetChainId = chainId ?? getCurrentChainId()
   const symbol = NETWORKS[targetChainId]?.nativeCurrency?.symbol ?? null
-  const isPolChain = symbol === POL
+  const isPolChain = symbol === 'POL'
   const [polUsdRate, setPolUsdRate] = useState(null)
-  const [polLoading, setPolLoading] = useState(buildHasPolNetwork)
+  const [polLoading, setPolLoading] = useState(true)
   // Tagged with its chain, so one network's price can never be read as another's.
   const [onchain, setOnchain] = useState(null)
   const [error, setError] = useState(null)
@@ -54,7 +55,6 @@ function usePriceConversion({ chainId } = {}) {
   const [lastUpdate, setLastUpdate] = useState(null)
 
   const fetchPolPrice = useCallback(async () => {
-    if (!buildHasPolNetwork()) return
     if (import.meta.env.VITE_SKIP_BLOCKCHAIN_CALLS === 'true') {
       setPolUsdRate(0.5)
       setPolLoading(false)
@@ -102,22 +102,21 @@ function usePriceConversion({ chainId } = {}) {
   }, [])
 
   useEffect(() => {
-    if (!buildHasPolNetwork()) return undefined
+    if (!isPolChain) return undefined
     fetchPolPrice()
     // Refresh every 5 minutes to stay polite with the public CoinGecko API.
     const interval = setInterval(fetchPolPrice, REFRESH_MS)
     return () => clearInterval(interval)
-  }, [fetchPolPrice])
+  }, [isPolChain, fetchPolPrice])
 
   const readsOnchain =
     Boolean(symbol) && !isPolChain && import.meta.env.VITE_SKIP_BLOCKCHAIN_CALLS !== 'true'
 
-  // `isCurrent` is false once the chain being priced has changed. A read for an earlier chain
-  // that lands late is dropped: it would replace this chain's result with one tagged for
-  // another, and the value would read as unavailable until the next refresh.
+  // `isCurrent` is false once the chain being priced has changed: a late read for an earlier
+  // chain is dropped, or it would replace this chain's result.
   const fetchOnchainPrice = useCallback(async (isCurrent) => {
     if (!readsOnchain) return
-    const usd = await readOnchainNativeUsd(targetChainId, symbol)
+    const usd = await withDeadline(readOnchainNativeUsd(targetChainId, symbol), ONCHAIN_DEADLINE_MS)
     if (typeof isCurrent === 'function' && !isCurrent()) return
     setOnchain({ chainId: targetChainId, usd })
     if (usd != null) setLastUpdate(new Date())
@@ -196,7 +195,7 @@ function usePriceConversion({ chainId } = {}) {
     etcUsdRate: nativeUsdRate,
     nativeUsdRate,
     loading,
-    error,
+    error: isPolChain ? error : null,
     showUsd,
     toggleCurrency,
     convertToUsd,

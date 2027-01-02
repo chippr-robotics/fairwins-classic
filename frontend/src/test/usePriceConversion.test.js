@@ -2,8 +2,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 import usePriceConversion from '../hooks/usePriceConversion'
 
-// The POL quote belongs to POL chains (spec 128), so these ask about Polygon. The test build
-// itself is on Mordor, whose coin is ETC (see edition/nativePrice.test.jsx).
+// The POL quote belongs to POL chains, so these ask about Polygon; the test build is on Mordor (ETC).
 describe('usePriceConversion hook', () => {
   let fetchMock
 

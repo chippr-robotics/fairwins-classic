@@ -218,7 +218,7 @@
       "ejs": "^3.1.10"
     },
     "apisauce": {
-      "axios": "^0.33.0"
+      "axios": "^0.36.0"
     },
     "ethers": {
       "ws": "^8.23.0"
@@ -244,7 +244,10 @@
     "ipfs-unixfs": {
       "protobufjs": "^6.11.4"
     },
-    "@grpc/grpc-js": "^1.14.5"
+    "@grpc/grpc-js": "^1.14.7",
+    "hardhat": {
+      "adm-zip": "^0.6.3"
+    }
   },
   "engines": {
     "node": ">=22.0.0"
