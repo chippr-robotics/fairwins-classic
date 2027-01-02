@@ -46,9 +46,14 @@ comes from `config/bundle.js#otherNetworkRefusal`.
 | Payment link `?chain=` | `components/fairwins/HomeScreen.jsx` |
 | Any network switch, hence `wallet_addEthereumChain` | `lib/network/useDisclosedSwitchChain.js`, `contexts/WalletContext.jsx#switchNetwork` |
 | Wallet transaction or typed data, and `sendCalls` | `lib/network/bundleSigner.js`, `contexts/WalletContext.jsx` |
-| Unlocked recovered account, hardware account | `lib/chains/localKeySigner.js`, `lib/hardware/connectAccount.js` |
+| Opening a recovered or hardware account | `lib/recovery/legacyKeys.js`, `lib/hardware/connectAccount.js`, `lib/chains/localKeySigner.js` |
+| What a recovered key, a challenge code or a device signs | `bundleAccount` in `lib/network/bundleSigner.js`, `lib/hardware/hardwareSigner.js` |
 | Pasted vault address with a network prefix | `hooks/useCustodyVaults.js` |
 | Signed-message document | `components/custody/VerifyMessageForm.jsx` (not adopted; the offline check still runs) |
+
+The signing checks read the payload, not an argument beside it. Typed data with no chain id, or with
+one written as a string (viem leaves it out of the hashed domain), is refused, and so is a
+transaction a device would sign with no chain id: each would be valid on any network.
 
 Records saved for the other network (vault references, address-book addresses) are kept and not
 shown. A personal message signature carries no network and is not refused. Open-challenge and wager
