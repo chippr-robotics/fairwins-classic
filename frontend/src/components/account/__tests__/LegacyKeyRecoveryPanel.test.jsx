@@ -80,7 +80,7 @@ const quoteOf = (...rows) => {
     balance, fee, feeLimit: fee == null ? null : (fee * 3n) / 2n,
   }))
   return {
-    from: LEGACY_ADDR, holdings, hasNative: rows.some(([symbol]) => symbol === 'MATIC'),
+    from: LEGACY_ADDR, holdings, unread: [], hasNative: rows.some(([symbol]) => symbol === 'MATIC'),
     networkFee: holdings.reduce((sum, h) => sum + (h.fee ?? 0n), 0n),
     networkFeeLimit: holdings.reduce((sum, h) => sum + (h.feeLimit ?? 0n), 0n),
   }
@@ -196,7 +196,7 @@ describe('LegacyKeyRecoveryPanel', () => {
   it('unlocks a biometric-protected stored key without a passphrase', async () => {
     lib.store.set(LEGACY_ADDR.toLowerCase(), { protection: 'passkey', kind: 'privateKey', address: LEGACY_ADDR, importedAt: 42, credentialId: 'cred-1', ct: 'x' })
     lib.decryptLegacySecretWithPasskey.mockResolvedValue('0xkey')
-    lib.quoteAllAssets.mockResolvedValue({ from: LEGACY_ADDR, holdings: [], nativeGasReserve: 1n, hasNative: false })
+    lib.quoteAllAssets.mockResolvedValue({ from: LEGACY_ADDR, holdings: [], unread: [], nativeGasReserve: 1n, hasNative: false })
     const user = userEvent.setup()
     renderPanel()
     await user.click(screen.getByRole('button', { name: 'Move funds' }))
@@ -295,6 +295,7 @@ describe('LegacyKeyRecoveryPanel', () => {
     lib.quoteAllAssets.mockResolvedValue({
       from: LEGACY_ADDR,
       holdings: [{ asset: { id: 'usdc', symbol: 'USDC', decimals: 6 }, balance: 5_000_000n }],
+      unread: [],
       nativeGasReserve: 0n,
       hasNative: false,
     })
@@ -337,6 +338,14 @@ describe('LegacyKeyRecoveryPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Check balances' }))
   }
 
+  it.each([[true, 'says'], [false, 'does not say']])('with hasL1DataFee %s, %s that the final fee can be above the limit', async (hasL1DataFee) => {
+    lib.quoteAllAssets.mockResolvedValue({ ...quoteOf(['MATIC', 10n ** 18n, 2n * 10n ** 16n]), hasL1DataFee })
+    await checkBalances(userEvent.setup())
+    expect(await screen.findByText('Network fee limit')).toBeInTheDocument()
+    const sentence = 'On this network part of the fee is set when the transaction is included, so the final fee can be higher than this limit.'
+    expect(screen.queryAllByText(sentence)).toHaveLength(hasL1DataFee ? 1 : 0)
+  })
+
   it('names an asset with no usable fee, and still offers the rest', async () => {
     lib.quoteAllAssets.mockResolvedValue(quoteOf(['USDC', 5_000_000n, null], ['MATIC', 10n ** 18n, 2n * 10n ** 16n]))
     await checkBalances(userEvent.setup())
@@ -347,8 +356,32 @@ describe('LegacyKeyRecoveryPanel', () => {
   it('shows no fee figure and offers no transfer when the network gave no fee at all', async () => {
     lib.quoteAllAssets.mockResolvedValue(quoteOf(['USDC', 5_000_000n, null], ['MATIC', 10n ** 18n, null]))
     await checkBalances(userEvent.setup())
-    expect(await screen.findByText(/worked out for USDC, MATIC, so nothing will be sent for them\. The network did not give a usable answer\./)).toBeInTheDocument()
+    expect(await screen.findByText(/worked out for USDC, MATIC, so nothing will be sent for them\. The destination may not accept the transfer, or the network did not give a usable answer\./)).toBeInTheDocument()
     expect(screen.queryByText('Estimated network fee')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Transfer all' })).toBeDisabled()
+  })
+
+  it('names an asset whose balance could not be read, and still offers the rest', async () => {
+    lib.quoteAllAssets.mockResolvedValue({ ...quoteOf(['MATIC', 10n ** 18n, 2n * 10n ** 16n]), unread: [{ symbol: 'USDC' }] })
+    await checkBalances(userEvent.setup())
+    expect(await screen.findByText('USDC could not be read, so it will not be moved. Check balances again.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Transfer all' })).toBeEnabled()
+  })
+
+  it('does not say the account has no coin when the coin could not be read', async () => {
+    lib.quoteAllAssets.mockResolvedValue({ ...quoteOf(['USDC', 5_000_000n, 2n * 10n ** 16n]), unread: [{ symbol: 'MATIC' }], hasNative: null })
+    await checkBalances(userEvent.setup())
+    expect(await screen.findByText(/^MATIC could not be read, so it will not be moved/)).toBeInTheDocument()
+    expect(screen.queryByText(/has no MATIC/)).not.toBeInTheDocument()
+    expect(screen.getByText('Network fee limit')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Transfer all' })).toBeEnabled()
+  })
+
+  it('does not say nothing was found when nothing could be read', async () => {
+    lib.quoteAllAssets.mockResolvedValue({ ...quoteOf(), unread: [{ symbol: 'USDC' }, { symbol: 'MATIC' }], hasNative: null })
+    await checkBalances(userEvent.setup())
+    expect(await screen.findByText(/^USDC, MATIC could not be read, so they will not be moved/)).toBeInTheDocument()
+    expect(screen.queryByText(/No supported-asset balances found/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Transfer all' })).toBeDisabled()
   })
 
@@ -435,7 +468,7 @@ describe('LegacyKeyRecoveryPanel', () => {
   it('unlocks a stored key before moving funds', async () => {
     lib.store.set(LEGACY_ADDR.toLowerCase(), { kind: 'mnemonic', address: LEGACY_ADDR, importedAt: 42, ct: 'x' })
     lib.decryptLegacySecret.mockResolvedValue('word list secret')
-    lib.quoteAllAssets.mockResolvedValue({ from: LEGACY_ADDR, holdings: [], nativeGasReserve: 1n, hasNative: false })
+    lib.quoteAllAssets.mockResolvedValue({ from: LEGACY_ADDR, holdings: [], unread: [], nativeGasReserve: 1n, hasNative: false })
     const user = userEvent.setup()
     renderPanel()
 

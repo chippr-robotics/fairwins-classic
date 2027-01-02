@@ -1,8 +1,8 @@
 # Contract: `lib/recovery/legacyKeys.js` (extended)
 
-Existing functions (shipped) stay unchanged. This feature **adds** multi-asset sweep functions;
-`quoteNativeSweep`/`sweepNativeToSmartAccount` remain for the native-only path but the panel moves to
-the all-asset functions below.
+This feature **adds** the multi-asset sweep functions below. The native-only pair they replaced,
+`quoteNativeSweep` and `sweepNativeToSmartAccount`, was deleted with backlog B-111: nothing called it,
+it showed no fee, and it sent 21,000 gas to a contract.
 
 ## Existing
 
@@ -12,8 +12,6 @@ the all-asset functions below.
 - `encryptLegacySecret({ secret, kind, address, passphrase, deps? }) → Promise<VaultEntry>`
 - `decryptLegacySecret({ entry, passphrase, deps? }) → Promise<string>`  *(wrong pass ⇒ throws)*
 - `legacyKeyVault(storage?) → { list, get, has, set, delete }`
-- `quoteNativeSweep({ kind, secret, chainId?, client? }) → Promise<{ from, balance, gasReserve, sendable, gasLimit, gasPrice }>`
-- `sweepNativeToSmartAccount({ kind, secret, to, chainId?, client? }) → Promise<TxResponse>`
 
 ### Amendment (spec 110, T028) — the chain is an argument, not a provider
 
@@ -39,36 +37,50 @@ never-used recovered account gets its first two transactions at the same nonce).
 ## New: `quoteAllAssets`
 
 ```
-quoteAllAssets({ kind, secret, chainId, client?, registry? }) → Promise<{
-  from: string,
-  holdings: Array<{ asset, balance: bigint }>,   // non-zero only; ERC-20s then native
-  nativeGasReserve: bigint,
-  hasNative: boolean,
+quoteAllAssets({ kind, secret, chainId, to, client?, registry? }) → Promise<{
+  from: string, to: string | null, chainId: number,
+  holdings: Array<{ asset, balance: bigint, fee: bigint | null, feeLimit: bigint | null }>,
+                                                 // balance read and not zero; ERC-20s then native
+  unread: asset[],                               // balance could not be read (B-110)
+  networkFee: bigint, networkFeeLimit: bigint,   // totals of the fees that are known
+  nativeGasReserve: bigint | null,               // the coin's own fee
+  nativeGasLimit: bigint | null,
+  gasPrice: bigint, maxPriorityFeePerGas: bigint | null,
+  hasNative: boolean | null,                     // null: the coin balance could not be read
+  hasL1DataFee: boolean,                         // Optimism, Base: the final fee can be above the limit
 }>
 ```
 
 - `registry` defaults to `getPortfolioRegistry(chainId).filter(a => a.kind === 'native' || a.kind === 'erc20')`.
 - Reads native via `getBalance(from)` and each ERC-20 via `balanceOf(from)` on the chain's client, **concurrently**.
-- Excludes zero balances. `nativeGasReserve` = `~21000 * gasPrice * 1.2` (from `getFeeData`).
+- Leaves out only a balance that was read as zero. A failed read goes to `unread`.
+- `fee` is gas times price, plus on Optimism and Base the Ethereum data fee with half as much again
+  set aside. `null` means the network gave no usable answer for any part of it, or no `to` was given;
+  that asset is not sent. `feeLimit` is 1.5 times `fee`.
+- Gas for the coin: 21,000 when `to` has no code, otherwise the network's estimate (always the
+  estimate on Arbitrum), plus 20%. A failed estimate or code read means no fee, never 21,000.
 - Read-only; no signing.
 
 ## New: `sweepAllAssets`
 
 ```
 sweepAllAssets({ kind, secret, to, chainId, quoted, client?, onProgress? }) → Promise<Array<{
-  asset, status: 'sent'|'skipped'|'failed', txHash?: string, error?: string,
+  asset, status: 'sent'|'skipped'|'failed'|'uncertain', txHash?: string, error?: string,
 }>>
 ```
 
 - Validates `to` (`lib/evm/address#isAddress`) and `to !== from`; throws on invalid destination.
 - Transfers **ERC-20s first** (an `encodeFunctionData` `transfer(to, value)` call sent through the signer → `.wait()`),
-  then **native last** (send `balance - nativeGasReserve` if positive, else native `skipped`).
+  then **native last** (send the balance less its own fee if positive, else native `skipped`).
 - A single asset failure is caught and recorded as `status:'failed'` with `error`; the sweep **continues**.
 - **`quoted` is required** (amended with backlog B-108): it is the `quoteAllAssets` answer the surface
-  displayed. Every leg is signed with a stated nonce, gas limit and fee, and a leg whose gas limit
-  times price is above the `feeLimit` shown for that asset (1.5 times the estimate) is `failed` with
+  displayed. Every leg is signed with a stated nonce, gas limit and fee, and a leg whose network
+  fee is above the `feeLimit` shown for that asset (1.5 times the estimate) is `failed` with
   a sentence naming both amounts. An asset the quote showed no fee for is not sent. A gas estimate
   above the ceiling for a token transfer or a coin transfer is `failed`, never signed.
+- Balances, the coin's gas and the data fee are read again (amended with B-110 and B-111). Any of them
+  that cannot be read now makes that asset `failed` with a sentence, and the sweep continues. The data
+  fee counts towards the `feeLimit` check.
 - `onProgress(outcome)` (optional) is called after each asset for live UI.
 - **Never** logs the secret; the signer is built once via `signerForSecret`, and ONE client serves the reads, the nonce, the fee schedule and every send.
 
