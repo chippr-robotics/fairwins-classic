@@ -59,6 +59,13 @@ const m = vi.hoisted(() => ({
   providerAppId: null,
   account: null,
   audit: { launch: [], integrity: [], log: [] },
+  /** What the serving-node guard answers (spec 129): null lets a package start. */
+  nodeRefusal: null,
+}))
+
+vi.mock('../../lib/miniapps/servingNodeGuard', async (importOriginal) => ({
+  ...(await importOriginal()),
+  servingNodeRefusal: vi.fn(async () => m.nodeRefusal),
 }))
 
 vi.mock('../../lib/miniapps/registryClient', async (importOriginal) => {
@@ -175,6 +182,7 @@ async function refusalCode() {
 }
 
 beforeEach(() => {
+  m.nodeRefusal = null
   m.outcome = found(record())
   m.requested = []
   m.load = () => loaded()
@@ -236,6 +244,32 @@ describe('slug resolution and app identity', () => {
 
     expect(await refusalCode()).toBe('unidentifiable')
     expect(loadMiniApp).not.toHaveBeenCalled()
+  })
+})
+
+describe('a page whose own origin takes operator commands (spec 129, FR-019)', () => {
+  const refusal = {
+    code: 'serving-node-operator',
+    title: 'Apps are off while this node takes operator commands here',
+    message: 'The node that serves this page answers "miner" methods on the same address. Nothing from the package was run.',
+    retryable: false,
+  }
+
+  it('starts nothing: the loader is never reached and the refusal is shown', async () => {
+    m.nodeRefusal = refusal
+
+    renderWorkspace()
+
+    expect(await refusalCode()).toBe('serving-node-operator')
+    expect(screen.getByRole('alert')).toHaveTextContent(/Nothing from the package was run/)
+    expect(loadMiniApp).not.toHaveBeenCalled()
+    expect(screen.queryByText('token mint surface')).not.toBeInTheDocument()
+  })
+
+  it('the control: with no refusal the same record launches', async () => {
+    renderWorkspace()
+    expect(await screen.findByText('token mint surface')).toBeInTheDocument()
+    expect(loadMiniApp).toHaveBeenCalledTimes(1)
   })
 })
 

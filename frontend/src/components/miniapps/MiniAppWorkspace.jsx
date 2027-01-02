@@ -61,6 +61,7 @@ import {
   captureMiniAppLog,
 } from '../../data/ledger/sources/miniAppSource'
 import { useEffectiveAccount } from '../../hooks/useEffectiveAccount'
+import { servingNodeRefusal } from '../../lib/miniapps/servingNodeGuard'
 import { MiniAppHostProvider, useMiniAppHost } from '../../lib/miniapps/hostContext'
 import {
   AppNotLaunchableError,
@@ -493,6 +494,17 @@ function MiniAppLaunch({ slug, onRetry }) {
             retryable: false,
           },
         })
+        return
+      }
+
+      // (2b) THE SERVING NODE (spec 129). In a copy of the app that a node serves, the page shares
+      // its origin with that node's JSON-RPC listener. A package is not started while that
+      // listener answers operator methods: see lib/miniapps/servingNodeGuard.js. Elsewhere this
+      // answers null without a request.
+      const nodeRefusal = await servingNodeRefusal()
+      if (!live) return
+      if (nodeRefusal) {
+        setLaunch({ phase: 'refused', refusal: nodeRefusal })
         return
       }
 
