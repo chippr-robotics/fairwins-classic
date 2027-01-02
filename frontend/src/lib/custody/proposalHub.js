@@ -15,6 +15,7 @@ import { eventScanHandle } from '../chains/eventScan'
 import { normalizeAbi, NoRpcEndpointError } from '../chains/readContract'
 import { getAddress } from '../evm/address'
 import { buildSafeTx, computeSafeTxHash } from './vaultTransaction'
+import { namedNetworkRefusal, otherNetworkRefusal } from '../../config/bundle'
 
 const HUB = normalizeAbi(SAFE_PROPOSAL_HUB_ABI)
 
@@ -176,10 +177,18 @@ export function encodePayloadLink(safe, safeTx, chainId) {
 /**
  * Parse a payload string back into { safe, safeTx, chainId }. The caller MUST recompute the hash and verify
  * before acting — this function does not establish trust, only transport. Pure.
+ * In a single-network bundle a payload for another network is refused by name (spec 128).
  */
 export function parsePayloadLink(link) {
   const obj = JSON.parse(base64UrlDecode(String(link)))
   if (obj?.schema !== PAYLOAD_SCHEMA) throw new Error('Unrecognized proposal payload')
+  const named = Number(obj.chainId ?? NaN)
+  if (namedNetworkRefusal(named)) {
+    throw new Error(
+      otherNetworkRefusal(named, 'This proposal') ??
+        'This proposal does not name a network this app can read, so it has not been opened.',
+    )
+  }
   const safeTx = buildSafeTx({
     to: obj.tx.to,
     value: BigInt(obj.tx.value),

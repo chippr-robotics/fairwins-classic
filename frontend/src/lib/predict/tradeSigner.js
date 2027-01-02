@@ -10,6 +10,10 @@
  * `lib/predict/passkeyClobSigner.js` — per-account, exactly as FR-019 requires (an account whose
  * signatures the CLOB rejects gets an honest error + the Polymarket link-out, not a blanket exclusion).
  */
+import { otherNetworkRefusal } from '../../config/bundle'
+
+// Every order is signed for Polygon (`clobSession.js#POLYGON`).
+const POLYGON = 137
 
 // Passkey Predict trading rides the CLOB's smart-wallet rail (signatureType 3 / ERC-1271). Flip to
 // false to fall back to the honest "not available yet" notice for every passkey session at once.
@@ -32,6 +36,10 @@ export function resolveTradeSigner({
   enablePasskey = PASSKEY_PREDICT_ENABLED,
 }) {
   if (!address) return { canSign: false, kind: 'none', reason: 'Connect a wallet to trade.' }
+
+  // Spec 128: a single-network bundle signs for its own network only, and says so before the tap.
+  const refusal = otherNetworkRefusal(POLYGON, 'Trading on Polymarket')
+  if (refusal) return { canSign: false, kind: loginMethod === 'passkey' ? 'passkey' : 'eoa', address, reason: refusal }
 
   if (loginMethod === 'passkey') {
     if (!enablePasskey) {

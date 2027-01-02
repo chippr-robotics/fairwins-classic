@@ -51,6 +51,9 @@ comes from `config/bundle.js#otherNetworkRefusal`.
 | Payment link `?chain=` | `components/fairwins/HomeScreen.jsx` |
 | Any network switch, hence `wallet_addEthereumChain` | `lib/network/useDisclosedSwitchChain.js`, `contexts/WalletContext.jsx#switchNetwork` |
 | Wallet transaction or typed data, and `sendCalls` | `lib/network/bundleSigner.js`, `contexts/WalletContext.jsx` |
+| An admin-console proposal on the Safe that names, or is hashed for, another network | `lib/admin/safeProposingSigner.js`, before the simulation. Approve, execute and cancel go through the owner's signer, which refuses |
+| A Predict order (Polygon only; the edition does not offer Predict) | `lib/predict/tradeSigner.js`, before the tap; `bundleAccount` in `hooks/usePredictTrade.js`, on the typed data |
+| A vault proposal payload link (no screen reads one today) | `lib/custody/proposalHub.js#parsePayloadLink` |
 | Opening a recovered or hardware account | `lib/recovery/legacyKeys.js`, `lib/hardware/connectAccount.js`, `lib/chains/localKeySigner.js` |
 | What a recovered key, a challenge code or a device signs | `bundleAccount` in `lib/network/bundleSigner.js`, `lib/hardware/hardwareSigner.js` |
 | A transaction that names another network, or a chain id that is not a number | `namedNetworkRefusal` in `config/bundle.js`, asked by `sendTransaction` in `lib/network/bundleSigner.js`, `lib/chains/localKeySigner.js` and `lib/hardware/hardwareSigner.js`, and by `sendCalls` |

@@ -25,6 +25,7 @@ import { computeCost as defaultComputeCost } from '../lib/predict/clobOrder'
 import { resolveTradeSigner as defaultResolveTradeSigner } from '../lib/predict/tradeSigner'
 import { fetchFeeRate as defaultFetchFeeRate, predictGatewayUrl } from '../lib/predict/predictClient'
 import { checkGeoblock as defaultCheckGeoblock } from '../lib/predict/geoblock'
+import { bundleAccount } from '../lib/network/bundleSigner'
 import { trackSignedOrder as defaultTrackSignedOrder } from '../lib/predict/orderProgress'
 import { makePasskeyClobSigner as defaultMakePasskeySigner } from '../lib/predict/passkeyClobSigner'
 import { missingPredictApprovals as defaultMissingApprovals } from '../lib/predict/passkeyApprovals'
@@ -177,7 +178,9 @@ export function usePredictTrade(options = {}) {
    * passkey sessions (signatureType 3 — maker == signer == funder == the account).
    */
   const buildSdkSigner = useCallback(async () => {
-    if (signer.kind !== 'passkey') return walletClient
+    // Spec 128: wagmi's client has not been through the wallet context's signer check. This asks the same
+    // question of each payload's own domain; in a build with several networks the client is untouched.
+    if (signer.kind !== 'passkey') return bundleAccount(walletClient)
     return deps.makePasskeySigner({ chainId: POLYGON, address: wallet.address, credentialId: signer.credentialId })
   }, [signer, walletClient, wallet.address, deps])
 
