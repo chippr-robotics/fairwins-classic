@@ -31,6 +31,15 @@ gateway — that composes existing subsystems.
   ERC-20 from `getPortfolioRegistry(chainId)` — ERC-20s first, native last (leaving a gas reserve).
   It returns a **per-asset outcome** array; one asset failing never aborts the rest, and nothing is
   silently dropped. NFTs/collectibles are out of scope and disclosed as such.
+- **What the member was shown bounds what is signed.** `quoteAllAssets` returns a fee and a
+  `feeLimit` (1.5 times the fee: three full blocks of base-fee rise) for every asset, the panel shows
+  the total and the limit, and `sweepAllAssets` takes that quote back as `quoted`. A leg is signed
+  with a stated nonce, gas limit and fee, and is refused when its gas limit times price is above the
+  limit shown for it, or when the node's gas estimate is above the ceiling for that kind of transfer.
+  A refused price is not carried to the next leg. The quote stands for one account, one destination
+  and one network; changing any of them withdraws it. Not covered: a node that overstates the fee
+  when the quote is read (the member sees the figure and can decline), and the separate data fee on
+  Optimism and Base, which is outside the gas price.
 - **Recovered accounts are first-class.** Saving to the address book uses `useAddressBook()`
   (`findByAddress` → `addContact`/`updateContact`) so the account is usable on every picker. The
   encrypted records ride the spec-032 backup via the `legacyRecoveredKeys` synced object (not

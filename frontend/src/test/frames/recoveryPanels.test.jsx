@@ -32,9 +32,10 @@ vi.mock('../../lib/recovery/legacyKeys', async (importOriginal) => ({
   legacyKeyVault: () => ({ list: () => [entry], has: () => true, set: vi.fn(), delete: vi.fn() }),
   decryptLegacySecret: async () => 'secret',
   quoteAllAssets: async () => ({
-    holdings: [{ asset: { symbol: 'USDC', decimals: 6 }, balance: 1_000_000n }],
+    holdings: [{ asset: { symbol: 'USDC', decimals: 6 }, balance: 1_000_000n, fee: 2n, feeLimit: 3n }],
     hasNative: true,
-    nativeGasReserve: 1n,
+    networkFee: 2n,
+    networkFeeLimit: 3n,
   }),
   sweepAllAssets: (...args) => h.sweep(...args),
 }))
