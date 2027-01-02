@@ -221,3 +221,11 @@ describe('the read-only setting', () => {
     expect(source).not.toContain(NODE_CONSOLE_PREF_KEY)
   })
 })
+
+describe('a browser may deliver one request more than once', () => {
+  it('every change is one that is the same sent twice', async () => {
+    const { NODE_ACTIONS } = await import('../../lib/node/actions')
+    const notRepeatable = Object.entries(NODE_ACTIONS).filter(([, action]) => action.repeatable !== true).map(([id]) => id)
+    expect(notRepeatable).toEqual([])
+  })
+})

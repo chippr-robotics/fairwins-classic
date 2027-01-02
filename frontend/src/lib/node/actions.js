@@ -93,10 +93,18 @@ const nullMeansDone = (result) => result === null
  * `summary` is the one line shown in the confirmation and kept in the session's list.
  * `preview` names the readings the confirmation shows as the state now (see the dialog).
  */
+/**
+ * `repeatable: true` on every action: sending it twice leaves the node where sending it once
+ * does. That is a requirement, not a description. This app makes one request, but a browser
+ * repeats a request whose connection was reset before an answer (measured: one `fetch`, seven
+ * deliveries), and nothing a page can set turns that off. A change that is not the same twice
+ * (restart, toggle, add one) needs the node to refuse a repeat before it can be listed here.
+ */
 export const NODE_ACTIONS = Object.freeze({
   'miner.start': {
     cls: ACTION_CLASS.DISRUPT,
     method: 'miner_start',
+    repeatable: true,
     label: 'Start mining',
     effect: "The node's own miner starts and mines to the coinbase shown. Stop mining puts it back.",
     fields: [],
@@ -107,6 +115,7 @@ export const NODE_ACTIONS = Object.freeze({
   'miner.stop': {
     cls: ACTION_CLASS.DISRUPT,
     method: 'miner_stop',
+    repeatable: true,
     label: 'Stop mining',
     effect:
       "The node's own miner stops. Stratum miners are not affected, and the node can go on answering \"mining\" " +
@@ -119,6 +128,7 @@ export const NODE_ACTIONS = Object.freeze({
   'miner.coinbase': {
     cls: ACTION_CLASS.DISRUPT,
     method: 'miner_setEtherbase',
+    repeatable: true,
     label: 'Change coinbase',
     effect:
       'Blocks mined from now on pay this address. It lasts until the node restarts, when the configured coinbase returns. Check every character: rewards sent to a wrong address cannot be recovered.',
@@ -134,6 +144,7 @@ export const NODE_ACTIONS = Object.freeze({
   'stratum.drain': {
     cls: ACTION_CLASS.DISRUPT,
     method: 'admin_stratumDrain',
+    repeatable: true,
     label: 'Drain',
     effect:
       'The stratum service refuses new connections; sessions that are open finish. Resume, or a restart, puts it back.',
@@ -145,6 +156,7 @@ export const NODE_ACTIONS = Object.freeze({
   'stratum.resume': {
     cls: ACTION_CLASS.DISRUPT,
     method: 'admin_stratumResume',
+    repeatable: true,
     label: 'Resume',
     effect: 'The stratum service accepts new connections again.',
     fields: [],
@@ -155,6 +167,7 @@ export const NODE_ACTIONS = Object.freeze({
   'stratum.ban': {
     cls: ACTION_CLASS.DISRUPT,
     method: 'admin_stratumBan',
+    repeatable: true,
     label: 'Ban',
     effect: 'The address or login is refused by the stratum service for the time given, and its sessions close.',
     fields: [
@@ -180,6 +193,7 @@ export const NODE_ACTIONS = Object.freeze({
   'stratum.unban': {
     cls: ACTION_CLASS.DISRUPT,
     method: 'admin_stratumUnban',
+    repeatable: true,
     label: 'Lift ban',
     effect: 'The ban is lifted. The miner may connect again.',
     fields: [field('key', 'Ban')],
@@ -194,6 +208,7 @@ export const NODE_ACTIONS = Object.freeze({
   'stratum.kick': {
     cls: ACTION_CLASS.DISRUPT,
     method: 'admin_stratumKick',
+    repeatable: true,
     label: 'Close a session',
     effect: 'One stratum session is closed. The miner may reconnect.',
     fields: [field('sessionId', 'Session id', { hint: '32 hex digits, as the node wrote it in its stratum events or log.' })],
@@ -208,6 +223,7 @@ export const NODE_ACTIONS = Object.freeze({
   'peer.add': {
     cls: ACTION_CLASS.DISRUPT,
     method: 'admin_addPeer',
+    repeatable: true,
     label: 'Add a peer',
     effect: 'The node dials this peer and keeps dialling it. Drop removes it.',
     fields: [field('enode', 'Peer address (enode)', { placeholder: 'enode://…@host:30303' })],
@@ -222,6 +238,7 @@ export const NODE_ACTIONS = Object.freeze({
   'peer.remove': {
     cls: ACTION_CLASS.DISRUPT,
     method: 'admin_removePeer',
+    repeatable: true,
     label: 'Stop dialling a peer',
     effect: 'The node disconnects this peer and stops dialling it. It may dial back.',
     fields: [field('enode', 'Peer address (enode)', { placeholder: 'enode://…@host:30303' })],
@@ -239,6 +256,7 @@ export const NODE_ACTIONS = Object.freeze({
   'peer.disconnect': {
     cls: ACTION_CLASS.DISRUPT,
     method: 'net_disconnectPeer',
+    repeatable: true,
     label: 'Disconnect',
     effect: 'The connection to this peer is closed. It may reconnect.',
     fields: [field('id', 'Peer')],
@@ -253,6 +271,7 @@ export const NODE_ACTIONS = Object.freeze({
   'peer.trust': {
     cls: ACTION_CLASS.ADJUST,
     method: 'admin_addTrustedPeer',
+    repeatable: true,
     label: 'Trust a peer',
     effect: 'A trusted peer is exempt from pruning. Untrust puts it back.',
     fields: [field('enode', 'Peer address (enode)', { placeholder: 'enode://…@host:30303' })],
@@ -266,6 +285,7 @@ export const NODE_ACTIONS = Object.freeze({
   'peer.untrust': {
     cls: ACTION_CLASS.ADJUST,
     method: 'admin_removeTrustedPeer',
+    repeatable: true,
     label: 'Untrust a peer',
     effect: 'The peer stops being trusted and can be pruned like any other.',
     fields: [field('enode', 'Peer address (enode)', { placeholder: 'enode://…@host:30303' })],
@@ -279,6 +299,7 @@ export const NODE_ACTIONS = Object.freeze({
   'peer.limit': {
     cls: ACTION_CLASS.ADJUST,
     method: 'admin_maxPeers',
+    repeatable: true,
     label: 'Change the outgoing limit',
     effect:
       'The most peers the node dials, until it restarts. The incoming limit is not changed here. At 0 the node dials no one. ' +
@@ -294,6 +315,7 @@ export const NODE_ACTIONS = Object.freeze({
   'ip.block': {
     cls: ACTION_CLASS.DISRUPT,
     method: 'admin_blockIP',
+    repeatable: true,
     label: 'Block an address',
     effect:
       'The node refuses this IP address in both directions until it restarts, and disconnects the peers at it. Unblock puts it back.',
@@ -309,6 +331,7 @@ export const NODE_ACTIONS = Object.freeze({
   'ip.unblock': {
     cls: ACTION_CLASS.DISRUPT,
     method: 'admin_unblockIP',
+    repeatable: true,
     label: 'Unblock',
     effect: 'The node stops refusing this IP address.',
     fields: [field('ip', 'IP address')],
@@ -323,6 +346,7 @@ export const NODE_ACTIONS = Object.freeze({
   'log.level': {
     cls: ACTION_CLASS.ADJUST,
     method: 'admin_changeLogLevel',
+    repeatable: true,
     label: 'Change a log level',
     effect:
       "Sets a logger's level until the node restarts; the root logger when none is named. The console cannot read the current level or reset it: set it back by hand.",

@@ -120,6 +120,9 @@ address, and change the log level.
   focused, closes on Escape, and holds focus. A dialog is the action and values it was opened
   with until it is closed: a refresh of the view behind it changes neither, and does not close
   it. Nothing is sent after the dialog or the page is gone.
+- **FR-012a** Every change the console offers is the same sent twice as sent once. The app makes
+  one request; a browser repeats a request whose connection was reset before an answer (one
+  request, seven deliveries, measured), and the app cannot prevent that.
 - **FR-013** The dialog shows the state the change applies to, read when it opens and again on
   Confirm. Confirm is off until it has been shown. If the state differs (the state, not the line
   that describes it), nothing is sent and the operator is asked to confirm again. If it cannot be

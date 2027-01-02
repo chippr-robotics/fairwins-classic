@@ -103,7 +103,10 @@ describe(`Classic edition ${CHAIN}: the node console (spec 129)`, () => {
   it('stop mining is sent once, on confirm, and says what the node answered', () => {
     const node = serveOperatorNode()
     cy.visit('/node/mining?view=miner')
-    cy.contains('button', 'Stop mining', { timeout: 60000 }).click()
+    cy.contains('button', 'Stop mining', { timeout: 60000 }).should('be.visible')
+    // An app page, with its rail of sections: the launcher above has none.
+    cy.a11yScan()
+    cy.contains('button', 'Stop mining').click()
     cy.get('[role="dialog"]').within(() => {
       cy.focused().should('contain', 'Cancel')
       cy.contains('Disrupt').should('be.visible')
@@ -130,8 +133,26 @@ describe(`Classic edition ${CHAIN}: the node console (spec 129)`, () => {
   })
 
   it('a request whose answer never came is "outcome unknown", and is not sent again', () => {
-    const node = serveOperatorNode({ ...OPERATOR, miner_stop: (req) => req.destroy() })
-    cy.visit('/node/mining?view=miner')
+    serveOperatorNode({ ...OPERATOR, miner_stop: (req) => req.destroy() })
+    // Counted where the app calls `fetch`, not at the listener. The browser itself repeats a
+    // request whose connection was reset before an answer, so the listener sees several
+    // deliveries of the one request (six here on the first CI run). What is held is that the app
+    // asked once; that every change is the same sent twice is held in actions.test.js.
+    const asked = []
+    cy.visit('/node/mining?view=miner', {
+      onBeforeLoad(win) {
+        const realFetch = win.fetch
+        win.fetch = function countedFetch(input, init) {
+          try {
+            const { method } = JSON.parse(init?.body ?? '{}')
+            if (method) asked.push(method)
+          } catch {
+            // not a JSON-RPC request
+          }
+          return realFetch.apply(this, arguments)
+        }
+      },
+    })
     cy.contains('button', 'Stop mining', { timeout: 60000 }).click()
     cy.get('[role="dialog"]').contains('.node-dialog-preview', 'Mining').should('be.visible')
     cy.get('[role="dialog"]').contains('button', 'Stop mining').click()
@@ -139,7 +160,7 @@ describe(`Classic edition ${CHAIN}: the node console (spec 129)`, () => {
     cy.get('[role="dialog"]').contains('may have taken effect').should('be.visible')
     // The only way on is Close: nothing offers to send it again.
     cy.get('[role="dialog"] button').should('have.length', 1).and('contain', 'Close')
-    cy.then(() => expect(node.count('miner_stop')).to.equal(1))
+    cy.then(() => expect(asked.filter((method) => method === 'miner_stop')).to.have.length(1))
   })
 
   it('a node that refuses is quoted, and nothing is claimed', () => {

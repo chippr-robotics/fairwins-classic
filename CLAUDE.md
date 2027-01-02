@@ -1453,7 +1453,9 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   never a hidden view — views are always listed, and `rpc_modules` is a hint, not a gate.
   (3) **A change is sent ONCE, from the dialog, and `unknown` is terminal.** `runAction` answers
   done / refused / not-sent / unknown; a request whose answer never came — or that the node
-  answered with `-32603`, its catch-all — is not retried and the dialog offers no retry. The dialog
+  answered with `-32603`, its catch-all — is not retried and the dialog offers no retry. **The app asks once, but a browser
+  re-delivers a request whose connection was reset (one `fetch`, seven deliveries, measured), so
+  every action carries `repeatable: true`; one that is not the same sent twice is not added.** The dialog
   re-reads the state it showed and sends nothing if it moved (compared on the STATE via `same`,
   not the line shown), keeps Confirm off until that state is on screen, and asks twice when it
   cannot be read. **`ActionDialog` is mounted ONCE, in `parts/ActionDialogHost.jsx`, above every

@@ -99,6 +99,13 @@ is acted on.
 `GET` `/healthcheck` and `GET` `/buildinfo`. A failing health check answers a non-200 status with
 a JSON body; the body is read whatever the status.
 
+## A change may arrive more than once
+
+The app makes one request for a change. A browser repeats a request whose connection was reset
+before an answer, so a host may receive the same change several times in a row. Every method in
+the table above sets a state and is the same applied twice. A method that is not (a restart, a
+toggle, a counter) is not added until the host can refuse a repeat.
+
 ## What is never sent
 
 - Any method in `personal`, `debug`, `test`, `qa` or `trace`. The console does not unlock, sign,

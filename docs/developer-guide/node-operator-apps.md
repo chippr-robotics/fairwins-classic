@@ -117,6 +117,13 @@ in them: a log line is written by whoever sent the node a bad message.
   Drain dialog the Resume action, and the click that confirmed one sent the other; a row that left
   its table took its dialog and its outcome with it. Never render `ActionDialog` from a view.
 - **Nothing is sent once the dialog is gone.** Leaving the page during the second read cancels.
+- **The app asks once; the browser may deliver it more than once.** A browser repeats a request
+  whose connection was reset before an answer, and a page cannot turn that off. Measured with
+  Chromium: one `fetch` for `miner_stop`, seven deliveries to a listener that reset each one, and
+  the dialog still said "Outcome unknown" with no retry. So every action in `lib/node/actions.js`
+  carries `repeatable: true`: sending it twice leaves the node where once does (`actions.test.js`
+  fails an action without it). A change that is not the same twice (restart, toggle, add one)
+  needs the node to refuse a repeat before it is listed.
 - **Sent once.** `runAction` returns one of four outcomes:
 
 | Outcome | Means |
