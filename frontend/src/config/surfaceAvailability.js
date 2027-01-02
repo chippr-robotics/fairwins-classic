@@ -29,6 +29,7 @@ import { hashPerpAvailableFor } from './hashPerp'
 import { perpsCohortSupported } from './perps'
 import { isBackupAvailable } from '../lib/backup/backupRegistry'
 import { ipfsReadGateway, ipfsReadsOff, ipfsUploadEndpoint, wagerTermsStorage } from './externalServices'
+import { isSameOriginDefault } from './sameOriginRpc'
 
 /** Why a surface is absent. `null` from `whyAbsent` means it is available. */
 export const ABSENT = Object.freeze({
@@ -110,6 +111,10 @@ export const SURFACE_NEEDS = Object.freeze({
   assistant: { feature: 'assistant', needs: [anyOf(gateway, feature('assistant-byok'))] },
   'assistant-byok': { feature: 'assistant-byok', needs: [feature('assistant')] },
   news: { feature: 'news', needs: [gateway] },
+  // The node console (spec 129) operates the node that SERVED this copy of the app, so it exists
+  // only where a node did: a build whose default endpoint is the serving origin. Whether that
+  // node serves the operator methods is the node's to say, per request; it is not asked here.
+  'node-console': { feature: 'node-console', needs: [when(isSameOriginDefault)] },
   // A passkey can always SIGN IN. Creating an account needs a bundler on the network.
   'passkey-signup': { feature: null, needs: [when(isPasskeySupported)] },
 })

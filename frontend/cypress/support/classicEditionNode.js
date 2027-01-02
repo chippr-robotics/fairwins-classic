@@ -77,6 +77,10 @@ export function createClassicNode({ chainId, wallet = 'accept' }) {
     switch (method) {
       case 'eth_chainId':
         return { result: hex(state.chainId) }
+      // What the listener serves, as every node answers it. Only the public namespaces: a node
+      // that takes operator commands is stood up by the spec that is about one (spec 129).
+      case 'rpc_modules':
+        return { result: { eth: '1.0', net: '1.0', web3: '1.0', rpc: '1.0' } }
       case 'net_version':
         return { result: String(state.chainId) }
       case 'eth_blockNumber':

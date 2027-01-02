@@ -8,6 +8,7 @@ import PinnedAppsStrip from './PinnedAppsStrip'
 import Footer from '../Footer'
 import {
   HOME_ITEM,
+  NODE_ITEM,
   PORTFOLIO_ITEM,
   NAV_GROUPS,
   pathForNavItem,
@@ -89,8 +90,10 @@ function buildDrawerGroups(visibility) {
       return { ...group, items }
     })
     .filter((group) => group.items.length > 0)
+  // The node console (spec 129) is a row here only in a copy of the app that a node serves.
+  const nodeItem = isNavItemEnabledForTenant(NODE_ITEM.id) ? [NODE_ITEM] : []
   return [
-    { label: 'Quick Access', items: [HOME_ITEM, PORTFOLIO_ITEM, ...(appsItem ? [appsItem] : [])] },
+    { label: 'Quick Access', items: [HOME_ITEM, PORTFOLIO_ITEM, ...(appsItem ? [appsItem] : []), ...nodeItem] },
     ...sectionGroups,
   ]
 }
@@ -156,6 +159,8 @@ function resolveActiveId(location, favoriteItems) {
     const favoriteMatch = favoriteItems.find((item) => item.to === pathname)
     return favoriteMatch ? favoriteMatch.id : null
   }
+  // The node console and the apps inside it (spec 129).
+  if (pathname === NODE_ITEM.to || pathname.startsWith(`${NODE_ITEM.to}/`)) return NODE_ITEM.id
   return null
 }
 

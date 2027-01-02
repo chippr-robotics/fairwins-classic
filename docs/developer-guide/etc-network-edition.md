@@ -80,6 +80,11 @@ With nothing configured at build time:
 | Ethereum Classic (61) | Payments, Protect, Recovery, Swap, Wrap |
 | Mordor (63) | The above without Swap, plus Wagers, Wager pools, Membership, Hashprice, Apps (Token Mint, ClearPath) |
 
+A bundle built for a node to serve (`--rpc same-origin`) also has the **node console** (`/node`,
+spec 129): Mining and Node, which read and change the node itself. See
+[Node operator apps](node-operator-apps.md). In such a copy the Apps packages start only while
+the serving listener answers nothing beyond the public namespaces.
+
 Swap on Mordor stays absent until each ETCswap address there is confirmed by an on-chain read
 (task T045).
 
@@ -256,6 +261,15 @@ The tenant is `lifecycle: draft` today, so no release can be cut until that is c
 `specs/128-etc-network-edition/contracts/host-contract.md` is the contract with a host such as
 fukuii: what a release publishes, how the bundle is served, the headers, the JSON-RPC methods, what
 the app contacts, and what the host verifies.
+
+## What a stock fukuii does not yet do
+
+It does not serve the bundle, and it answers HTTP 403 to any request that carries an `Origin`
+header, its own origin included (measured on nightly `9b5d7678`). A browser sends that header on
+every `POST`. Until the node does both, a host in front of it serves the files and passes requests
+through without the header, **after checking `Host` and `Origin` against its own configured
+origins** (host contract, section 5): a host that only drops the header lets a DNS-rebound page
+reach the node.
 
 ## Not yet verified
 

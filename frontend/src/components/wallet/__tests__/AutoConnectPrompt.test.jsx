@@ -2,7 +2,7 @@
  * AutoConnectPrompt — entering the app with no account opens the unlock dialog
  * by itself, without racing the eager reconnect or the eligibility gate.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, waitFor } from '@testing-library/react'
 
 const mockWallet = {
@@ -80,5 +80,17 @@ describe('AutoConnectPrompt', () => {
     // Entering the gate prompts in the same visit, without a reload.
     act(() => writeAck({ terms: 'x', risk: 'y', at: 'now' }))
     await waitFor(() => expect(mockWallet.openConnectModal).toHaveBeenCalledTimes(1))
+  })
+
+  describe('entered on a surface that needs no account (spec 129)', () => {
+    const enterAt = (path) => window.history.replaceState({}, '', path)
+    afterEach(() => enterAt('/'))
+
+    it('is met with the prompt in a build that has no node console, as it always was', () => {
+      acknowledge()
+      enterAt('/node/mining')
+      render(<AutoConnectPrompt />)
+      expect(mockWallet.openConnectModal).toHaveBeenCalledTimes(1)
+    })
   })
 })

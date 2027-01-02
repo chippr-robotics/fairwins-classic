@@ -17,16 +17,24 @@
  *  - It prompts at most ONCE per entry into the app. Dismissing it, or signing
  *    out on purpose, leaves the member disconnected — the header and the
  *    in-panel Connect buttons are still there when they want back in.
+ *  - It does not prompt when the app is ENTERED on a surface that needs no
+ *    account (`pathNeedsNoAccount`, the node console of spec 129). That entry
+ *    spends the prompt, exactly as a dismissal would.
  */
 
 import { useEffect, useRef, useState } from 'react'
 import { useWallet } from '../../hooks/useWalletManagement'
 import { hasAcknowledged, subscribeAck } from '../../utils/entryGateAck'
+import { pathNeedsNoAccount } from '../../config/appNav'
+
+/** Where the app was entered. Read once: the rule is about the entry, not about navigation. */
+const enteredWhereNoAccountIsNeeded = () =>
+  typeof window !== 'undefined' && pathNeedsNoAccount(window.location?.pathname)
 
 export default function AutoConnectPrompt() {
   const { isConnected, connectionStatus, isConnectModalOpen, openConnectModal } = useWallet()
   const [gateAcknowledged, setGateAcknowledged] = useState(() => hasAcknowledged())
-  const promptedRef = useRef(false)
+  const promptedRef = useRef(enteredWhereNoAccountIsNeeded())
 
   useEffect(() => {
     if (gateAcknowledged) return undefined

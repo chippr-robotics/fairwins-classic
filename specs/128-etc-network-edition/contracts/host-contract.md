@@ -122,7 +122,29 @@ chain it runs, and refuses to serve any other.
 
 - `POST /` on the same origin, JSON-RPC 2.0. The app sends single requests only, never a batch, to
   the bundle's `networkId` and no other chain.
-- No CORS entry is needed: the app and the endpoint share an origin.
+- No CORS response header is needed: the app and the endpoint share an origin. The app reads a
+  403 as "the host refused this page" and names it.
+
+**Which requests the host answers.** A browser sends an `Origin` header on every `POST`, its own
+origin included, so the host has to accept its own. How it decides what "its own" is matters: a
+page on another site whose name is re-pointed at the host's address (DNS rebinding) is, to the
+browser, the same origin as the host, and can send `application/json` and read the answers.
+
+1. The host's origins are a **configured list** of scheme, host and port. They are never taken
+   from the request's `Host` header.
+2. A request whose `Host` is not on that list is refused, `GET` included.
+3. A request whose `Origin` is present and not on that list is refused with 403. `null` is not on
+   the list. A request with no `Origin` (a command-line client) may pass; rule 2 still applies.
+4. `POST /` without `Content-Type: application/json` is refused with 415. The host never supplies
+   a content type the request did not carry.
+5. The host sends no `Access-Control-Allow-*` header and answers no preflight for another origin.
+6. A host that stands in front of a node may drop `Origin` **only after** rules 2 and 3 passed.
+
+A stock fukuii does not yet do this (measured on nightly `9b5d7678`, `cors-allowed-origins`
+unset): it answers 403 to any request that carries `Origin`, its own included; it does not check
+`Host`; it does refuse a `POST` that is not JSON (415) and a preflight (405). So it cannot serve a
+browser directly today, and a front host that only drops `Origin` removes the one check a rebound
+page fails. Such a host must apply rules 1 to 3 itself.
 - A method the host does not serve degrades the one surface that needs it and is named in place.
 
 **The node check.** Before anything else the app sends `POST /` `eth_chainId`. To pass, the host
@@ -163,6 +185,32 @@ seen on the wire.
 | `eth_newFilter`, `eth_getFilterChanges`, `eth_uninstallFilter` | oracle condition listener | degrades | not known to be reachable on 61 or 63 |
 
 `eth_subscribe`, `eth_getProof`, `eth_feeHistory`, `debug_*` and `trace_*` are not used.
+
+**The node console (spec 129).** A build for a host that is a node also has a console at `/node`,
+which reads and changes the node itself. Everything it sends is listed in
+`specs/129-node-operator-apps/contracts/node-rpc.md`: methods in `web3`, `net`, `eth`, `miner`,
+`pool`, `txpool` and `admin`, the node's `tools/call` and `resources/read` summaries, and `GET`
+`/healthcheck` and `/buildinfo` (two of the reserved paths, now read by the app).
+
+- **Every one of them degrades.** A host that serves only the public namespaces is a complete
+  host: each operator view then says the namespace is not enabled, in place.
+- **`rpc_modules` decides whether app packages start.** In a bundle a node serves, a third-party
+  app package (Token Mint, ClearPath on Mordor) is started only after the host has answered
+  `rpc_modules` and every namespace it lists is a public one. A host or proxy that does not answer
+  `rpc_modules` is a complete host for everything else, and starts no package.
+- **The listener has no credential.** Whoever can reach it can send the same commands. The app
+  warns where the page is not on loopback and an operator namespace is served, and starts a
+  third-party app package only in a page whose own origin answers nothing but `rpc`, `eth`, `net`,
+  `web3`, `fukuii`, `txpool` and `pool`.
+- **A host that wants both apps and the console** serves the operator namespaces on a different
+  listener, and that listener must refuse the app listener's origin (rule 3) and must not sit
+  behind a proxy that drops `Origin`. The bundle's policy lets a page connect to any loopback
+  port, so a second port alone is not a boundary.
+- **Where an operator namespace is served, section 4's `X-Frame-Options: SAMEORIGIN` (or
+  `frame-ancestors 'self'`) is required, not optional.** A console drawn inside another page can
+  be clicked through, and its requests carry the host's own origin. The console also refuses to
+  render inside a frame.
+- The console does not use `personal`, `debug`, `test`, `testing`, `qa` or `trace`.
 
 The node check does not cover WalletConnect. Where a deployment sets a WalletConnect project id,
 the connector reads through its own client from the same endpoint without asking for

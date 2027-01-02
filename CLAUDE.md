@@ -1438,6 +1438,53 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   A finished game or fight inside its bounds reads "Up to date", not "Delayed". See
   `docs/developer-guide/live-game-views.md` + `specs/115-predict-live-game-views/`.
 
+- **The node console (spec 129) operates the node that SERVED the app, with the node's authority
+  and none of its own.** In a build whose default endpoint is its own origin (`isSameOriginDefault`)
+  and whose tenant enables `node-console` (classic only), `/node` is a launcher over two
+  host-bundled apps, `/node/mining` and `/node/node` (`components/node/`, `lib/node/`), that show
+  what the fukuii operator TUI shows and send what it sends. Six rules:
+  (1) **`lib/node/nodeClient.js` is the only `fetch`, and `lib/node/methods.js` is a CLOSED list.**
+  The URL is the serving origin (never a member's spec-069 endpoint), `assertNode` runs first, one
+  request per call, deadline-bounded. A new method is a row in `methods.js` AND in
+  `specs/129-node-operator-apps/contracts/node-rpc.md` (`nodeMethods.test.js` fails either way
+  round). `personal`, `debug`, `test`, `qa` and `trace` have no row and must not get one.
+  (2) **Four states, one value** (`reading.js`): `read` / `not-served` (`-32601`) / `refused` (the
+  node's words) / `unreadable`. A namespace that is off is a sentence in place, never a zero and
+  never a hidden view — views are always listed, and `rpc_modules` is a hint, not a gate.
+  (3) **A change is sent ONCE, from the dialog, and `unknown` is terminal.** `runAction` answers
+  done / refused / not-sent / unknown; a request whose answer never came — or that the node
+  answered with `-32603`, its catch-all — is not retried and the dialog offers no retry. **The app asks once, but a browser
+  re-delivers a request whose connection was reset (one `fetch`, seven deliveries, measured), so
+  every action carries `repeatable: true`; one that is not the same sent twice is not added.** The dialog
+  re-reads the state it showed and sends nothing if it moved (compared on the STATE via `same`,
+  not the line shown), keeps Confirm off until that state is on screen, and asks twice when it
+  cannot be read. **`ActionDialog` is mounted ONCE, in `parts/ActionDialogHost.jsx`, above every
+  polled view — never render it from a view or a button**: Drain and Resume share a position, so a
+  poll handed the OPEN Drain dialog the Resume action and the confirming click sent the opposite
+  command, and a row leaving its table took its dialog and outcome with it. **Never add "nothing changed" to a
+  `false`**: `admin_removePeer` answers `false` AFTER it has stopped dialling a peer that was not
+  connected, and the node turns some of its own failures into `false`.
+  (4) **The listener has no credential, so the app says so and keeps packages away.** Off loopback
+  with an operator namespace served (or the list unread) ⇒ a notice. And
+  `lib/miniapps/servingNodeGuard.js` STARTS a spec-073 package in a node-served copy only where
+  every namespace its own origin answers is on an ALLOW list (`PACKAGE_SAFE_NAMESPACES`), and not
+  while that is unread (fail closed): a package runs in the page and can `fetch('/')`. It was first
+  written as a deny list and missed `mcp` (managed-miner commands) and `testing` — keep it an allow
+  list. Do not move this check into `guardReadProvider` — the provider is not the only way out of a
+  page — and do not call it isolation: a package that has run stays until the tab reloads. The
+  console refuses to render inside a frame (`isFramed`). The read-only switch is a guard against a
+  slip, device-only, absent from `syncedObjects.js`, and is NOT a permission.
+  (5) **Say only what the node said.** `eth_mining` is true for 30 s after the last external
+  work request, so it is labelled "The node says" and Start and Stop are both always offered;
+  peer limits are "as configured" because `admin_maxPeers` does not change what is reported; text
+  the node wrote (logs, summaries) renders as text and is never parsed or acted on.
+  (6) **Not a registry package, not in `adminApps.js`.** The host object cannot carry an unlisted
+  method, ETC 61 has no registry, and the admin matrix is a role model where this has no role.
+  A stock fukuii answers 403 to its own `Origin`, does not check `Host`, and does not serve the
+  bundle. **A front host that only drops `Origin` removes the one check a DNS-rebound page
+  fails**: host contract §5 requires `Host` and `Origin` checked against a CONFIGURED list first. See `docs/developer-guide/node-operator-apps.md` +
+  `specs/129-node-operator-apps/` (`contracts/tui-parity.md` is what is and is not covered).
+
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
 at specs/128-etc-network-edition/plan.md

@@ -20,7 +20,8 @@ const POOL = '0x1111111111111111111111111111111111111111'
 
 const EXPECTED = {
   61: {
-    menu: ['Payments', 'Accounts', 'Trade', 'Protect', 'Address Book', 'Recovery', 'Reporting'],
+    // 'Node' is the node console (spec 129): this build is served by a node.
+    menu: ['Payments', 'Accounts', 'Node', 'Trade', 'Protect', 'Address Book', 'Recovery', 'Reporting'],
     tradeTabs: ['Swap', 'Wrap'],
     absentQueries: [
       'pool', 'funding', 'predict', 'polymarket', 'bitcoin', 'earn', 'morpho', 'bridge', 'perps',
@@ -47,7 +48,7 @@ const EXPECTED = {
   },
   63: {
     menu: [
-      'Payments', 'Accounts', 'Apps', 'Trade', 'Protect', 'Address Book', 'Recovery', 'Reporting',
+      'Payments', 'Accounts', 'Apps', 'Node', 'Trade', 'Protect', 'Address Book', 'Recovery', 'Reporting',
     ],
     tradeTabs: ['Wrap', 'Hashprice'],
     absentQueries: [

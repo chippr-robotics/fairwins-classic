@@ -51,6 +51,8 @@ export const NAV_ITEM_TERMS = {
   // doc, or support answer — must still land on the same destination by typing them.
   home: ['home', 'dashboard', 'start', 'overview', 'transfer', 'receive', 'money'],
   portfolio: ['portfolio', 'balances', 'holdings', 'assets', 'net worth', 'tokens', 'nfts', 'value'],
+  // The node console (spec 129). Present only in a copy of the app that a node serves.
+  node: ['node', 'console', 'fukuii', 'operator', 'tui', 'dashboard', 'client', 'rpc node'],
   earn: ['defi', 'yield', 'passive income', 'interest', 'apy'],
   trade: ['swap', 'exchange', 'dex', 'convert', 'buy', 'sell'],
   collectibles: ['nft', 'nfts', 'opensea', 'collectibles', 'gallery', 'art', 'erc-721'],
@@ -116,6 +118,60 @@ export const OFF_MENU_ITEMS = [
  * deep link; `hash` (cards only) names the accordion card so it lands OPEN.
  */
 export const NAV_DESTINATIONS = [
+  // ─── Node console (spec 129) ─────────────────────────────────────────────────────────────
+  // Only in a copy of the app that a node serves. The paths are the console's own routes.
+  ...(isSurfaceOffered('node-console') ? [
+    {
+      id: 'node-mining',
+      navId: 'node',
+      label: 'Mining',
+      summary: "The node's own miner and its stratum service.",
+      path: '/node/mining',
+      keywords: ['mining', 'miner', 'hashrate', 'coinbase', 'etherbase', 'dag', 'ethash', 'etchash', 'pow', 'block reward'],
+    },
+    {
+      id: 'node-mining-stratum',
+      navId: 'node',
+      label: 'Stratum',
+      summary: 'Stratum listeners, sessions, workers, found blocks and bans.',
+      path: '/node/mining?view=stratum',
+      keywords: ['stratum', 'workers', 'shares', 'asic', 'nicehash', 'solo', 'ban', 'found blocks', 'cgminer', 'rig'],
+    },
+    {
+      id: 'node-status',
+      navId: 'node',
+      label: 'Node status',
+      summary: "The node's health, sync and version.",
+      path: '/node/node',
+      keywords: ['health', 'sync', 'syncing', 'status', 'version', 'head', 'uptime', 'healthcheck'],
+    },
+    {
+      id: 'node-peers',
+      navId: 'node',
+      label: 'Peers',
+      summary: 'Connections, limits, trusted peers and blocked addresses.',
+      path: '/node/node?view=peers',
+      keywords: ['peers', 'enode', 'connections', 'p2p', 'block ip', 'trusted', 'maxpeers', 'bootnode', 'disconnect'],
+    },
+    {
+      id: 'node-mempool',
+      navId: 'node',
+      // Not "Mempool": a label also matches mid-word, and "pool" is how a member looks for wager
+      // pools, which this edition may not have. The word stays findable as a keyword.
+      label: 'Pending transactions',
+      summary: 'Transactions the node is holding to include.',
+      path: '/node/node?view=mempool',
+      keywords: ['mempool', 'txpool', 'pending', 'queued', 'transactions'],
+    },
+    {
+      id: 'node-logs',
+      navId: 'node',
+      label: 'Logs',
+      summary: "The node's recent warnings and errors, and its log level.",
+      path: '/node/node?view=logs',
+      keywords: ['logs', 'log level', 'warnings', 'errors', 'debug', 'loglevel'],
+    },
+  ] : []),
   // ─── Payments (spec 127) ────────────────────────────────────────────────────────────────
   {
     id: 'home-pay',
