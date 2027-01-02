@@ -390,6 +390,29 @@ describe('search follows the tabs that exist', () => {
   })
 })
 
+describe('nav search — a build with no wagers (B-091)', () => {
+  afterEach(() => {
+    vi.doUnmock('../../config/tenant')
+    vi.resetModules()
+  })
+
+  it('finds nothing for "wager", and still finds the encryption key', async () => {
+    vi.resetModules()
+    vi.doMock('../../config/tenant', async (importOriginal) => {
+      const actual = await importOriginal()
+      return { ...actual, isFeatureEnabled: (id) => id !== 'wagers' && actual.isFeatureEnabled(id) }
+    })
+    const index = await import('../../config/navSearchIndex')
+    const entries = [
+      ...index.NAV_DESTINATIONS,
+      ...index.OFF_MENU_ITEMS,
+      ...Object.entries(index.NAV_ITEM_TERMS).map(([id, keywords]) => ({ id, keywords })),
+    ]
+    expect(rankEntries(entries, queryTerms('wager')).map((e) => e.id)).toEqual([])
+    expect(rankEntries(entries, queryTerms('encryption key')).map((e) => e.id)).toContain('encryption-key')
+  })
+})
+
 describe('nav search — a card only passkey sessions have', () => {
   it.each([['passkey', true], ['injected', false]])('%s sessions are offered the encryption key phrase: %s', (loginMethod, offered) => {
     renderDrawer('/app', loginMethod)

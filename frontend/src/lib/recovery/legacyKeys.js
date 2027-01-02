@@ -359,6 +359,15 @@ const GAS_BUFFER_NUM = 12n
 const GAS_BUFFER_DEN = 10n
 const TRANSFER_GAS_LIMIT = 21000n
 
+/*
+ * The most gas a token transfer may be signed with. A plain transfer uses 30k to 150k, so an
+ * estimate above this is not a transfer's estimate, and the leg is refused rather than signed.
+ * Arbitrum counts the cost of posting to Ethereum as gas, so the same transfer can honestly read
+ * in the millions there, at a much lower price for each unit.
+ */
+const TOKEN_TRANSFER_GAS_CEILING = 500_000n
+const TOKEN_TRANSFER_GAS_CEILING_BY_CHAIN = { 42161: 5_000_000n }
+
 /**
  * Quote a native-currency sweep from a legacy key to a destination: how much is
  * on it, the reserved gas, and the sendable remainder. Read-only.
@@ -367,7 +376,8 @@ const TRANSFER_GAS_LIMIT = 21000n
  * @param {number} [args.chainId] - the chain to read; never ambient
  * @param {import('viem').PublicClient} [args.client] - resolved from `chainId` when absent
  * @returns {Promise<{ from: string, balance: bigint, gasReserve: bigint,
- *   sendable: bigint, gasLimit: bigint, gasPrice: bigint }>}
+ *   sendable: bigint, gasLimit: bigint, gasPrice: bigint,
+ *   maxPriorityFeePerGas: bigint|null }>}
  */
 export async function quoteNativeSweep({ kind, secret, chainId, client }) {
   const publicClient = client ?? getPublicClient(chainId)
@@ -378,9 +388,11 @@ export async function quoteNativeSweep({ kind, secret, chainId, client }) {
     estimateFeeData(publicClient),
   ])
   const gasPrice = feeData.maxFeePerGas ?? feeData.gasPrice ?? 0n
+  const maxPriorityFeePerGas =
+    feeData.maxFeePerGas != null ? (feeData.maxPriorityFeePerGas ?? 0n) : null
   const gasReserve = (TRANSFER_GAS_LIMIT * gasPrice * GAS_BUFFER_NUM) / GAS_BUFFER_DEN
   const sendable = balance > gasReserve ? balance - gasReserve : 0n
-  return { from, balance, gasReserve, sendable, gasLimit: TRANSFER_GAS_LIMIT, gasPrice }
+  return { from, balance, gasReserve, sendable, gasLimit: TRANSFER_GAS_LIMIT, gasPrice, maxPriorityFeePerGas }
 }
 
 /**
@@ -398,7 +410,13 @@ export async function sweepNativeToSmartAccount({ kind, secret, to, chainId, cli
     throw new Error('This key does not hold enough to cover the network fee — there is nothing to transfer.')
   }
   const signer = signerForSecret({ kind, secret }, { chainId, client: publicClient })
-  return signer.sendTransaction({ to, value: quote.sendable, gasLimit: quote.gasLimit })
+  return signer.sendTransaction({
+    to,
+    value: quote.sendable,
+    gasLimit: quote.gasLimit,
+    // The price the reserve was sized from. Left blank, the node would choose it.
+    ...pinnedFeeFields(quote.gasPrice, quote.maxPriorityFeePerGas),
+  })
 }
 
 // Minimal ABI for reading an arbitrary account's ERC-20 balance. Normalised once, at module
@@ -411,17 +429,37 @@ const TRANSFER_CALL_ABI = normalizeAbi(TRANSFER_ABI)
  * it was sized — never left to be read again during populate, where a tick up in the price turns
  * `value + gas <= balance` from an identity into a refusal.
  *
- * A chain that reported no fee at all (price 0) is left to the library: an explicit zero would be
- * a worse guess than its own. A chain that prices in legacy `gasPrice` must NOT be handed
- * `maxFeePerGas` — the node would reject a type-2 transaction it cannot price.
+ * With no fee reported (price 0) there is nothing to pin, and a blank fee is one the node fills in
+ * with any number it likes. So that is refused before anything is signed. A chain that prices in
+ * legacy `gasPrice` must NOT be handed `maxFeePerGas` — the node would reject a type-2 transaction
+ * it cannot price.
  *
  * @param {bigint} price - max fee per gas (or the legacy gas price)
  * @param {bigint|null} priority - the tip, or null on a legacy-priced chain
  */
 export function pinnedFeeFields(price, priority) {
-  if (price === 0n) return {}
+  if (price === 0n) {
+    throw new Error('The network did not say what its fee is, so nothing has been sent. Try again in a moment.')
+  }
   if (priority == null) return { gasPrice: price }
   return { maxFeePerGas: price, maxPriorityFeePerGas: priority > price ? price : priority }
+}
+
+/**
+ * The gas limit for one token transfer: the node's estimate, refused above the ceiling.
+ *
+ * The estimate is taken here and pinned on the transaction. Left blank, the node would fill the
+ * limit in with any number, and that gas is paid from the coin the sweep still has to move.
+ */
+async function tokenTransferGas(client, { from, token, data, chainId }) {
+  const gas = await client.estimateGas({ account: from, to: token, data })
+  const ceiling = TOKEN_TRANSFER_GAS_CEILING_BY_CHAIN[Number(chainId)] ?? TOKEN_TRANSFER_GAS_CEILING
+  if (gas > ceiling) {
+    throw new Error(
+      'The network asked for far more gas than a token transfer needs, so nothing has been sent for this asset. Check the RPC endpoint in Network settings, then try again.',
+    )
+  }
+  return gas
 }
 
 /**
@@ -806,13 +844,18 @@ export async function sweepAllAssets({ kind, secret, to, chainId, client, regist
     price = tokenFee.price
     priority = tokenFee.priority
     let tokenTx = null
+    let tokenGas = null
     try {
-      tokenTx = await signer.sendTransaction({
-        to: asset.address,
-        data: encodeFunctionData({ abi: TRANSFER_CALL_ABI, functionName: 'transfer', args: [to, balance] }),
-        nonce,
-        ...pinnedFeeFields(price, priority),
+      const fees = pinnedFeeFields(price, priority)
+      const data = encodeFunctionData({ abi: TRANSFER_CALL_ABI, functionName: 'transfer', args: [to, balance] })
+      tokenGas = await tokenTransferGas(publicClient, {
+        from: quote.from,
+        token: asset.address,
+        data,
+        chainId: chainId ?? publicClient.chain?.id,
       })
+      // Every field is stated, so the node is never asked to fill one in.
+      tokenTx = await signer.sendTransaction({ to: asset.address, data, gasLimit: tokenGas, nonce, ...fees })
       nonce += 1
       const receipt = await tokenTx.wait()
       coinSpent += coinSpentBy(tokenTx, receipt, price)
@@ -825,7 +868,7 @@ export async function sweepAllAssets({ kind, secret, to, chainId, client, regist
         ...failedLeg(e),
         detail: outcomeDetail({
           gasPrice: price,
-          gasLimit: asBigInt(tokenTx?.gasLimit),
+          gasLimit: tokenGas,
           reserve: quote.nativeGasLimit * price,
           balance,
           coinBalance: tracked,

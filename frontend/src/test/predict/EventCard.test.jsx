@@ -47,7 +47,8 @@ describe('EventCard', () => {
   })
 
   it('prints the volume compactly and the closing day; omits both when null', () => {
-    const { unmount } = renderCard(FED)
+    // A fixed date, because this asserts on how one is printed.
+    const { unmount } = renderCard({ ...FED, endDate: '2030-12-10T12:00:00Z' })
     expect(screen.getByText('$61.6M traded')).toBeInTheDocument()
     expect(screen.getByText(/^closes Dec \d+$/)).toBeInTheDocument()
     unmount()

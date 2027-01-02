@@ -12,6 +12,7 @@ import { useMemo, useState } from 'react'
 import { useStakingOptions } from '../../hooks/useStakingOptions'
 import { useStakingPositions } from '../../hooks/useStakingPositions'
 import { NETWORKS, getStakingNetworks } from '../../config/networks'
+import { tenantBrand } from '../../config/tenant'
 import InfoTip from '../ui/InfoTip'
 import AssetLogo from '../wallet/AssetLogo'
 import StakeSheet from './StakeSheet'
@@ -146,14 +147,16 @@ export default function StakeView({ tokenFilter: initialTokenFilter = null }) {
 
       <p className="earn-disclosure" role="note">
         {STAKING_DISCLOSURE}{' '}
-        <a
-          className="earn-docs-link"
-          href="https://docs.FairWins.app/user-guide/staking/"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Learn about staking ↗
-        </a>
+        {tenantBrand().docsUrl && (
+          <a
+            className="earn-docs-link"
+            href={`${tenantBrand().docsUrl}/user-guide/staking/`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Learn about staking ↗
+          </a>
+        )}
       </p>
 
       {selected && (

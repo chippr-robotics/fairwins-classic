@@ -1,4 +1,6 @@
 // Gateway `/events` DTOs (spec 114 contracts/gateway-predict-api.md), already normalised.
+import { FUTURE_END_DATE } from './polymarket'
+
 export const mkRow = (over = {}) => ({
   conditionId: '0xc1',
   label: 'Row',
@@ -23,7 +25,8 @@ export const mkEvent = (over = {}) => ({
   category: 'economy',
   volume: '61605847.12',
   volume24h: '1820443.9',
-  endDate: '2026-12-10T12:00:00Z',
+  // An event that is still open ends in the future; a test that needs a fixed date passes one.
+  endDate: FUTURE_END_DATE,
   mutuallyExclusive: true,
   marketCount: 1,
   markets: [mkRow()],
