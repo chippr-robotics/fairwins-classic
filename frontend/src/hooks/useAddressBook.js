@@ -16,6 +16,7 @@ import {
   addAddress as addAddressPure,
   updateAddress as updateAddressPure,
   removeAddress as removeAddressPure,
+  addressKey,
   findByAddress as findByAddressPure,
   searchEntries as searchEntriesPure,
   listEntries as listEntriesPure,
@@ -63,7 +64,19 @@ export function useAddressBook() {
     (id, patch) => commit(updateContactPure(book, id, patch)),
     [book, commit],
   )
-  const deleteContact = useCallback((id) => commit(deleteContactPure(book, id)), [book, commit])
+  // Spec 128 (FR-016): deleting removes what the member can see. A contact that also holds rows
+  // for another network keeps those, and is then listed nowhere. One write, from one book.
+  const deleteContact = useCallback(
+    (id) => {
+      const rows = book.contacts.find((c) => c.id === id)?.addresses ?? []
+      if (!rows.some((a) => isOutsideBundle(a.chainId))) return commit(deleteContactPure(book, id))
+      const shown = rows.filter((a) => !isOutsideBundle(a.chainId))
+      return commit(
+        shown.reduce((next, a) => removeAddressPure(next, id, addressKey(a.address, a.chainId)), book),
+      )
+    },
+    [book, commit],
+  )
   const addAddress = useCallback(
     (id, addr) => commit(addAddressPure(book, id, addr)),
     [book, commit],
@@ -74,6 +87,27 @@ export function useAddressBook() {
   )
   const removeAddress = useCallback(
     (id, key) => commit(removeAddressPure(book, id, key)),
+    [book, commit],
+  )
+
+  // Spec 128: the edit form's save in a single-network bundle, as ONE write. `draft.addresses` is
+  // the whole list (hidden rows included); rows are added, removed and re-noted from one book.
+  const saveContact = useCallback(
+    (id, draft) => {
+      const rows = book.contacts.find((c) => c.id === id)?.addresses ?? []
+      const key = (a) => addressKey(a.address, a.chainId)
+      const saved = new Set(rows.map(key))
+      const wanted = new Set(draft.addresses.map(key))
+      let next = updateContactPure(book, id, { nickname: draft.nickname })
+      for (const row of rows) {
+        if (!wanted.has(key(row)) && !isOutsideBundle(row.chainId)) next = removeAddressPure(next, id, key(row))
+      }
+      for (const row of draft.addresses) {
+        if (!saved.has(key(row))) next = addAddressPure(next, id, row)
+        else if (!isOutsideBundle(row.chainId)) next = updateAddressPure(next, id, key(row), { notes: row.notes })
+      }
+      return commit(next)
+    },
     [book, commit],
   )
 
@@ -109,6 +143,7 @@ export function useAddressBook() {
     entries,
     addContact,
     updateContact,
+    saveContact,
     deleteContact,
     addAddress,
     updateAddress,

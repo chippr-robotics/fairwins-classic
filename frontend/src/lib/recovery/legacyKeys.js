@@ -43,6 +43,7 @@ import { getPublicClient } from '../chains/publicClient'
 import { normalizeAbi } from '../chains/readContract'
 import { estimateFeeData } from '../chains/feeData'
 import { localAccount, localKeySigner } from '../chains/localKeySigner'
+import { otherNetworkRefusal } from '../../config/bundle'
 import { getPortfolioRegistry } from '../../config/assetTaxonomy'
 import { TRANSFER_ABI } from '../transfer/eip3009Transfer'
 import { loadLegacyRecoveredKeys, saveLegacyRecoveredKeys } from './legacyRecoveredKeysStore'
@@ -154,6 +155,12 @@ export function addressFromSecret({ kind, secret }) {
 export function signerForSecret({ kind, secret }, { chainId, client } = {}) {
   const account = localAccount({ kind, secret }, { managed: true })
   return localKeySigner({ account, chainId, client })
+}
+
+/** Spec 128: a network this bundle does not serve is said by name, not as a failed connection. */
+function assertBundleNetwork(chainId, subject) {
+  const refusal = otherNetworkRefusal(chainId, subject)
+  if (refusal) throw new Error(refusal)
 }
 
 async function deriveWrapKey(passphrase, salt, iterations, subtle) {
@@ -308,6 +315,7 @@ export async function unlockLegacySecret({ entry, passphrase, deps = {} }) {
  * @returns {Promise<object>} an ethers-shaped signer (see `signerForSecret`)
  */
 export async function unlockLegacyAccount({ entry, passphrase, chainId, client, deps = {} }) {
+  assertBundleNetwork(chainId, 'This unlock') // before the key is decrypted
   const secret = await unlockLegacySecret({ entry, passphrase, deps })
   const signer = signerForSecret({ kind: entry.kind, secret }, { chainId, client })
   if (!signer) throw new Error('There is no network connection to this chain, so this account cannot sign here.')
@@ -370,6 +378,7 @@ const TRANSFER_GAS_LIMIT = 21000n
  *   sendable: bigint, gasLimit: bigint, gasPrice: bigint }>}
  */
 export async function quoteNativeSweep({ kind, secret, chainId, client }) {
+  assertBundleNetwork(chainId, 'This transfer')
   const publicClient = client ?? getPublicClient(chainId)
   if (!publicClient) throw new Error('No network connection to check the balance.')
   const from = addressFromSecret({ kind, secret })
@@ -556,6 +565,7 @@ export function supportedAssetsForChain(chainId, registry) {
  *   maxPriorityFeePerGas: bigint|null, hasNative: boolean }>}
  */
 export async function quoteAllAssets({ kind, secret, chainId, client, registry, to }) {
+  assertBundleNetwork(chainId, 'This transfer')
   const publicClient = client ?? getPublicClient(chainId)
   if (!publicClient) throw new Error('No network connection to read balances.')
   const from = addressFromSecret({ kind, secret })
@@ -640,6 +650,7 @@ function failedLeg(e) {
  */
 export async function sweepAllAssets({ kind, secret, to, chainId, client, registry, onProgress }) {
   if (!isAddress(to)) throw new Error('Enter a valid destination address.')
+  assertBundleNetwork(chainId, 'This transfer') // or the next line would call it a connection failure
   const publicClient = client ?? getPublicClient(chainId)
   if (!publicClient) throw new Error('No network connection to read balances.')
   const quote = await quoteAllAssets({ kind, secret, chainId, client: publicClient, registry, to })

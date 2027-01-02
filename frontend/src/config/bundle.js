@@ -23,6 +23,32 @@ export function isOutsideBundle(chainId) {
   return Number.isInteger(id) && id !== own
 }
 
+/**
+ * The network to file a record under that the member makes now (an address-book row). A
+ * single-network bundle files it under its own network, whatever the wallet is on: a row tagged
+ * with the wallet's network would be hidden as soon as it was saved. Otherwise the wallet's.
+ */
+export function recordChainId(walletChainId) {
+  return bundleNetworkId() ?? walletChainId
+}
+
+/**
+ * The query string of a link this app MAKES, naming its network (`chain=`, the payment-link
+ * parameter) in a single-network bundle. Unchanged in every other build.
+ */
+export function withBundleChain(url) {
+  const own = bundleNetworkId()
+  if (own === null) return url
+  return `${url}${url.includes('?') ? '&' : '?'}chain=${own}`
+}
+
+/** The sentence that refuses a link naming another network (its `chain=`), or `null`. */
+export function linkRefusal(search) {
+  const chain = new URLSearchParams(search || '').get('chain')
+  // A Bitcoin network's string id is not this rule's to refuse.
+  return /^\d+$/.test(chain ?? '') ? otherNetworkRefusal(chain, 'This link') : null
+}
+
 /** "Use the app for X." only where this edition has one: a network the tenant lists. */
 function elsewhere(chainId) {
   return boundChainIds(activeTenantManifest).has(Number(chainId))
@@ -36,6 +62,21 @@ export function otherNetworkRefusal(chainId, subject = 'This request') {
   return (
     `${subject} is for ${declaredNetworkName(chainId)}. This app serves only ` +
     `${declaredNetworkName(bundleNetworkId())}.${elsewhere(chainId)}`
+  )
+}
+
+/**
+ * Why a transaction that names `chainId` is not sent here, or `null`.
+ *
+ * A named network is never re-aimed, and that includes a name nobody here can read: an id that is
+ * present and is not the bundle's is refused, whether it names a network or is not a number at all.
+ */
+export function namedNetworkRefusal(chainId, subject = 'This transaction') {
+  const own = bundleNetworkId()
+  if (own === null || chainId == null || Number(chainId) === own) return null
+  return (
+    otherNetworkRefusal(chainId, subject) ??
+    `${subject} names a network this app cannot read, so nothing has been sent.`
   )
 }
 

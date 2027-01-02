@@ -12,6 +12,7 @@ import PropTypes from 'prop-types'
 import { WalletContext } from '../../contexts/WalletContext'
 // Strict lookup, deliberately not getNetwork() — no default-network fallback (specs 068/071).
 import { NETWORKS } from '../../config/networks'
+import { otherWalletNetworkRefusal } from '../../config/bundle'
 import { connectHardwareAccount } from '../../lib/hardware/connectAccount'
 import { reportHardwareError } from '../../lib/hardware/errors'
 import { VENDOR_LABELS } from '../../lib/hardware/adapters'
@@ -38,6 +39,8 @@ export default function HardwareConnectDialog({ open, entry, onClose, onConnecte
 
   useSyncExternalStore(subscribeTrezor, isTrezorOn) // re-render when Trezor is turned on or off
   const turnedOff = vendorTurnedOff(entry?.vendor)
+  // Spec 128: said on open, before a device is asked for or a vendor turned on.
+  const refusal = otherWalletNetworkRefusal(chainId)
 
   const vendorLabel = VENDOR_LABELS[entry?.vendor] || 'hardware wallet'
   const guidance = deps.guidance ?? connectGuidance
@@ -73,6 +76,23 @@ export default function HardwareConnectDialog({ open, entry, onClose, onConnecte
   }, [entry, chainId, deps, onConnected])
 
   const busy = phase === 'connecting'
+
+  if (refusal) {
+    return (
+      <ActionSheet open={open} onClose={close} title="Connect your device" tier="ceremony">
+        <div className="recover-step">
+          <p role="alert" className="lkr-notice lkr-notice--error">
+            {refusal}
+          </p>
+          <div className="recover-step__actions">
+            <button type="button" className="btn" onClick={close}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      </ActionSheet>
+    )
+  }
 
   return (
     <ActionSheet open={open} onClose={close} title="Connect your device" closeDisabled={busy} tier="ceremony">

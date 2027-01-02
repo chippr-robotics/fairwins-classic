@@ -10,6 +10,9 @@
 // truth. Spec 068's multi-chain custody makes this the common case, not an edge one.
 
 import { NETWORKS } from '../../config/networks'
+import { soleNetworkName } from './chainName'
+
+const SOLE_NETWORK = soleNetworkName()
 
 export const VAULT_ACTIONS = [
   {
@@ -22,7 +25,9 @@ export const VAULT_ACTIONS = [
     id: 'load',
     testId: 'vault-action-load',
     label: 'Load a vault',
-    description: 'Add a Safe that already exists by address — every custody network is searched.',
+    description: SOLE_NETWORK
+      ? `Add a Safe that already exists on ${SOLE_NETWORK}, by address.`
+      : 'Add a Safe that already exists by address — every custody network is searched.',
   },
   {
     id: 'propose',

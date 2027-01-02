@@ -43,16 +43,33 @@ comes from `config/bundle.js#otherNetworkRefusal`.
 | Path | Refused in |
 | :-- | :-- |
 | Scanned payment request (`@63`) | `components/fairwins/PayPanel.jsx` |
+| Scanned address in any other field (`@63`, `?chain=63`, `etcm:0x…`) | `lib/addressBook/scanNetwork.js`, said under the field |
+| Wager, pool or funding-pool link `?chain=` | `components/routing/SurfaceRoute.jsx` |
+| Open-challenge link or scanned wager link | `components/fairwins/HomeScreen.jsx`, `components/fairwins/WagerActions.jsx` |
+| Unlock, device-connect or move-funds step opened with the wallet elsewhere | `components/account/LegacyUnlockDialog.jsx`, `components/account/HardwareConnectDialog.jsx`, `components/account/LegacyKeyRecoveryPanel.jsx` |
+| Membership purchase with the wallet moved mid-purchase | `components/ui/PremiumPurchaseModal.jsx` signs with the wallet context's signer |
 | Payment link `?chain=` | `components/fairwins/HomeScreen.jsx` |
 | Any network switch, hence `wallet_addEthereumChain` | `lib/network/useDisclosedSwitchChain.js`, `contexts/WalletContext.jsx#switchNetwork` |
 | Wallet transaction or typed data, and `sendCalls` | `lib/network/bundleSigner.js`, `contexts/WalletContext.jsx` |
-| Unlocked recovered account, hardware account | `lib/chains/localKeySigner.js`, `lib/hardware/connectAccount.js` |
-| Pasted vault address with a network prefix | `hooks/useCustodyVaults.js` |
+| Opening a recovered or hardware account | `lib/recovery/legacyKeys.js`, `lib/hardware/connectAccount.js`, `lib/chains/localKeySigner.js` |
+| What a recovered key, a challenge code or a device signs | `bundleAccount` in `lib/network/bundleSigner.js`, `lib/hardware/hardwareSigner.js` |
+| A transaction that names another network, or a chain id that is not a number | `namedNetworkRefusal` in `config/bundle.js`, asked by `sendTransaction` in `lib/network/bundleSigner.js`, `lib/chains/localKeySigner.js` and `lib/hardware/hardwareSigner.js`, and by `sendCalls` |
+| An API key or an assistant session (typed data that names no network) | `signedNetworkRefusal` in `lib/network/bundleSigner.js`, asked by all four signers: wallet, held key, device and passkey (`lib/passkey/intentSigner.js`). A release bundle offers neither control: the build script passes no relayer URL and the manifest has no `assistant-byok`. A classic build given `VITE_RELAYER_URL` by hand offers the assistant and still signs no grant |
+| Pasted vault address with a network prefix, known to the app or not | `hooks/useCustodyVaults.js` |
+| Vault creation or deployment | `lib/custody/vaultDeployment.js#buildDeploymentPlan`, `lib/custody/safeVault.js#buildCreateVaultCalldata` |
 | Signed-message document | `components/custody/VerifyMessageForm.jsx` (not adopted; the offline check still runs) |
 
+The signing checks read the payload, not an argument beside it. Typed data with no chain id, or with
+one written as a string (viem leaves it out of the hashed domain), is refused, and so is a
+transaction a device would sign with no chain id: each would be valid on any network.
+
 Records saved for the other network (vault references, address-book addresses) are kept and not
-shown. A personal message signature carries no network and is not refused. Open-challenge and wager
-links carry no network, so the app cannot tell which one they were made on.
+shown. "Remove from Protect" removes only this network's reference. A vault creation record names no
+network and replays to the same address in either bundle, but a vault known only on the other network
+is not listed, so this bundle does not offer to deploy it here.
+
+A personal message signature carries no network and is not refused. Links are covered under
+[Links](#links-in-a-single-network-bundle).
 
 ## What the edition offers
 
@@ -127,6 +144,29 @@ ipfs config --json API.HTTPHeaders.Access-Control-Allow-Methods '["POST"]'
 ```
 
 The node API controls the whole node. Do not open its port to a network.
+
+## The address book in a single-network bundle
+
+- Lists, counts, badges, search, pickers, the edit form, name lookups and import conflicts cover
+  only the rows for this network. A contact with no such row is not listed.
+- Saving a contact puts the other rows back as they were. A new row is filed under this network,
+  whatever network the wallet is on.
+- **Delete contact** removes the rows you can see. A contact that also holds rows for the other
+  network keeps them, under the same name, and is no longer listed.
+- An import adds rows for either network. A conflict on a hidden row is not asked about, and the
+  saved row stays.
+- The export file is the whole book, hidden rows included.
+- The screening explainer and the in-progress line describe the lists this build's roster holds
+  (`components/ui/screeningRoster.js`): none on 61, the FairWins guard alone on 63.
+
+## Links in a single-network bundle
+
+A single-network bundle puts `chain=<id>` on the links it makes: a wager's accept link, an
+open-challenge or wager-pool phrase link (`/app?oc=take&code=…`) and a funding-pool link
+(`/fund/…`). A bundle opening a link that names another network refuses it by name, because the
+same id means something else there. A link without `chain=` is read as before: links made earlier,
+links typed by hand, a copied address-bar URL of a pool page, and the four words on their own carry
+no network. The default tenant's links are unchanged.
 
 ## No gateway
 

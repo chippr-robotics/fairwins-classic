@@ -25,6 +25,7 @@ import MembershipAttestation from '../compliance/MembershipAttestation'
 import DeviceLossWarning from '../wallet/DeviceLossWarning'
 import { getTransactionUrl } from '../../config/blockExplorer'
 import { usePurchaseFlow } from '../../hooks/usePurchaseFlow'
+import { bundleNetworkId } from '../../config/bundle'
 import PurchaseProgressView from './PurchaseProgressView'
 import './PremiumPurchaseModal.css'
 
@@ -107,7 +108,7 @@ function PremiumPurchaseModal({ isOpen = true, onClose, action }) {
   const { grantRole, loadRoles } = useRoles()
   const {
     account, isConnected, isCorrectNetwork, switchNetwork, chainId,
-    loginMethod, sendCalls, provider,
+    loginMethod, sendCalls, provider, signer: walletContextSigner,
   } = useWeb3()
   const { showNotification } = useNotification()
   // ── WHICH ACCOUNT GETS THE MEMBERSHIP (specs 063 + 088 + 098) ──────────────────────────
@@ -713,11 +714,18 @@ function PremiumPurchaseModal({ isOpen = true, onClose, action }) {
 
       // Classic wallet path (EOA connectors): acquire the injected signer and route the
       // purchase through the gasless-or-self-submit seam inside usePurchaseFlow.
-      const { ethers } = await import('ethers')
-      const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' })
-      if (!accounts || accounts.length === 0) throw new Error('No wallet account authorised')
-      const browserProvider = new ethers.BrowserProvider(window.ethereum)
-      const signer = await browserProvider.getSigner()
+      // Spec 128: a single-network bundle signs with the wallet context's signer, which refuses a
+      // wallet that has moved to another network when the signature is asked for.
+      let signer = walletContextSigner
+      if (bundleNetworkId() === null) {
+        const { ethers } = await import('ethers')
+        const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' })
+        if (!accounts || accounts.length === 0) throw new Error('No wallet account authorised')
+        const browserProvider = new ethers.BrowserProvider(window.ethereum)
+        signer = await browserProvider.getSigner()
+      } else if (!signer) {
+        throw new Error('Your wallet is not ready to sign, so nothing has been signed. Reconnect it and try again.')
+      }
 
       await flow.start({
         signer,

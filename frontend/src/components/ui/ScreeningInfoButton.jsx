@@ -10,9 +10,64 @@
  */
 
 import InfoTip from './InfoTip'
+import { smallScreeningRoster } from './screeningRoster'
+import { NETWORKS, cohortChainIds } from '../../config/networks'
+import { SOURCE_KINDS } from '../../lib/screening/sources'
 import './ScreeningInfo.css'
 
+const names = (ids) => ids.map((id) => NETWORKS[id]?.name || `Chain ${id}`).join(' and ')
+
+/** What a build with no screening list, or exactly one, asks. */
+function SmallRosterText({ source }) {
+  if (!source) {
+    return (
+      <ul>
+        <li>
+          <strong>No list here.</strong> This app has no screening list for {names(cohortChainIds())},
+          so no address can be checked.
+        </li>
+        <li>
+          <strong>Never shown as clear.</strong> Every address shows as <em>Unscreened</em>, and the
+          app blocks nothing on that account.
+        </li>
+      </ul>
+    )
+  }
+  return (
+    <ul>
+      <li>
+        <strong>One list.</strong> An address is checked against the {source.label} on{' '}
+        {names([source.chainId])}, and against nothing else.
+      </li>
+      <li>
+        <strong>Green means that list answered clear.</strong> A flag from it is <em>Flagged</em>.
+        If it cannot be read, the address shows as <em>Unscreened</em>, never as clear.
+      </li>
+      <li>
+        <strong>Advisory only.</strong> The pill is a pre-check. It does <em>not</em> block anything
+        by itself
+        {source.kind === SOURCE_KINDS.GUARD
+          ? '; the on-chain guard screens every participant independently.'
+          : '.'}
+      </li>
+    </ul>
+  )
+}
+
 export default function ScreeningInfoButton({ className = '' }) {
+  const small = smallScreeningRoster()
+  if (small) {
+    return (
+      <InfoTip
+        label="How address screening works"
+        bubbleRole="dialog"
+        className={`screening-info ${className}`.trim()}
+      >
+        <h4>How address screening works</h4>
+        <SmallRosterText source={small[0]} />
+      </InfoTip>
+    )
+  }
   return (
     <InfoTip
       label="How address screening works"

@@ -115,6 +115,12 @@ export function describeVerdict(result, nameForChain = (id) => `chain ${id}`) {
       return `This address is flagged by sanctions screening: ${where}. Value sent to it may be refused on-chain or frozen.`
     }
     case VERDICTS.SCREENED:
+      // One list in the whole screen (a single-network bundle on Mordor, spec 128): name it. "All
+      // 1 list" reads as full coverage.
+      if (c.total === 1) {
+        const [only] = readings.filter((r) => r.status === READ)
+        return `Only one list was asked: the ${only.label} on ${nameForChain(only.chainId)}. It answered clear.`
+      }
       return `All ${c.read} ${c.read === 1 ? 'list' : 'lists'} on ${networks.size} ${networks.size === 1 ? 'network' : 'networks'} answered clear.`
     case VERDICTS.PARTIAL:
       // Deliberately does NOT name the missing sources (issue #1458 QA round). It used to, and on

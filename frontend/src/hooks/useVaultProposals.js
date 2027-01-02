@@ -52,7 +52,14 @@ export function useVaultProposals(vault, { signer: signerOverride = null } = {})
    * a chain-support error from inside the batch sender rather than an answer they could act on.
    */
   const railArgs = useMemo(
-    () => ({ chainId, signer, loginMethod, chainName: chainId != null ? chainDisplayName(chainId) : null }),
+    () => ({
+      chainId,
+      // This hook acts on the chain the wallet is on, and nowhere else.
+      walletChainId: chainId,
+      signer,
+      loginMethod,
+      chainName: chainId != null ? chainDisplayName(chainId) : null,
+    }),
     [chainId, signer, loginMethod],
   )
   const writeRail = useMemo(() => resolveWriteRail(railArgs), [railArgs])

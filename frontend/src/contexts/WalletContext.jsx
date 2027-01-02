@@ -20,7 +20,7 @@ import { WalletContext } from './WalletContext'
 import { beginTx, publishLifecycle, failTx } from '../lib/passkey/txProgressBus'
 import { useOnRequestSettled } from '../hooks/useOnRequestSettled'
 import { useDisclosedSwitchChain } from '../lib/network/useDisclosedSwitchChain'
-import { otherNetworkRefusal, otherWalletNetworkRefusal } from '../config/bundle'
+import { namedNetworkRefusal, otherNetworkRefusal, otherWalletNetworkRefusal } from '../config/bundle'
 import { bundleSigner } from '../lib/network/bundleSigner'
 
 /** Strict chain name — never `getNetwork()`, which names the DEFAULT network for an unknown id. */
@@ -181,7 +181,7 @@ export function WalletProvider({ children }) {
     async (calls, { onState, chainId: chainOverride, beforeSend } = {}) => {
       if (!calls?.length) throw new Error('sendCalls: empty batch')
       // Spec 128: a single-network bundle sends on its own network only, on either rail.
-      const refusal = otherNetworkRefusal(chainOverride, 'This transaction') ?? otherWalletNetworkRefusal(chainId)
+      const refusal = namedNetworkRefusal(chainOverride) ?? otherWalletNetworkRefusal(chainId)
       if (refusal) throw new Error(refusal)
       if (loginMethod === 'passkey') {
         const batchChainId = chainOverride ?? chainId

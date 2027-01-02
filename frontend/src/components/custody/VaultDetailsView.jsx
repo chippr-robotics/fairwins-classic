@@ -17,7 +17,7 @@ import { useVaultProposals } from '../../hooks/useVaultProposals'
 import { useAccountSwitcher, ACCOUNT_KIND_TAG, shortAccountAddr } from '../../hooks/useAccountSwitcher'
 import { useActiveAccount } from '../../hooks/useActiveAccount'
 import { useClipboard } from '../../hooks/useClipboard'
-import { chainDisplayName, listChainNames } from '../../lib/custody/chainName'
+import { chainDisplayName, listChainNames, soleNetworkName } from '../../lib/custody/chainName'
 import VaultDetail from './VaultDetail'
 import NetworkPill from '../ui/NetworkPill'
 import useVaultDeployment from '../../hooks/useVaultDeployment'
@@ -319,11 +319,15 @@ export default function VaultDetailsView({ group, onClose, onVaultsChanged }) {
           </div>
         )}
 
-        <div className="custody-actions">
-          <button type="button" onClick={runProbe} disabled={probe.busy} data-testid="vault-probe">
-            {probe.busy ? 'Checking…' : 'Check other networks'}
-          </button>
-        </div>
+        {/* Spec 128: a single-network bundle reads no other network, so "No new networks found"
+            would be an answer to a question it never asked. */}
+        {soleNetworkName() === null && (
+          <div className="custody-actions">
+            <button type="button" onClick={runProbe} disabled={probe.busy} data-testid="vault-probe">
+              {probe.busy ? 'Checking…' : 'Check other networks'}
+            </button>
+          </div>
+        )}
         {probe.message && (
           <p className="custody-hint" role="status" data-testid="vault-probe-result">
             {probe.message}

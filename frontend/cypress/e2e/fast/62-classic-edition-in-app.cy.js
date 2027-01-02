@@ -124,11 +124,15 @@ describe(`Classic edition ${CHAIN}: offered actions complete in the app (spec 12
   it('signs a message and checks a signature', () => {
     visitGuarded('/wallet?tab=custody', navigations)
     cy.get('#custody-verify-header', { timeout: 60000 }).click()
-    cy.contains('button', 'Sign a message').click()
+    // The row's button shows the verb alone; "Sign a message" is its accessible name.
+    cy.get('[data-testid="custody-acc-verify"]').contains('button', /^Sign$/, { timeout: 20000 }).click()
     cy.get('form[aria-label="Sign a message"] textarea').type('I control this account.')
     cy.get('form[aria-label="Sign a message"] button[type="submit"]').click()
-    cy.contains(`"chainId": ${CHAIN}`).should('be.visible')
-    cy.contains('"format": "fairwins-signed-message/1"').should('be.visible')
+    cy.get('[data-testid="signed-document"]', { timeout: 20000 })
+      .scrollIntoView()
+      .should('be.visible')
+      .and('contain', `"chainId": ${CHAIN}`)
+      .and('contain', '"format": "fairwins-signed-message/1"')
 
     cy.get('.action-sheet--verify .action-sheet__close').click()
     cy.get('.action-sheet--verify').should('not.exist')
