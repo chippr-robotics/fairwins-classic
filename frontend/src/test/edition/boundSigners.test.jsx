@@ -3,7 +3,7 @@
 // wallet. The wallet cases go through the real `WalletProvider`, so they fail if the bound is not
 // wired in; `bundleRefusals.test.jsx` covers the wrapper on its own.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, waitFor } from '@testing-library/react'
+import { cleanup, render, renderHook, waitFor } from '@testing-library/react'
 import { parseTransaction } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { buildAs, readManifest, restoreBuild } from './editionHarness'
@@ -260,11 +260,52 @@ describe('a hardware account', () => {
     expect(session.signTransaction).not.toHaveBeenCalled()
   })
 
-  it('rebound to Mordor, says so', async () => {
-    const { signer } = await device({ chainId: 61 })
-    await expect(signer.connect({ chainId: 63 }).sendTransaction({ to: TO })).rejects.toThrow(
+  // What the operations console does with a device session when the wallet moves.
+  it('rebound to Mordor, signs nothing for it and says so', async () => {
+    const { session, signer } = await device({ chainId: 61 })
+    const rebound = signer.connect({ chainId: 63 })
+    await expect(rebound.sendTransaction({ to: TO })).rejects.toThrow(
       `This transaction is for Ethereum Classic Mordor. ${SERVES} ${USE}`,
     )
+    await expect(rebound.signTypedData(domain(63), TYPES, { n: 1n })).rejects.toThrow(USE)
+    await expect(rebound.signTransaction({ to: TO, chainId: 63, gasPrice: 1n })).rejects.toThrow(USE)
+    expect(session.signTypedData).not.toHaveBeenCalled()
+    expect(session.signTransaction).not.toHaveBeenCalled()
+  })
+})
+
+describe('the write rail, asked about Mordor', () => {
+  const ask = { chainId: 63, signer: {}, loginMethod: 'injected', chainName: 'chain 63' }
+  const rail = async (tenant, args) => {
+    await build(tenant, tenant === 'classic' ? 61 : 137)
+    return (await import('../../lib/chains/writeRail')).resolveWriteRail(args)
+  }
+
+  it('says the wallet is there when it is', async () => {
+    const out = await rail('classic', { ...ask, walletChainId: 63 })
+    expect(out).toMatchObject({ rail: 'none', available: false, reason: ON_MORDOR })
+  })
+
+  it.each([['elsewhere', 61], ['not stated', undefined]])('says what the action is for when the wallet is %s', async (_, walletChainId) => {
+    const out = await rail('classic', { ...ask, walletChainId })
+    expect(out.reason).toBe(`This action is for Ethereum Classic Mordor. ${SERVES} ${USE}`)
+  })
+
+  it('a network no build has keeps its wording in the default tenant', async () => {
+    const out = await rail('fairwins', { ...ask, chainId: 999, chainName: 'chain 999', walletChainId: 999 })
+    expect(out.reason).toBe('FairWins is not configured for chain 999, so nothing can be sent there.')
+  })
+
+  it('reaches the vault queue, which acts where the wallet is', async () => {
+    Object.assign(h, { appChainId: 63, hasClient: true, connector: { id: 'injected' }, request: vi.fn() })
+    await build('classic', 61)
+    vi.doMock('../../hooks', () => ({ useWallet: () => ({ chainId: 63, signer: {}, loginMethod: 'injected', address: ACCOUNT }) }))
+    vi.doMock('../../hooks/useWalletManagement', () => ({ useWallet: () => ({ chainId: 63, signer: {}, loginMethod: 'injected', address: ACCOUNT }) }))
+    const { useVaultProposals } = await import('../../hooks/useVaultProposals')
+    const { result } = renderHook(() => useVaultProposals(null))
+    expect(result.current.writeRail.reason).toBe(ON_MORDOR)
+    vi.doUnmock('../../hooks')
+    vi.doUnmock('../../hooks/useWalletManagement')
   })
 })
 
