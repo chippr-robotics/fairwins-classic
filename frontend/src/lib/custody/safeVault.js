@@ -114,7 +114,7 @@ export async function predictVaultAddress({ chainId, initializer, saltNonce, pro
  */
 export function buildCreateVaultCalldata({ chainId, owners, threshold, saltNonce, policySetup }) {
   validateVaultConfig(owners, threshold)
-  // Spec 128: the Safe address set is not narrowed to the build's network, so this is.
+  // Spec 128: named here, so a caller holding another network's id is told which one and why.
   const refusal = otherNetworkRefusal(chainId, 'This vault')
   if (refusal) throw new Error(refusal)
   const safe = getSafeContracts(chainId)

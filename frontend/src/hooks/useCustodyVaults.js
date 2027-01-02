@@ -196,7 +196,7 @@ export function useCustodyVaults() {
       }
       const { matches, unreachable, searched } = await findVaultAcrossChains(
         cleanAddress,
-        CUSTODY_SUPPORTED_CHAIN_IDS.filter((id) => !isOutsideBundle(id)),
+        CUSTODY_SUPPORTED_CHAIN_IDS,
         { providerFor: (id) => (Number(id) === Number(chainId) ? provider : getProvider(id)) },
       )
 
@@ -257,7 +257,7 @@ export function useCustodyVaults() {
           .filter((r) => String(r.address).toLowerCase() === String(cleanAddress).toLowerCase())
           .map((r) => Number(r.chainId)),
       )
-      const { matches, unreachable } = await findVaultAcrossChains(cleanAddress, CUSTODY_SUPPORTED_CHAIN_IDS.filter((id) => !isOutsideBundle(id)), {
+      const { matches, unreachable } = await findVaultAcrossChains(cleanAddress, CUSTODY_SUPPORTED_CHAIN_IDS, {
         providerFor: (id) => (Number(id) === Number(chainId) ? provider : getProvider(id)),
       })
       const fresh = matches.filter((m) => !held.has(Number(m.chainId)))
