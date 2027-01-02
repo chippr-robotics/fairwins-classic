@@ -8,7 +8,17 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { vi } from 'vitest'
+import { beforeEach, vi } from 'vitest'
+
+// A component can start an import it never awaits (WalletContext loads the passkey modules that
+// way). If one is still loading when the next test calls `buildAs`, the modules it has yet to
+// evaluate land in the new module cache bound to the previous build, or to the default tenant the
+// restore left behind, and the next test reads them as its own. So every test in a file that uses
+// this harness starts only when nothing is loading. Registered here, at the file's top level, it
+// runs before any `buildAs`.
+beforeEach(async () => {
+  await vi.dynamicImportSettled()
+})
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 

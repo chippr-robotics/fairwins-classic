@@ -210,10 +210,12 @@ describe('no vault write is built for another network', () => {
     h.wallet.chainId = 63
     const { result } = renderHook(() => useVaultProposals(safe(VAULT, 63)))
     const proposal = { safeTxHash: HASH, status: 'ready', approvers: [ME, OTHER], safeTx: {} }
-    await expect(result.current.propose({ to: VAULT })).rejects.toThrow(/not configured/)
-    await expect(result.current.approve(HASH)).rejects.toThrow(/not configured/)
-    await expect(result.current.execute(proposal)).rejects.toThrow(/not configured/)
-    await expect(result.current.cancel(HASH)).rejects.toThrow(/not configured/)
+    // The write rail names both networks and says nothing was signed (config/bundle.js).
+    const SAID = /Your wallet is on Ethereum Classic Mordor\. This app serves only Ethereum Classic, so nothing has been signed/
+    await expect(result.current.propose({ to: VAULT })).rejects.toThrow(SAID)
+    await expect(result.current.approve(HASH)).rejects.toThrow(SAID)
+    await expect(result.current.execute(proposal)).rejects.toThrow(SAID)
+    await expect(result.current.cancel(HASH)).rejects.toThrow(SAID)
     expect(h.wallet.signer.sendTransaction).not.toHaveBeenCalled()
   })
 })
