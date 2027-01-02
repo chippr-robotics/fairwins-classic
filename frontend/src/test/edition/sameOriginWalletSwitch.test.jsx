@@ -1,8 +1,9 @@
-// @vitest-environment-options { "url": "http://localhost:8546/app" }
+// @vitest-environment-options { "url": "http://node.lan:8546/app" }
 //
 // Spec 128 — before a wallet is handed a public host the member is told which, and asked. Through
 // `WalletContext.switchNetwork` (custody, mini-apps, hooks, the automatic switch) and through the
-// hook itself, both shapes.
+// hook itself, both shapes. In a single-network bundle the one network left to ask about is its own,
+// where the page is served over plain http from a host a wallet cannot use.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { axe } from 'vitest-axe'
@@ -46,7 +47,7 @@ vi.mock('../../utils/blockchainService', () => ({ hasRoleOnChain: vi.fn(async ()
 vi.mock('../../components/wallet/ConnectModal', () => ({ default: () => null }))
 
 const SAID =
-  'If your wallet does not already know Ethereum Classic Mordor, it will be given rpc.mordor.etccooperative.org to reach it.'
+  'If your wallet does not already know Ethereum Classic, it will be given etc.etcdesktop.com to reach it.'
 const dialog = () => screen.queryByRole('dialog')
 const press = (name) => fireEvent.click(screen.getByRole('button', { name }))
 
@@ -62,35 +63,31 @@ async function mounted({ etc = 'same-origin', panel = false } = {}) {
   h.switchChainAsync = vi.fn(async () => {})
   buildAs(readManifest('classic'), 61)
   vi.stubEnv('VITE_RPC_URL_ETC', etc)
-  vi.stubEnv('VITE_RPC_URL_MORDOR', '')
   const same = await import('../../config/sameOriginRpc')
   await import('../../config/networks')
   // What `wagmi.js` does for each chain it registers; the wagmi layer is mocked here.
   same.walletRpcUrl(61, 'https://etc.etcdesktop.com')
-  same.walletRpcUrl(63, 'https://rpc.mordor.etccooperative.org')
   const { WalletProvider } = await import('../../contexts/WalletContext.jsx')
   const { useWallet } = await import('../../hooks/useWalletManagement')
   const { useDisclosedSwitchChain } = await import('../../lib/network/useDisclosedSwitchChain')
   const { default: WalletSwitchConsent } = await import('../../components/network/WalletSwitchConsent')
   const consent = await import('../../lib/network/switchConsent')
-  const { useNetworkMode } = await import('../../hooks/useNetworkMode')
   const { default: WalletRpcDisclosure } = await import('../../components/network/WalletRpcDisclosure')
   const sink = { consent, underneath: [] }
   const Probe = () => {
     sink.wallet = useWallet()
     sink.hook = useDisclosedSwitchChain()
     sink.other = useDisclosedSwitchChain()
-    sink.mode = useNetworkMode()
     return null
   }
   render(
     <WalletProvider>
       <Probe />
-      <button type="button" onClick={() => sink.hook.switchChain({ chainId: 63 })}>
+      <button type="button" onClick={() => sink.hook.switchChain({ chainId: 61 })}>
         Trigger
       </button>
       <button type="button">Behind</button>
-      {panel && <WalletRpcDisclosure chainId={63} />}
+      {panel && <WalletRpcDisclosure chainId={61} />}
       <WalletSwitchConsent />
     </WalletProvider>,
   )
@@ -111,11 +108,11 @@ async function start(call) {
 }
 
 const callers = {
-  'WalletContext.switchNetwork': (sink) => () => sink.wallet.switchNetwork(63),
-  'the hook, async': (sink) => () => sink.hook.switchChainAsync({ chainId: 63 }),
+  'WalletContext.switchNetwork': (sink) => () => sink.wallet.switchNetwork(61),
+  'the hook, async': (sink) => () => sink.hook.switchChainAsync({ chainId: 61 }),
 }
 
-describe.each(Object.keys(callers))('a switch to the other network through %s', (name) => {
+describe.each(Object.keys(callers))('a switch to the bundle network through %s', (name) => {
   it('asks the wallet nothing until the member has read the host and continued', async () => {
     const sink = await mounted()
     const done = start(callers[name](sink))
@@ -124,7 +121,7 @@ describe.each(Object.keys(callers))('a switch to the other network through %s', 
     expect(h.switchChainAsync).not.toHaveBeenCalled()
     press('Continue')
     expect((await done).error).toBeUndefined()
-    expect(h.switchChainAsync.mock.calls).toEqual([[{ chainId: 63 }]])
+    expect(h.switchChainAsync.mock.calls).toEqual([[{ chainId: 61 }]])
     expect(dialog()).toBeNull()
   })
 
@@ -145,12 +142,12 @@ describe('the fire-and-forget form', () => {
   it('waits for Continue, then passes its arguments on', async () => {
     const sink = await mounted()
     const options = { onError: vi.fn() }
-    await act(async () => sink.hook.switchChain({ chainId: 63 }, options))
+    await act(async () => sink.hook.switchChain({ chainId: 61 }, options))
     expect(h.switchChain).not.toHaveBeenCalled()
     await act(async () => press('Continue'))
-    expect(h.switchChainAsync.mock.calls).toEqual([[{ chainId: 63 }]])
+    expect(h.switchChainAsync.mock.calls).toEqual([[{ chainId: 61 }]])
     // Told once: the same network is not asked about again on this page.
-    await act(async () => sink.hook.switchChain({ chainId: 63 }))
+    await act(async () => sink.hook.switchChain({ chainId: 61 }))
     expect(dialog()).toBeNull()
     expect(h.switchChainAsync).toHaveBeenCalledTimes(2)
     expect(h.switchChain).not.toHaveBeenCalled()
@@ -159,7 +156,7 @@ describe('the fire-and-forget form', () => {
   it('reports a cancel the way a wallet refusal is reported', async () => {
     const sink = await mounted()
     const options = { onError: vi.fn(), onSettled: vi.fn() }
-    await act(async () => sink.hook.switchChain({ chainId: 63 }, options))
+    await act(async () => sink.hook.switchChain({ chainId: 61 }, options))
     await act(async () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' }))
     expect(h.switchChain).not.toHaveBeenCalled()
     expect(options.onError.mock.calls[0][0].code).toBe(4001)
@@ -167,9 +164,36 @@ describe('the fire-and-forget form', () => {
   })
 })
 
-describe('where the wallet is handed this node, or nothing changes', () => {
-  it('the build network of a same-origin build: no question', async () => {
+describe('a wallet left on another network', () => {
+  afterEach(() => {
+    h.walletChainId = 61
+  })
+
+  it('is asked to move to the bundle network, and told the host first', async () => {
+    h.walletChainId = 1
+    await mounted()
+    await waitFor(() => expect(dialog()).not.toBeNull(), { timeout: 3000 })
+    expect(dialog()).toHaveTextContent(SAID)
+    expect(h.switchChainAsync).not.toHaveBeenCalled()
+    await act(async () => press('Cancel'))
+  })
+
+  it('and never to move anywhere else', async () => {
     const sink = await mounted()
+    const refused = await sink.hook.switchChainAsync({ chainId: 63 }).catch((error) => error)
+    expect(refused.message).toBe(
+      'This network switch is for Ethereum Classic Mordor. This app serves only Ethereum Classic. Use the app for Ethereum Classic Mordor.',
+    )
+    await expect(sink.wallet.switchNetwork(63)).rejects.toThrow(/serves only Ethereum Classic/)
+    expect(h.switchChain).not.toHaveBeenCalled()
+    expect(h.switchChainAsync).not.toHaveBeenCalled()
+    expect(dialog()).toBeNull()
+  })
+})
+
+describe('where nothing would be handed to the wallet', () => {
+  it('a build with an RPC URL of its own: no question', async () => {
+    const sink = await mounted({ etc: 'https://node.example' })
     await act(async () => sink.hook.switchChain({ chainId: 61 }))
     expect(h.switchChain.mock.calls).toEqual([[{ chainId: 61 }]])
     expect(dialog()).toBeNull()
@@ -284,8 +308,8 @@ const outcome = (promise) =>
 async function both(sink) {
   const done = []
   await act(async () => {
-    done.push(outcome(sink.hook.switchChainAsync({ chainId: 63 })))
-    done.push(outcome(sink.other.switchChainAsync({ chainId: 63 })))
+    done.push(outcome(sink.hook.switchChainAsync({ chainId: 61 })))
+    done.push(outcome(sink.other.switchChainAsync({ chainId: 61 })))
   })
   return done
 }
@@ -307,15 +331,15 @@ describe('one network, one wallet request', () => {
     await waitFor(() => expect(dialog()).not.toBeNull())
     await act(async () => press('Continue'))
     const onSuccess = vi.fn()
-    await act(async () => sink.other.switchChain({ chainId: 63 }, { onSuccess }))
+    await act(async () => sink.other.switchChain({ chainId: 61 }, { onSuccess }))
     expect(h.switchChainAsync).toHaveBeenCalledTimes(1)
     expect(h.switchChain).not.toHaveBeenCalled()
     await act(async () => wallet.resolve('switched'))
     expect(await first).toEqual({ value: 'switched' })
     expect(await second).toEqual({ value: 'switched' })
-    expect(onSuccess).toHaveBeenCalledWith('switched', { chainId: 63 })
+    expect(onSuccess).toHaveBeenCalledWith('switched', { chainId: 61 })
     // Over: the next call is its own request.
-    await act(async () => void sink.hook.switchChainAsync({ chainId: 63 }))
+    await act(async () => void sink.hook.switchChainAsync({ chainId: 61 }))
     expect(h.switchChainAsync).toHaveBeenCalledTimes(2)
     await act(async () => wallet.resolve())
   })
@@ -333,6 +357,18 @@ describe('one network, one wallet request', () => {
   })
 })
 
+/**
+ * A passkey session makes `WalletContext` import these two lazily, and nothing in a test awaits
+ * that. Left in flight, the import finishes after `restoreBuild()` has dropped the tenant mock and
+ * puts the default tenant's configuration into the NEXT test's module cache, where a "same-origin"
+ * build of eleven networks stops at load. Importing the same specifiers joins the pending load.
+ */
+async function passkeyImportsSettled() {
+  await act(async () => {
+    await Promise.all([import('../../lib/passkey/prfKeys'), import('../../lib/passkey/credentials')])
+  })
+}
+
 describe('a passkey session has no wallet to hand a host to', () => {
   it.each([
     ['id', { id: 'fairwinsPasskey' }],
@@ -340,12 +376,13 @@ describe('a passkey session has no wallet to hand a host to', () => {
   ])('asks nothing, by connector %s, and says nothing about a wallet', async (_, connector) => {
     h.connector = connector
     const sink = await mounted({ panel: true })
-    await act(async () => sink.hook.switchChain({ chainId: 63 }))
-    await act(async () => void sink.hook.switchChainAsync({ chainId: 63 }))
+    await act(async () => sink.hook.switchChain({ chainId: 61 }))
+    await act(async () => void sink.hook.switchChainAsync({ chainId: 61 }))
     expect(dialog()).toBeNull()
-    expect(h.switchChain.mock.calls).toEqual([[{ chainId: 63 }]])
-    expect(h.switchChainAsync.mock.calls).toEqual([[{ chainId: 63 }]])
+    expect(h.switchChain.mock.calls).toEqual([[{ chainId: 61 }]])
+    expect(h.switchChainAsync.mock.calls).toEqual([[{ chainId: 61 }]])
     expect(screen.queryByText(SAID)).toBeNull()
+    await passkeyImportsSettled()
   })
 
   it('a wallet session is still told beside the offer', async () => {
@@ -355,16 +392,14 @@ describe('a passkey session has no wallet to hand a host to', () => {
 })
 
 describe('a cancel leaves no earlier failure on screen', () => {
-  it.each(['hook', 'mode'])('through the %s', async (which) => {
+  it('through the hook', async () => {
     h.staleError = new Error('an earlier failure')
     const sink = await mounted()
-    expect(sink[which].error).toBe(h.staleError)
-    await act(async () =>
-      which === 'mode' ? sink.mode.switchMode('testnet') : sink.hook.switchChain({ chainId: 63 }),
-    )
+    expect(sink.hook.error).toBe(h.staleError)
+    await act(async () => sink.hook.switchChain({ chainId: 61 }))
     expect(dialog()).not.toBeNull()
     await act(async () => press('Cancel'))
-    expect(sink[which].error).toBeNull()
+    expect(sink.hook.error).toBeNull()
   })
 })
 
@@ -373,7 +408,7 @@ describe('the app lock', () => {
     const sink = await mounted()
     let done
     await act(async () => {
-      done = outcome(sink.hook.switchChainAsync({ chainId: 63 }))
+      done = outcome(sink.hook.switchChainAsync({ chainId: 61 }))
     })
     let release
     await act(async () => {
@@ -383,13 +418,13 @@ describe('the app lock', () => {
     expect((await done).error.code).toBe(4001)
     let during
     await act(async () => {
-      during = outcome(sink.hook.switchChainAsync({ chainId: 63 }))
+      during = outcome(sink.hook.switchChainAsync({ chainId: 61 }))
     })
     expect((await during).error.code).toBe(4001)
     expect(dialog()).toBeNull()
     expect(h.switchChainAsync).not.toHaveBeenCalled()
     await act(async () => release())
-    await act(async () => void outcome(sink.hook.switchChainAsync({ chainId: 63 })))
+    await act(async () => void outcome(sink.hook.switchChainAsync({ chainId: 61 })))
     expect(dialog()).not.toBeNull()
     await act(async () => press('Cancel'))
   })

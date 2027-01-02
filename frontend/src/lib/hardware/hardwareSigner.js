@@ -56,6 +56,8 @@ import { getAddress } from '../evm/address'
 import { primaryTypeOf } from '../evm/typedData'
 import { getPublicClient } from '../chains/publicClient'
 import { providerLike, waitForReceipt } from '../chains/ethersCompat'
+import { namedNetworkRefusal, otherNetworkRefusal } from '../../config/bundle'
+import { signedNetworkRefusal } from '../network/bundleSigner'
 import { HardwareWalletError, HW_ERROR_CODES } from './errors'
 
 const toBytes = (message) => (typeof message === 'string' ? new TextEncoder().encode(message) : message)
@@ -136,6 +138,12 @@ export function toViemTransaction(request) {
   return tx
 }
 
+/** Spec 128: asked of the payload itself, before the device is. */
+const assertSignedNetwork = (chainId) => {
+  const reason = signedNetworkRefusal(chainId)
+  if (reason) refuse(reason)
+}
+
 const THIRTY_TWO_BYTES = /^0x[0-9a-fA-F]{64}$/
 
 /**
@@ -200,6 +208,7 @@ export class HardwareSigner {
   }
 
   async signTypedData(domain, types, value) {
+    assertSignedNetwork(domain?.chainId)
     if (typeof this.session.signTypedData !== 'function') {
       throw new HardwareWalletError(
         HW_ERROR_CODES.UNKNOWN,
@@ -230,6 +239,7 @@ export class HardwareSigner {
       throw new HardwareWalletError(HW_ERROR_CODES.UNKNOWN, 'This transaction is not from the connected hardware account.')
     }
     const tx = toViemTransaction(fields)
+    assertSignedNetwork(tx.chainId)
     const unsignedSerialized = serializeTransaction(tx)
 
     // Trezor signs from structured fields; Ledger from the unsigned serialization. Build both once.
@@ -270,6 +280,9 @@ export class HardwareSigner {
    * missing, exactly as ethers' did.
    */
   async sendTransaction(tx = {}) {
+    // The session's network, then the one the request names: a named chain is never re-aimed.
+    const otherNetwork = otherNetworkRefusal(this.chainId, 'This transaction') ?? namedNetworkRefusal(tx.chainId)
+    if (otherNetwork) refuse(otherNetwork)
     if (!this.client) {
       refuse('This hardware session is not bound to a network, so nothing has been sent.')
     }

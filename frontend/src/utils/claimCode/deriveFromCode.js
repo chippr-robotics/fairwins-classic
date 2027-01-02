@@ -13,6 +13,7 @@
  */
 import { hexToBytes, keccak256, stringToBytes } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
+import { bundleAccount } from '../../lib/network/bundleSigner'
 import { CONTRACT_DOMAINS, OPEN_ACCEPT_TYPES, domainFor } from '@fairwins/intent-types'
 import { primaryTypeOf } from '../../lib/evm/typedData'
 import { normalizeCode } from './wordlist.js'
@@ -78,7 +79,7 @@ export async function signOpenAccept(code, { wagerId, taker, chainId, verifyingC
   // the first key (which for a nested table can be a SUB-type — see lib/evm/typedData.js).
   const primaryType = primaryTypeOf(OPEN_ACCEPT_TYPES)
   if (!primaryType) throw new Error('signOpenAccept: the acceptance struct has no single primary type.')
-  return privateKeyToAccount(claimPrivateKey).signTypedData({
+  return bundleAccount(privateKeyToAccount(claimPrivateKey)).signTypedData({
     domain,
     types: OPEN_ACCEPT_TYPES,
     primaryType,

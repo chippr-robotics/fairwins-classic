@@ -13,6 +13,7 @@ import AddressBookButton from '../components/ui/AddressBookButton'
 import QRScanner from '../components/ui/QRScanner'
 import MembershipAttestation from '../components/compliance/MembershipAttestation'
 import { extractAddressFromScan } from '../lib/addressBook/scanAddress'
+import { scanRefusal } from '../lib/addressBook/scanNetwork'
 import './vouchers.css'
 import { useOnRequestSettled } from '../hooks/useOnRequestSettled'
 
@@ -63,6 +64,7 @@ export default function VouchersPage() {
   // which field a successful scan should populate.
   const [qrScannerOpen, setQrScannerOpen] = useState(false)
   const [qrTarget, setQrTarget] = useState(null) // 'gift' | 'transfer'
+  const [refused, setRefused] = useState(null) // { target, text } — spec 128
 
   const role = ROLE_HASHES.WAGER_PARTICIPANT
   const busy = status === 'minting' || status === 'redeeming' || status === 'transferring'
@@ -166,12 +168,15 @@ export default function VouchersPage() {
   const buyBlocked = needsHelper && !batchMintAvailable
 
   function openQrScanner(target) {
+    setRefused(null)
     setQrTarget(target)
     setQrScannerOpen(true)
   }
 
   function handleQrScanSuccess(decodedText) {
     const addr = extractAddressFromScan(decodedText)
+    const refusal = scanRefusal(decodedText)
+    if (refusal) setRefused({ target: qrTarget, text: refusal })
     if (addr) {
       if (qrTarget === 'gift') {
         setRecipient(addr)
@@ -354,6 +359,7 @@ export default function VouchersPage() {
             </button>
           </div>
         </div>
+        {refused?.target === 'gift' && <p className="vch-warn" role="alert">{refused.text}</p>}
         {giftMode && !recipientValid && (
           <p className="vch-warn" role="status">That doesn’t look like a valid wallet address.</p>
         )}
@@ -492,6 +498,7 @@ export default function VouchersPage() {
                 </svg>
               </button>
             </div>
+            {refused?.target === 'transfer' && <p className="vch-warn" role="alert">{refused.text}</p>}
             {transferEntered && !transferValid && (
               <p className="vch-warn" role="status">
                 Enter a valid wallet address that isn’t this one.

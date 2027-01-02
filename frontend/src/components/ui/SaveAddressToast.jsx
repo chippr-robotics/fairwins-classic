@@ -9,6 +9,7 @@
 import { useState } from 'react'
 import { useAddressBook } from '../../hooks/useAddressBook'
 import { isValidAddress } from '../../lib/addressBook/addressBookStore'
+import { recordChainId } from '../../config/bundle'
 import './SaveAddressToast.css'
 
 function shorten(addr) {
@@ -16,7 +17,8 @@ function shorten(addr) {
   return `${addr.slice(0, 6)}…${addr.slice(-4)}`
 }
 
-export default function SaveAddressToast({ address, chainId, onSaved, onDismiss }) {
+export default function SaveAddressToast({ address, chainId: walletChainId, onSaved, onDismiss }) {
+  const chainId = recordChainId(walletChainId)
   const { findByAddress, addContact } = useAddressBook()
   const [nickname, setNickname] = useState('')
   const [dismissed, setDismissed] = useState(false)

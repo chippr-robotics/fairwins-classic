@@ -6,6 +6,7 @@ import { SHOW_ALL_ORACLE_MODELS } from '../../constants/wagerDefaults'
 import FriendMarketsModal from './FriendMarketsModal'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import { wagerTermsStorage, linkOutAllowed, NO_IPFS_STORAGE_TEXT } from '../../config/externalServices'
+import { linkRefusal } from '../../config/bundle'
 import GroupPoolModal from './GroupPoolModal'
 import QRScanner from '../ui/QRScanner'
 import Badge from '../ui/Badge'
@@ -182,7 +183,11 @@ export default function WagerActions({ onOpenLookup, onOpenMyWagers }) {
       showNotification("That code isn't a wager link, so nothing was opened.", 'info')
       return
     }
-    if (url.origin === window.location.origin) {
+    // Spec 128: a wager link made on another network is refused by name, never opened here.
+    const refusal = linkRefusal(url.search)
+    if (refusal) {
+      showNotification(refusal, 'info')
+    } else if (url.origin === window.location.origin) {
       navigate(url.pathname + url.search)
     } else if (!linkOutAllowed('venue')) {
       showNotification("That code isn't a wager link, so nothing was opened.", 'info')

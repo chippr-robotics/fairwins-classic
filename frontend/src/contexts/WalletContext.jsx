@@ -19,8 +19,9 @@ import { hasRoleOnChain } from '../utils/blockchainService'
 import { WalletContext } from './WalletContext'
 import { beginTx, publishLifecycle, failTx } from '../lib/passkey/txProgressBus'
 import { useOnRequestSettled } from '../hooks/useOnRequestSettled'
-import { hasNoBuildEndpoint } from '../config/sameOriginRpc'
 import { useDisclosedSwitchChain } from '../lib/network/useDisclosedSwitchChain'
+import { namedNetworkRefusal, otherNetworkRefusal, otherWalletNetworkRefusal } from '../config/bundle'
+import { bundleSigner } from '../lib/network/bundleSigner'
 
 /** Strict chain name — never `getNetwork()`, which names the DEFAULT network for an unknown id. */
 const strictChainName = (id) => NETWORKS[Number(id)]?.name || `chain ${Number(id)}`
@@ -40,6 +41,11 @@ export function WalletProvider({ children }) {
   const chainId = useWalletChainId()
   const { switchChain, switchChainAsync } = useDisclosedSwitchChain()
   const { data: walletClient } = useWalletClient()
+  // Read when a signature is asked for, not when the signer was built (spec 128).
+  const walletChainRef = useRef(chainId)
+  useEffect(() => {
+    walletChainRef.current = chainId
+  }, [chainId])
 
   // Connector-backed write transport for classic wallets only. Passkey sessions never
   // hydrate an injected BrowserProvider/signer here: reads go through `readProvider`
@@ -102,7 +108,7 @@ export function WalletProvider({ children }) {
   // fabricated zero balance is worse than the home chain's real one.
   const readProvider = useMemo(() => {
     const net = getNetwork(chainId)
-    const rpcProvider = net?.rpcUrl || hasNoBuildEndpoint(chainId) ? makeReadProvider(net?.rpcUrl, chainId) : null
+    const rpcProvider = net?.rpcUrl ? makeReadProvider(net?.rpcUrl, chainId) : null
     return loginMethod === 'passkey' ? (rpcProvider || provider) : (provider || rpcProvider)
   }, [chainId, loginMethod, provider])
 
@@ -174,6 +180,9 @@ export function WalletProvider({ children }) {
   const sendCalls = useCallback(
     async (calls, { onState, chainId: chainOverride, beforeSend } = {}) => {
       if (!calls?.length) throw new Error('sendCalls: empty batch')
+      // Spec 128: a single-network bundle sends on its own network only, on either rail.
+      const refusal = namedNetworkRefusal(chainOverride) ?? otherWalletNetworkRefusal(chainId)
+      if (refusal) throw new Error(refusal)
       if (loginMethod === 'passkey') {
         const batchChainId = chainOverride ?? chainId
         const [{ sendPasskeyBatch }, { readSession }] = await Promise.all([
@@ -258,11 +267,12 @@ export function WalletProvider({ children }) {
     const signerFor = (transportProvider, account) => {
       const chain = walletClient?.chain ?? null
       const transport = custom(transportProvider)
-      return walletSigner({
+      const built = walletSigner({
         walletClient: createWalletClient({ account, chain, transport }),
         publicClient: createPublicClient({ chain, transport }),
         address: account,
       })
+      return bundleSigner(built, () => walletChainRef.current)
     }
 
     const updateProviderAndSigner = async () => {
@@ -780,6 +790,9 @@ export function WalletProvider({ children }) {
   // happens to be homed.
   const switchNetwork = useCallback(async (targetChainId) => {
     const target = Number(targetChainId) || getCurrentChainId()
+    // Spec 128: say why, not "switch manually" to a network this build is not for.
+    const refusal = otherNetworkRefusal(target, 'This network switch')
+    if (refusal) throw new Error(refusal)
     try {
       // The ASYNC mutate, awaited: the old `switchChain` (mutate) resolved immediately, so every
       // `await switchNetwork(...)` in the app returned BEFORE the wallet had changed chains, a

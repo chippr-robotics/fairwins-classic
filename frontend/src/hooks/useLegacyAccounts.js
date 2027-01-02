@@ -10,6 +10,7 @@
 import { useMemo } from 'react'
 import { useWallet } from './useWalletManagement'
 import { useAddressBook } from './useAddressBook'
+import { isOutsideBundle } from '../config/bundle'
 import { legacyKeyVault } from '../lib/recovery/legacyKeys'
 
 const short = (a) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '')
@@ -29,7 +30,8 @@ export function useLegacyAccounts() {
     for (const contact of contacts || []) {
       for (const saved of contact.addresses || []) {
         const key = String(saved.address || '').toLowerCase()
-        if (key && !out.has(key)) out.set(key, contact.nickname)
+        // Spec 128: a name saved for another network is not used here.
+        if (key && !out.has(key) && !isOutsideBundle(saved.chainId)) out.set(key, contact.nickname)
       }
     }
     return out

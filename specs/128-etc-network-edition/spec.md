@@ -177,9 +177,12 @@ integration is its own spec.
 - **FR-001**: A tenant MUST be able to bound its build to a stated list of networks per cohort. Every
   network roster the product uses MUST respect that bound: the network panel, wallet configuration,
   portfolio, asset pickers, swap pairs, address book, vault creation and queue, screening, estate
-  reads, the apps host and the landing page.
+  reads, the apps host and the landing page. A tenant MAY state that it ships one bundle per network;
+  each such bundle is bound to one network, the one it is built for, and to no other the tenant lists.
 - **FR-002**: A bounded build MUST NOT send a read or a write to a network outside its bound. A
-  connected wallet on such a network is treated as an unsupported network.
+  connected wallet on such a network is treated as an unsupported network. Nothing is signed for it,
+  and a request that names it (a link, a scanned code, an address, a document) MUST be refused with a
+  sentence naming that network and the one the bundle serves, never applied to the bundle's network.
 - **FR-003**: The bound MUST come from the tenant manifest and nowhere else. An empty bound for the
   cohort being built MUST fail the build.
 - **FR-004**: The default tenant MUST behave exactly as it does today.
@@ -223,9 +226,9 @@ integration is its own spec.
 - **FR-016**: Records a member holds for networks outside the bound MUST be kept and not shown.
 
 - **FR-017**: Every action the edition offers MUST work with nothing but an RPC endpoint for the
-  edition's networks. A surface that needs the FairWins gateway (relayed actions, the assistant,
-  token news, the member API) MUST be offered only in a deployment that configures a gateway, and
-  MUST be absent otherwise.
+  edition's networks. The edition has no FairWins gateway and no build of it takes a gateway address;
+  every surface that needs one (relayed actions, the assistant, token news, the member API) MUST be
+  absent.
 - **FR-018**: The RPC endpoint MUST be settable by the deployment and by the member, including a node
   on the same machine.
 
@@ -236,15 +239,17 @@ Session 2027-01-01:
 - **Identity**: tenant id `classic`, display name "FairWins Classic", domain `classic.fairwins.app`.
   The id cannot change once any deployment is recorded under it.
 - **Distribution**: an RPC-only core. The edition may be shipped with a node or as static files, so
-  nothing it offers may require FairWins-run infrastructure. A gateway is an optional addition of a
-  deployment (FR-017).
+  nothing it offers may require FairWins-run infrastructure. Amended by the owner, 2027-01-01: "no
+  relayer url" (FR-017), and "single network bundle should only sign for the single network"
+  (FR-001, FR-002).
 - **Bridge**: research first. No bridge could be confirmed as operating for Ethereum Classic, so the
   edition ships without one. A separate spec surveys candidates against FR-011 and FR-012 and
   proposes one.
-- **Wager terms without IPFS** (owner decision, 2027-01-01): a deployment with no IPFS upload
-  endpoint stores a wager's terms on the network, still encrypted, as a message of at most 280
-  bytes. No pinning account is bundled, because it needs an API key. An upload endpoint stays
-  optional configuration, and where one is set terms go to IPFS as before. This is what lets
+- **Wager terms without IPFS** (owner decision, 2027-01-01): the edition stores a
+  wager's terms on the network, still encrypted, as a message of at most 280 bytes. No pinning
+  account is bundled, because it needs an API key. An upload endpoint stays optional configuration,
+  set by the deployment or by the member, and serves data backups only: terms stay on the network
+  where one is set, because the other party could not count on reading one party's own node. This is what lets
   creating a wager meet FR-017. Format and limits: `contracts/inline-terms.md`.
 
 ### Key Entities

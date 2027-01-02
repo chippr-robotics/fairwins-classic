@@ -14,6 +14,8 @@ import { wagerTermsStorage, NO_IPFS_STORAGE_TEXT } from '../../config/externalSe
 import AddressInput from '../ui/AddressInput'
 import AddressBookButton from '../ui/AddressBookButton'
 import QRScanner from '../ui/QRScanner'
+import { extractAddressFromScan } from '../../lib/addressBook/scanAddress'
+import { scanRefusal } from '../../lib/addressBook/scanNetwork'
 import AmountKeypad from '../ui/AmountKeypad'
 import UniversalAssetSelect from '../ui/UniversalAssetSelect'
 import PolymarketBrowser from './PolymarketBrowser'
@@ -538,9 +540,11 @@ function CreateChallengeForm({
 function ArbitratorField({ value, onChange, onResolvedChange, disabled }) {
   const { chainId } = useWeb3()
   const [scannerOpen, setScannerOpen] = useState(false)
+  const [refusal, setRefusal] = useState(null) // spec 128
 
   const handleScan = useCallback((decodedText) => {
-    const addr = extractAddress(decodedText)
+    const addr = extractAddressFromScan(decodedText)
+    setRefusal(scanRefusal(decodedText))
     if (addr) {
       onChange(addr)
       onResolvedChange(addr)
@@ -585,6 +589,7 @@ function ArbitratorField({ value, onChange, onResolvedChange, disabled }) {
           </svg>
         </button>
       </div>
+      {refusal && <span className="fm-error" role="alert">{refusal}</span>}
       <QRScanner isOpen={scannerOpen} onClose={() => setScannerOpen(false)} onScanSuccess={handleScan} />
     </div>
   )
@@ -592,13 +597,6 @@ function ArbitratorField({ value, onChange, onResolvedChange, disabled }) {
 
 // Recover codes moved to My Account → Security (spec 037, US3):
 // see components/account/RecoveryCodesPanel.jsx.
-
-/** Pull a 0x-address out of scanned QR text — a bare address or one embedded in a URL path/query. */
-function extractAddress(decodedText) {
-  if (!decodedText) return null
-  const match = String(decodedText).match(/0x[a-fA-F0-9]{40}/)
-  return match ? match[0] : null
-}
 
 function formatDate(iso) {
   try {

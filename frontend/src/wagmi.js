@@ -7,7 +7,6 @@ import { resolveRpcEndpoints } from './lib/network/rpcEndpoints'
 import { issuedFetchFor } from './lib/network/issuedAccess'
 import { isNodeLeg, nodeCheckedFetch } from './lib/network/nodeCheck'
 import {
-  hasNoBuildEndpoint,
   isSameOriginDefault,
   resolveBuildRpcUrl,
   walletRpcUrl,
@@ -267,10 +266,8 @@ function transportFor(chainId, defaultUrl) {
   // Spec 128: with a `same-origin` default the curated public URL passed in is not this build's
   // default, and must not stand behind it.
   const sameOrigin = isSameOriginDefault(chainId)
-  // Nor is it for a network such a build states no default for.
-  const noDefault = hasNoBuildEndpoint(chainId)
   const fallbackUrl =
-    envUrl || (sameOrigin ? route.defaultUrl : noDefault ? undefined : defaultUrl) || undefined
+    envUrl || (sameOrigin ? route.defaultUrl : defaultUrl) || undefined
   // A leg that is that default is asked for its chain id before it is used.
   const leg = (url, options) => {
     if (isNodeLeg(chainId, url)) return http(url, { ...options, fetchFn: nodeCheckedFetch(chainId) })
@@ -295,7 +292,7 @@ function transportFor(chainId, defaultUrl) {
     // the FAILOVER leg is built plain, so a credential never fans out to a second host and an
     // issued endpoint going dark degrades to the public route mid-request.
     // No endpoint to use: `http()` with no URL would use the chain's public one.
-    if ((sameOrigin || noDefault) && !primaryUrl) return noEndpoint()
+    if (sameOrigin && !primaryUrl) return noEndpoint()
     const primary = http(primaryUrl, {
       fetchFn: sameOrigin
         ? issuedFetchFor(chainId, { fetchImpl: nodeCheckedFetch(chainId) })

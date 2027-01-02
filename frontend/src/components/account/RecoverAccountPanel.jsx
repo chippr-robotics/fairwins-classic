@@ -39,6 +39,7 @@ import AddressInput from '../ui/AddressInput'
 import AddressBookButton from '../ui/AddressBookButton'
 import QRScanner from '../ui/QRScanner'
 import { extractAddressFromScan } from '../../lib/addressBook/scanAddress'
+import { scanRefusal } from '../../lib/addressBook/scanNetwork'
 import ActionSheet from './ActionSheet'
 import AccordionSection from './AccordionSection'
 import './RecoverAccountPanel.css'
@@ -144,7 +145,9 @@ function RecoverAccountPanel({ deps = {}, defaultOpen = false }) {
   const handleScan = useCallback(
     (decodedText) => {
       const addr = extractAddressFromScan(decodedText)
+      const refusal = scanRefusal(decodedText)
       if (addr) applyAddress(addr)
+      if (refusal) setNotice({ kind: 'error', text: refusal })
       setScanOpen(false)
     },
     [applyAddress]

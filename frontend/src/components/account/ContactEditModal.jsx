@@ -10,10 +10,30 @@ import { useState, useMemo, useCallback } from 'react'
 import { isValidAddress } from '../../lib/addressBook/addressBookStore'
 import AddressScreenNotice from '../ui/AddressScreenNotice'
 import { extractAddressFromScan } from '../../lib/addressBook/scanAddress'
+import { scanRefusal } from '../../lib/addressBook/scanNetwork'
+import { isOutsideBundle, recordChainId } from '../../config/bundle'
 import QRScanner from '../ui/QRScanner'
 
 function emptyRow(defaultChainId) {
   return { address: '', chainId: defaultChainId, notes: '' }
+}
+
+/**
+ * The saved list after an edit (spec 128, FR-016). A row for a network this build is not for is
+ * never in the form, so it goes back as it was, in its place; the edited rows fill the other
+ * places in order, and new rows follow.
+ */
+function withHiddenRows(saved, edited) {
+  const queue = [...edited]
+  const out = []
+  for (const row of saved) {
+    if (isOutsideBundle(row.chainId)) {
+      out.push({ address: row.address, chainId: row.chainId, notes: row.notes || '' })
+    } else if (queue.length) {
+      out.push(queue.shift())
+    }
+  }
+  return [...out, ...queue]
 }
 
 export default function ContactEditModal({
@@ -26,17 +46,20 @@ export default function ContactEditModal({
 }) {
   const isEdit = Boolean(contact)
   const [nickname, setNickname] = useState(contact?.nickname ?? '')
-  const [rows, setRows] = useState(
-    contact?.addresses?.length
-      ? contact.addresses.map((a) => ({ address: a.address, chainId: a.chainId, notes: a.notes || '' }))
-      : [emptyRow(defaultChainId)],
-  )
+  const newRowChainId = recordChainId(defaultChainId)
+  const [rows, setRows] = useState(() => {
+    const shown = (contact?.addresses ?? []).filter((a) => !isOutsideBundle(a.chainId))
+    return shown.length
+      ? shown.map((a) => ({ address: a.address, chainId: a.chainId, notes: a.notes || '' }))
+      : [emptyRow(newRowChainId)]
+  })
   const [error, setError] = useState('')
   const [scanRow, setScanRow] = useState(null)
 
   // Fill the scanned row with the address extracted from the QR payload.
   const handleScanSuccess = useCallback((decodedText) => {
     const addr = extractAddressFromScan(decodedText)
+    setError(scanRefusal(decodedText) ?? '')
     setScanRow((idx) => {
       if (addr && idx != null) {
         setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, address: addr } : r)))
@@ -47,7 +70,7 @@ export default function ContactEditModal({
 
   const setRow = (i, patch) =>
     setRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, ...patch } : r)))
-  const addRow = () => setRows((prev) => [...prev, emptyRow(defaultChainId)])
+  const addRow = () => setRows((prev) => [...prev, emptyRow(newRowChainId)])
   const removeRow = (i) => setRows((prev) => prev.filter((_, idx) => idx !== i))
 
   // Duplicate warnings (advisory, do not block).
@@ -89,11 +112,14 @@ export default function ContactEditModal({
     setError('')
     onSave?.({
       nickname: nickname.trim(),
-      addresses: cleaned.map((r) => ({
-        address: r.address.trim(),
-        chainId: Number(r.chainId),
-        notes: r.notes,
-      })),
+      addresses: withHiddenRows(
+        contact?.addresses ?? [],
+        cleaned.map((r) => ({
+          address: r.address.trim(),
+          chainId: Number(r.chainId),
+          notes: r.notes,
+        })),
+      ),
     })
   }
 

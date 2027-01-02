@@ -5,17 +5,19 @@ import { WalletContext } from '../../contexts/WalletContext.js'
 import { getSelectableNetworks, getNetwork } from '../../config/networks'
 import { getNetworkFeatures } from '../../config/networkCapabilities'
 import { payAssetPath } from '../../config/appNav'
-import { hasNoBuildEndpoint, isSameOriginDefault } from '../../config/sameOriginRpc'
+import { isSameOriginDefault } from '../../config/sameOriginRpc'
 import {
   BITCOIN_NETWORKS,
   getActiveBitcoinNetworkId,
   isBitcoinNetworkId,
 } from '../../config/bitcoinNetworks'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
-import { linkOutAllowed } from '../../config/externalServices'
+import { bundleNetworkId } from '../../config/bundle'
+import { linkOutAllowed, memberIpfsSettingsOffered } from '../../config/externalServices'
 import { useRpcEndpoints } from '../../hooks/useRpcEndpoints'
 import { useWalletChainId } from '../../hooks/useWalletChainId'
 import NetworkEndpointForm from './NetworkEndpointForm'
+import IpfsSettings from './IpfsSettings'
 import WalletRpcDisclosure from '../network/WalletRpcDisclosure'
 import './NetworkPanel.css'
 
@@ -180,7 +182,9 @@ function NetworkPanel() {
         {/* The tags and the endpoint rows below explain themselves; what a member cannot see from
             the list is the one surprising fact — that they rarely need to switch at all. */}
         <p className="section-description">
-          You only need to switch when you send on a network your wallet is not already on.
+          {bundleNetworkId() === null
+            ? 'You only need to switch when you send on a network your wallet is not already on.'
+            : 'This app uses one network.'}
         </p>
 
         {reloadRecommended && (
@@ -325,9 +329,7 @@ function NetworkPanel() {
                           ? 'Your endpoint'
                           : route.source === 'default' && isSameOriginDefault(net.chainId)
                             ? 'App default: the node serving this app'
-                            : !route.primary && hasNoBuildEndpoint(net.chainId)
-                              ? 'No endpoint in this copy'
-                              : 'App default'}
+                            : 'App default'}
                       </span>
                       <span className="network-endpoint-url">{route.primary || 'No endpoint configured'}</span>
                       {route.failover && (
@@ -376,6 +378,7 @@ function NetworkPanel() {
             ))}
         </ul>
       </div>
+      {memberIpfsSettingsOffered() && <IpfsSettings />}
     </div>
   )
 }

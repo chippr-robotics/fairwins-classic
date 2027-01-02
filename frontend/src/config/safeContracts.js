@@ -8,6 +8,8 @@
 // show "unavailable on this network" (FR-030). The SafeProposalHub address (OUR contract) is resolved
 // separately via getContractAddressForChain('safeProposalHub', chainId).
 
+import { isSupportedChainId } from './networks'
+
 // Same canonical v1.4.1 address set on every chain the Safe Singleton Factory reached.
 const SAFE_V1_4_1 = {
   singleton: '0x41675C099F32341bf84BFc5382aF534df5C7461a', // Safe (L1) singleton
@@ -46,6 +48,14 @@ export const SAFE_CONTRACTS = {
   8453: SAFE_V1_4_1, // Base
   42161: SAFE_V1_4_1, // Arbitrum One
   ...(E2E_AMOY_LOCAL ? { 80002: SAFE_V1_4_1 } : {}), // local full-E2E impersonation only
+}
+
+// A tenant's network list is a bound (spec 128), and `config/networks.js` asks every per-chain map
+// to be filtered through it once. Without this a build that serves one network still offered to
+// look for, and deploy, a vault on the others. The default tenant lists every network above, so
+// for it nothing is removed.
+for (const id of Object.keys(SAFE_CONTRACTS)) {
+  if (!isSupportedChainId(id)) delete SAFE_CONTRACTS[id]
 }
 
 /** Supported custody chain ids (those with a Safe deployment configured above). */

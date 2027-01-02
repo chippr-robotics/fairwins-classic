@@ -593,8 +593,18 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   throws at module load, and the wallet auto-switch targets `getCurrentChainId()`, not the
   primary network (which in a testnet build is the other cohort). Edition tests load the real
   manifest through `src/test/edition/editionHarness.js`; the first bounded tenant is `classic`
-  (Ethereum Classic 61 + Mordor 63). This work lives on the `128-etc-network-edition` branch
-  until it is forked into its own project. **What a build OFFERS is one question,
+  (Ethereum Classic 61 + Mordor 63). **A bundle is bound to ONE network**
+  (`settings.bundle: "per-network"`): the same function narrows the map to `VITE_NETWORK_ID`, so the
+  other cohort is empty and `PRIMARY_CHAIN_ID` is the bundle's. A chain id that arrives from DATA (a
+  link, a scan, a pasted address, a saved record) is refused by name through
+  `config/bundle.js#otherNetworkRefusal`, never re-aimed; add a new such path to the guide's table.
+  The edition has no gateway and takes no relayer URL. **A member of a
+  `serviceAccounts: "deployment"` tenant names their own IPFS gateway and upload endpoint** (Network
+  settings ▸ IPFS). The precedence member → build → built-in lives ONLY in
+  `config/externalServices.js`; read through its functions at call time, never copy their answer
+  into a module constant (`IPFS_GATEWAY` is a live binding). The setting is
+  `fw_global_prefs.ipfs_services`, device-only, never in `lib/backup/syncedObjects.js`; the upload
+  credential goes in a header to that address only. **What a build OFFERS is one question,
   `config/surfaceAvailability.js#isSurfaceOffered(id)`**, asked by the menu, the search index, the
   routes (`components/routing/SurfaceRoute.jsx`) and the tab and view guards: the tenant enables
   the feature, and, where the manifest says `settings.unavailableSurfaces: "hide"`, the surface
@@ -604,14 +614,15 @@ A subagent's report is a claim until `witness` has run the gates. The Copilot
   `NAV_FEATURE_IDS` / `VIEW_SURFACES` (`config/appNav.js`), read through `surfaceForNavItem` /
   `surfaceForView` because the id comes from a URL; and never ask which tenant the build is. Since
   this work, every Trade view is gated by its own surface, Bridge and Wrap included. **The edition
-  ships as a static bundle served by a node, and has no gateway.** Three more manifest settings
+  ships as a static bundle per network, served by a node, and has no gateway.** Three more manifest settings
   carry its differences: `serviceAccounts: "deployment"` (no third-party account of FairWins';
   `config/externalServices.js` is the one seam for IPFS, uploads, WalletConnect and link-outs),
   `venueLinks: "hide"`, and `trezor: "opt-in"`. A release bundle reads the chain from the origin
   that served it (`config/sameOriginRpc.js`), asks `eth_chainId` before anything else
   (`lib/network/nodeCheck.js`) and reads nothing from a node on another chain; never add a read
-  path that skips that check, and never give such a bundle a second default host. With no upload
-  endpoint, wager terms are stored encrypted in the wager (`encrypted:inline:v1:`, 280 bytes of
+  path that skips that check, and never give such a bundle a second default host. Wager terms are ALWAYS stored
+  encrypted in the wager, upload endpoint or not (the other party must be able to read them with
+  nothing but an RPC endpoint) (`encrypted:inline:v1:`, 280 bytes of
   text); the reader (`utils/termsReference.js`) has three outcomes and an unreadable envelope is
   never shown as text; decrypted text goes through `utils/termsBody.js#readTermsBody`. The
   bundle's CSP is derived from `nginx.conf` by removal (`scripts/edition/editionCsp.js`). Releases

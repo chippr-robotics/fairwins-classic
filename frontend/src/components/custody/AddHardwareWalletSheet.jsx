@@ -20,6 +20,7 @@ import { useWallet } from '../../hooks/useWalletManagement'
 // UIContext read with a no-op fallback — see HardwareWalletSection.
 import { UIContext } from '../../contexts/UIContext'
 import { useAddressBook } from '../../hooks/useAddressBook'
+import { recordChainId } from '../../config/bundle'
 // Strict lookup, deliberately not getNetwork(): that helper falls back to the default network,
 // which would label another chain's balances with the wrong symbol (specs 068/071 guardrail).
 import { NETWORKS } from '../../config/networks'
@@ -235,7 +236,7 @@ export default function AddHardwareWalletSheet({ open, onClose, onSaved, deps = 
         saved.push(entry)
         // App-wide availability (FR-006): upsert into the address book, usable in every address field.
         try {
-          const found = findByAddress(row.address, chainId)
+          const found = findByAddress(row.address, recordChainId(chainId))
           const nickname = rowLabel || `${VENDOR_LABELS[vendor]} ${short(row.address)}`
           if (found) {
             updateContact(found.contact.id, { nickname })
@@ -245,7 +246,7 @@ export default function AddHardwareWalletSheet({ open, onClose, onSaved, deps = 
               addresses: [
                 {
                   address: row.address,
-                  chainId,
+                  chainId: recordChainId(chainId), // spec 128
                   notes:
                     vendor === 'sigil'
                       ? `Sigil cold signer (disk ${row.path.replace(/^sigil:/, '')})`

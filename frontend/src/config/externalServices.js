@@ -13,29 +13,80 @@
  * proxy and fallback project id; 'deployment' (an edition) has none of its own, so each exists only
  * when the deployment set its variable.
  *
- * `null` is a fact about the build, never a failed read.
+ * THE MEMBER'S OWN SETTING COMES FIRST, where the tenant has 'deployment' accounts: they may name a
+ * gateway or an upload endpoint, or turn either off (Network settings, lib/network/ipfsSettingsStore).
+ * Precedence, here and nowhere else: member setting, then build setting, then built-in default.
+ * Every function reads it at call time.
+ *
+ * `null` is a fact about the configuration, never a failed read.
  */
 import { getActiveTenant } from './tenant'
+import {
+  GATEWAY_MODES,
+  UPLOAD_MODES,
+  loadIpfsSettings,
+  subscribeIpfsSettings,
+} from '../lib/network/ipfsSettingsStore'
 
 const PUBLIC_IPFS_GATEWAY = 'https://gateway.pinata.cloud'
 const FALLBACK_WALLETCONNECT_PROJECT_ID = 'e7a122e5963ecec9bb2ab09e08bca54f'
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
-const env = (name) => String(import.meta.env?.[name] || '').trim()
+// One literal read per variable. Indexing the env object by a name makes Vite compile EVERY
+// `VITE_` value in the build environment into the bundle, read by the app or not.
+const ENV = {
+  VITE_IPFS_GATEWAY: () => import.meta.env.VITE_IPFS_GATEWAY,
+  VITE_PINATA_GATEWAY: () => import.meta.env.VITE_PINATA_GATEWAY,
+  VITE_IPFS_UPLOAD_API: () => import.meta.env.VITE_IPFS_UPLOAD_API,
+  VITE_PINATA_JWT: () => import.meta.env.VITE_PINATA_JWT,
+  VITE_WALLETCONNECT_PROJECT_ID: () => import.meta.env.VITE_WALLETCONNECT_PROJECT_ID,
+}
+const env = (name) => String(ENV[name]() || '').trim()
 
 /** Whether uploads and WalletConnect use only accounts the deployment configured. */
 export function deploymentServiceAccountsOnly() {
   return getActiveTenant().settings.serviceAccounts === 'deployment'
 }
 
-/** Whether the deployment turned IPFS reading off (`VITE_IPFS_GATEWAY=off`). */
-export function ipfsReadsOff() {
-  return env('VITE_IPFS_GATEWAY').toLowerCase() === 'off'
+/** Whether this tenant's members may name their own IPFS services. */
+export function memberIpfsSettingsOffered() {
+  return deploymentServiceAccountsOnly()
 }
 
-/** The gateway the deployment named, or `''`. */
+// Storage is asked first: with nothing saved, no caller has to have a tenant.
+function memberSetting(side) {
+  const entry = loadIpfsSettings()[side]
+  return entry && memberIpfsSettingsOffered() ? entry : null
+}
+
+const buildReadsOff = () => env('VITE_IPFS_GATEWAY').toLowerCase() === 'off'
+const buildNamedGateway = () => (buildReadsOff() ? '' : env('VITE_IPFS_GATEWAY') || env('VITE_PINATA_GATEWAY'))
+
+/** What the app does when the member chooses nothing: the gateway's URL, or `null` for off. */
+export function appIpfsGateway() {
+  return buildReadsOff() ? null : buildNamedGateway() || PUBLIC_IPFS_GATEWAY
+}
+
+/** Whether IPFS reading is turned off, by the member or by the deployment. */
+export function ipfsReadsOff() {
+  const mine = memberSetting('gateway')
+  return mine ? mine.mode === GATEWAY_MODES.OFF : buildReadsOff()
+}
+
+/** Where a sentence about IPFS being off says it was turned off. */
+export function ipfsOffWhere() {
+  return memberSetting('gateway')?.mode === GATEWAY_MODES.OFF ? 'in your Network settings' : 'in this deployment'
+}
+
+/** The gateway the member named, or `''`. */
+export function memberIpfsGateway() {
+  const mine = memberSetting('gateway')
+  return mine?.mode === GATEWAY_MODES.MEMBER ? mine.url : ''
+}
+
+/** The gateway the member or the deployment named, or `''`. */
 export function namedIpfsGateway() {
-  return ipfsReadsOff() ? '' : env('VITE_IPFS_GATEWAY') || env('VITE_PINATA_GATEWAY')
+  return ipfsReadsOff() ? '' : memberIpfsGateway() || buildNamedGateway()
 }
 
 /** The gateway encrypted terms, token metadata and backups are read from, or `null` when off. */
@@ -69,8 +120,21 @@ function usableEndpoint(value) {
  */
 export function ipfsUploadEndpoint() {
   if (ipfsReadsOff()) return null
+  const mine = memberSetting('upload')
+  if (mine) return mine.mode === UPLOAD_MODES.MEMBER ? mine.url : null
+  return appIpfsUploadEndpoint()
+}
+
+/** What the app uploads to when the member chooses nothing, or `null`. */
+export function appIpfsUploadEndpoint() {
   if (deploymentServiceAccountsOnly()) return usableEndpoint(env('VITE_IPFS_UPLOAD_API'))
   return import.meta.env.PROD && !env('VITE_PINATA_JWT') ? '/api/pinata' : 'https://api.pinata.cloud/pinning'
+}
+
+/** The member's own upload entry (URL, API type, credential) when uploads go to it, or `null`. */
+export function memberIpfsUpload() {
+  const mine = ipfsReadsOff() ? null : memberSetting('upload')
+  return mine?.mode === UPLOAD_MODES.MEMBER ? mine : null
 }
 
 /** Whether content can be both published to IPFS and read back: what a backup needs. */
@@ -79,19 +143,34 @@ export function hasIpfsStorage() {
 }
 
 /**
- * Where a new wager's encrypted terms are put, or `null` when there is nowhere: 'ipfs', or 'inline'
- * (inside the on-chain reference, utils/crypto/inlineEnvelope.js) for a deployment that brings its
- * own accounts and configured no upload endpoint. A tenant with the built-in accounts never writes
- * inline: with reading turned off it has nowhere. Reading inline terms is not conditional on this.
+ * Where a new wager's encrypted terms are put, or `null` when there is nowhere.
+ *
+ * A deployment that brings its own accounts ALWAYS writes 'inline' (inside the on-chain reference,
+ * utils/crypto/inlineEnvelope.js), whatever upload endpoint it or the member configured. Terms
+ * belong to both parties, and the other party must be able to read them with nothing but an RPC
+ * endpoint: an upload to one party's own node or pinning account cannot promise that. An upload
+ * endpoint there serves what is the member's alone (a data backup).
+ *
+ * A tenant with the built-in accounts writes 'ipfs' and never inline: with reading turned off it
+ * has nowhere. Reading inline terms is not conditional on this.
  */
 export function wagerTermsStorage() {
-  if (hasIpfsStorage()) return 'ipfs'
-  return deploymentServiceAccountsOnly() ? 'inline' : null
+  if (deploymentServiceAccountsOnly()) return 'inline'
+  return hasIpfsStorage() ? 'ipfs' : null
 }
 
 /** The sentence a surface that discloses states in place of a control that needs that storage. */
-export const NO_IPFS_STORAGE_TEXT =
-  'This deployment has no IPFS storage service, so this cannot be done here.'
+// A live binding: it follows the member's settings without a caller asking again.
+const storageText = () =>
+  memberSetting('upload')?.mode === UPLOAD_MODES.OFF || ipfsOffWhere() !== 'in this deployment'
+    ? 'IPFS storage is turned off in your Network settings, so this cannot be done here.'
+    : 'This deployment has no IPFS storage service, so this cannot be done here.'
+export let NO_IPFS_STORAGE_TEXT = 'This deployment has no IPFS storage service, so this cannot be done here.'
+const refreshStorageText = () => {
+  NO_IPFS_STORAGE_TEXT = storageText()
+}
+subscribeIpfsSettings(refreshStorageText)
+if (loadIpfsSettings().gateway || loadIpfsSettings().upload) refreshStorageText()
 
 /** The WalletConnect (Reown) project id, or `null`, in which case the connector does not exist. */
 export function walletConnectProjectId() {

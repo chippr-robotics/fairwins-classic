@@ -21,6 +21,7 @@ import { OPEN_RESOLUTION_TYPES } from '../../hooks/useOpenChallengeCreate'
 import { useFriendMarkets } from '../../contexts/FriendMarketsContext.js'
 import { getDefaultHomeMode, subscribe as subscribeHomePreference } from '../../utils/homePreference'
 import { HOME_MODE_PARAM, WAGERS_VIEW, isNavItemEnabledForTenant } from '../../config/appNav'
+import { isOutsideBundle, linkRefusal, otherNetworkRefusal } from '../../config/bundle'
 import { isSurfaceOffered } from '../../config/surfaceAvailability'
 import { isBitcoinNetworkId } from '../../config/bitcoinNetworks'
 import { SURFACE_NOTICE_STATE, hiddenReason } from '../../lib/nav/surfaceNotice'
@@ -88,6 +89,9 @@ function HomeScreen() {
   // component state because consuming a link rewrites the URL and its state.
   const linkedReason =
     location.state?.[SURFACE_NOTICE_STATE] ||
+    (isOutsideBundle(payChain) && {
+      message: otherNetworkRefusal(payChain, parseTakeChallengeParams(location.search) ? 'This link' : 'This payment link'),
+    }) ||
     (requestedMode === WAGERS_VIEW.mode ? hiddenReason('wagers') : null) ||
     (query.get('kind') === 'pool' ? hiddenReason('funding-pools') : null) ||
     (isBitcoinNetworkId(payChain) ? hiddenReason('bitcoin') : null)
@@ -134,7 +138,10 @@ function HomeScreen() {
   // prefilled + auto-resolving. The code leaves the URL once it is consumed (FR-016).
   useEffect(() => {
     const code = parseTakeChallengeParams(location.search)
-    if (code && !isSurfaceOffered('wagers') && !isSurfaceOffered('pools')) {
+    if (code && linkRefusal(location.search)) {
+      // Made on another network (spec 128): the notice says so, and the code is never looked up here.
+      navigate(`${location.pathname}${searchForMode(stripTakeChallengeParams(location.search), 'pay')}`, { replace: true, state: {} })
+    } else if (code && !isSurfaceOffered('wagers') && !isSurfaceOffered('pools')) {
       // Four words open a challenge or a pool. This build has neither, so the code is dropped.
       setNotice((n) => ({ ...n, reason: hiddenReason('wagers') }))
       navigate(`${location.pathname}${searchForMode(stripTakeChallengeParams(location.search), 'pay')}`, { replace: true, state: {} })

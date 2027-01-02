@@ -5,7 +5,8 @@
  * Used for retrieving token metadata and market data
  */
 
-import { ipfsReadGateway } from '../config/externalServices'
+import { ipfsReadGateway, ipfsOffWhere } from '../config/externalServices'
+import { subscribeIpfsSettings } from '../lib/network/ipfsSettingsStore'
 
 /**
  * Pinata Configuration
@@ -23,8 +24,8 @@ export const PINATA_CONFIG = {
   // In production, nginx handles the JWT authentication
   USE_PROXY: import.meta.env.PROD && !import.meta.env.VITE_PINATA_JWT,
 
-  // Gateway URL (the deployment's if named, otherwise the public one). `null` where the deployment
-  // turned IPFS reading off (spec 128, config/externalServices.js).
+  // Gateway URL (the member's if named, then the deployment's, then the public one). `null` where
+  // IPFS reading is off (spec 128, config/externalServices.js).
   GATEWAY: ipfsReadGateway(),
 
   // Pinata JWT for authentication (required for uploads in dev, optional in prod)
@@ -42,7 +43,14 @@ export const PINATA_CONFIG = {
  * IPFS Gateway Configuration
  * Use Pinata gateway by default, can be overridden via environment variable
  */
-export const IPFS_GATEWAY = PINATA_CONFIG.GATEWAY
+export let IPFS_GATEWAY = PINATA_CONFIG.GATEWAY
+
+// A member can change the gateway while the app is open. `IPFS_GATEWAY` is a live binding, so
+// every importer sees the new value.
+subscribeIpfsSettings(() => {
+  IPFS_GATEWAY = ipfsReadGateway()
+  PINATA_CONFIG.GATEWAY = IPFS_GATEWAY
+})
 
 /**
  * IPFS Upload API Configuration
@@ -126,7 +134,7 @@ export const IPFS_READS_OFF = 'ipfs_reads_off'
 export const getIpfsUrl = (path) => {
   // Reading is off: refuse, rather than build a URL that would ask this app's own origin for "null".
   if (!IPFS_GATEWAY) {
-    const error = new Error('IPFS reading is turned off in this deployment.')
+    const error = new Error(`IPFS reading is turned off ${ipfsOffWhere()}.`)
     error.code = IPFS_READS_OFF
     throw error
   }

@@ -55,7 +55,7 @@
 
 import { AppStatus } from '../../abis/miniAppRegistry'
 import { IPFS_GATEWAY } from '../../constants/ipfs'
-import { ipfsReadsOff, namedIpfsGateway } from '../../config/externalServices'
+import { ipfsReadsOff, memberIpfsGateway, namedIpfsGateway } from '../../config/externalServices'
 import {
   IntegrityError,
   ZERO_MANIFEST_HASH,
@@ -242,6 +242,8 @@ export function normalizeGateways(candidates) {
  */
 export function resolveMiniAppGateways() {
   if (ipfsReadsOff()) return []
+  // A gateway the member named is the only one asked: the build's mini-app gateway is not theirs.
+  if (memberIpfsGateway()) return normalizeGateways([memberIpfsGateway()])
   const own = normalizeGateways(String(import.meta.env.VITE_MINIAPP_GATEWAY || '').split(','))
   const shared = own.length && !namedIpfsGateway() ? [] : [IPFS_GATEWAY]
   return normalizeGateways([...own, ...shared])

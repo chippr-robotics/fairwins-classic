@@ -16,6 +16,7 @@ import {
 import { SAFE_ABI } from '../../abis/Safe'
 import { SAFE_PROXY_FACTORY_ABI, SAFE_SETUP_ABI } from '../../abis/SafeProxyFactory'
 import { getSafeContracts } from '../../config/safeContracts'
+import { otherNetworkRefusal } from '../../config/bundle'
 import { getProvider } from '../../utils/blockchainService'
 
 const setupIface = new Interface(SAFE_SETUP_ABI)
@@ -113,6 +114,9 @@ export async function predictVaultAddress({ chainId, initializer, saltNonce, pro
  */
 export function buildCreateVaultCalldata({ chainId, owners, threshold, saltNonce, policySetup }) {
   validateVaultConfig(owners, threshold)
+  // Spec 128: named here, so a caller holding another network's id is told which one and why.
+  const refusal = otherNetworkRefusal(chainId, 'This vault')
+  if (refusal) throw new Error(refusal)
   const safe = getSafeContracts(chainId)
   if (!safe) throw new Error(`Custody is not available on chain ${chainId}`)
   const initializer = buildSetupInitializer(owners, threshold, safe.fallbackHandler, policySetup)
@@ -227,6 +231,17 @@ export function parseVaultAddressInput(raw) {
   const m = /^([A-Za-z0-9-]+):(.+)$/.exec(trimmed)
   if (!m || !isAddress(m[2].trim())) return { address: trimmed, chainHint: null }
   return { address: m[2].trim(), chainHint: CHAIN_SHORTNAMES[m[1].toLowerCase()] ?? null }
+}
+
+/**
+ * The chain prefix of a vault address when it is one this app does not know ("eth:0x…"), else null.
+ * A build that searches every chain ignores it. A single-network bundle cannot (spec 128): the
+ * address names a network, and it is not known to be this one.
+ */
+export function unknownVaultPrefix(raw) {
+  const m = /^([A-Za-z0-9-]+):(.+)$/.exec(String(raw || '').trim())
+  if (!m || !isAddress(m[2].trim()) || Object.hasOwn(CHAIN_SHORTNAMES, m[1].toLowerCase())) return null
+  return m[1]
 }
 
 /**

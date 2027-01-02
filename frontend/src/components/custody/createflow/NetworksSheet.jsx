@@ -6,7 +6,7 @@
 
 import PropTypes from 'prop-types'
 import NetworkPill from '../../ui/NetworkPill'
-import { chainDisplayName } from '../../../lib/custody/chainName'
+import { chainDisplayName, soleNetworkName } from '../../../lib/custody/chainName'
 import { DEPLOY_STATUS, RULES_STATUS } from '../../../lib/custody/vaultDeployment'
 import { statusLabelFor } from './createFlowModel'
 
@@ -25,6 +25,7 @@ export default function NetworksSheet({
   onDone,
   deployLabel = 'Deploy vault',
 }) {
+  const soleNetwork = soleNetworkName()
   const selectable = !started && !running
   const rows = started ? selected : availableChainIds
   const doneCount = selected.filter((id) => {
@@ -34,8 +35,12 @@ export default function NetworksSheet({
 
   return (
     <div className="create-flow__step" data-testid="create-step-networks">
-      <p className="create-flow__kicker">{started ? 'Deploying' : 'Pick networks'}</p>
-      <p className="custody-hint">Same vault on every network you pick. The app handles the transactions.</p>
+      <p className="create-flow__kicker">{started ? 'Deploying' : soleNetwork ? 'Network' : 'Pick networks'}</p>
+      <p className="custody-hint">
+        {soleNetwork
+          ? `This app deploys the vault on ${soleNetwork}. It handles the transactions.`
+          : 'Same vault on every network you pick. The app handles the transactions.'}
+      </p>
 
       {!started && (
         <div className="create-flow__networks" role="group" aria-label="Networks">
@@ -69,7 +74,7 @@ export default function NetworksSheet({
 
       {predictedAddress && (
         <div className="create-flow__preview" data-testid="predicted-address">
-          <span className="create-flow__preview-label">Vault address — the same on every network</span>
+          <span className="create-flow__preview-label">{soleNetwork ? 'Vault address' : 'Vault address — the same on every network'}</span>
           <code>{predictedAddress}</code>
         </div>
       )}

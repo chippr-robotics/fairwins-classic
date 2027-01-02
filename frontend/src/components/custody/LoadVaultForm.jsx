@@ -13,9 +13,11 @@
 
 import { useState } from 'react'
 import { vaultChainName as chainName, listChainNames } from '../../lib/custody/vaultGroups'
+import { soleNetworkName } from '../../lib/custody/chainName'
 import CustodyAddressField from './CustodyAddressField'
 
 export default function LoadVaultForm({ onLoad, onDone, chainId }) {
+  const soleNetwork = soleNetworkName()
   const [address, setAddress] = useState('')
   const [label, setLabel] = useState('')
   const [busy, setBusy] = useState(false)
@@ -53,8 +55,9 @@ export default function LoadVaultForm({ onLoad, onDone, chainId }) {
     <form className="custody-load" onSubmit={(e) => e.preventDefault()} aria-label="Load a vault by address">
       {/* Spec 105 (US4) — the sheet states what it does before asking for anything. */}
       <p className="custody-hint">
-        Paste a vault&rsquo;s address — every custody network is searched, and the vault is added on
-        each network it lives on.
+        {soleNetwork
+          ? `Paste a vault’s address. This app looks for it on ${soleNetwork} only.`
+          : 'Paste a vault’s address — every custody network is searched, and the vault is added on each network it lives on.'}
       </p>
       <CustodyAddressField
         id="load-address"
@@ -103,7 +106,7 @@ export default function LoadVaultForm({ onLoad, onDone, chainId }) {
           disabled={!address.trim() || busy}
           data-testid="load-vault-submit"
         >
-          {busy ? 'Searching all networks…' : 'Load vault'}
+          {busy ? (soleNetwork ? `Searching ${soleNetwork}…` : 'Searching all networks…') : 'Load vault'}
         </button>
       </div>
     </form>

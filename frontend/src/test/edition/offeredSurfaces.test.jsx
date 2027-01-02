@@ -338,3 +338,18 @@ describe('the notice on the home screen', () => {
     expect(screen.queryByTestId('surface-notice')).toBeNull()
   })
 })
+
+describe('a payment link for the other network (spec 128)', () => {
+  it('is refused by name on the home screen, not applied to this network', async () => {
+    buildAs(CLASSIC, 61)
+    const { otherNetworkRefusal } = await import('../../config/bundle')
+    const { default: HomeScreen } = await import('../../components/fairwins/HomeScreen')
+    render(
+      <MemoryRouter initialEntries={['/app?mode=pay&chain=63&asset=native']}>
+        <HomeScreen />
+      </MemoryRouter>,
+    )
+    expect(screen.getByTestId('surface-notice')).toHaveTextContent(otherNetworkRefusal(63, 'This payment link'))
+    expect(screen.getByTestId('surface-notice')).toHaveTextContent('for Ethereum Classic Mordor')
+  })
+})

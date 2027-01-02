@@ -138,13 +138,12 @@ async function linksOn(surface) {
   return [...found]
 }
 
-async function allowedHosts() {
+async function allowedHosts(chainId) {
   const { NETWORKS } = await import('../../config/networks')
   const { identity } = CLASSIC
   return new Set(
     [
-      NETWORKS[61].explorer.baseUrl,
-      NETWORKS[63].explorer.baseUrl,
+      NETWORKS[chainId].explorer.baseUrl,
       identity.docsUrl,
       identity.appUrl,
       ...Object.values(identity.social ?? {}),
@@ -156,7 +155,7 @@ describe.each([61, 63])('classic on chain %i', (chainId) => {
   it.each(Object.keys(SURFACES))('%s links only to its explorers, legal pages, docs and support', async (surface) => {
     await build(CLASSIC, chainId)
     const links = await linksOn(surface)
-    const allowed = await allowedHosts()
+    const allowed = await allowedHosts(chainId)
     expect(links.filter((href) => !allowed.has(new URL(href).host.toLowerCase()))).toEqual([])
   })
 })

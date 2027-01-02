@@ -48,6 +48,8 @@ import { getTransactionCount } from 'viem/actions'
 import { getPublicClient } from './publicClient'
 import { providerLike, waitForReceipt } from './ethersCompat'
 import { primaryTypeOf } from '../evm/typedData'
+import { isOutsideBundle, namedNetworkRefusal } from '../../config/bundle'
+import { bundleAccount } from '../network/bundleSigner'
 
 /**
  * viem's nonce manager with the zero case closed (see the header).
@@ -108,9 +110,12 @@ export function localAccount({ kind, secret }, { managed = false } = {}) {
  *   spec-069 resolved client for `chainId`, which is the same endpoint the read seam uses.
  * @returns {object|null} the ethers duck type, or null when the chain has no RPC route
  */
-export function localKeySigner({ account, chainId, client }) {
+export function localKeySigner({ account: key, chainId, client }) {
+  // Spec 128: a single-network bundle builds no signer for another network.
+  if (isOutsideBundle(chainId)) return null
   const publicClient = client ?? getPublicClient(chainId)
-  if (!account || !publicClient) return null
+  if (!key || !publicClient) return null
+  const account = bundleAccount(key)
   const chain = publicClient.chain ?? { id: Number(chainId) }
 
   /*
@@ -174,6 +179,9 @@ export function localKeySigner({ account, chainId, client }) {
      * from (spec 062, issues #1301/#1327).
      */
     async sendTransaction(tx = {}) {
+      // Spec 128: a request that names another network is refused by name, never re-aimed.
+      const named = namedNetworkRefusal(tx.chainId)
+      if (named) throw new Error(named)
       const request = {
         account,
         chain,

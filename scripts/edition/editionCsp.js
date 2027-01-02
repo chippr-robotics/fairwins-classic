@@ -19,7 +19,6 @@ const { parseNginxCsp, parsePolicy } = require("../native/nativeCsp.js");
 
 const keep = () => true;
 const drop = () => false;
-const whenChallenge = (ctx) => ctx.challenge;
 const whenCollectibles = (ctx) => ctx.features.includes("collect");
 /** An IPFS gateway other than the default one: kept only when this build is configured to use it. */
 const whenGateway = (ctx, source) => ctx.gatewayOrigins.includes(source);
@@ -31,8 +30,8 @@ const RULES = {
     "'unsafe-inline'": keep,
     // Verified mini-app package bytes (spec 073).
     "blob:": keep,
-    // Turnstile: only a deployment with a gateway and a sitekey renders the challenge.
-    "https://challenges.cloudflare.com": whenChallenge,
+    // Turnstile guards the gateway, and the edition has none.
+    "https://challenges.cloudflare.com": drop,
     // Injected by Cloudflare in front of FairWins' own origin; an edition is not served there.
     "https://*.cloudflareinsights.com": drop,
   },
@@ -77,7 +76,7 @@ const RULES = {
     "wss://relay.walletconnect.org": keep,
   },
   "frame-src": {
-    "https://challenges.cloudflare.com": whenChallenge,
+    "https://challenges.cloudflare.com": drop,
     "https://verify.walletconnect.com": keep,
     "https://verify.walletconnect.org": keep,
     // Trezor Connect (spec 085). Hidden until the member turns it on (settings.trezor "opt-in"). A
@@ -97,15 +96,13 @@ function originOf(url) {
 
 /**
  * @param {string} webPolicy the CSP string from frontend/nginx.conf
- * @param {{features?: string[], gatewayUrls?: string[], challenge?: boolean}} [options]
- *   features — the tenant's enabled features; gatewayUrls — configured IPFS gateways;
- *   challenge — whether this build configures a Turnstile sitekey AND a gateway.
+ * @param {{features?: string[], gatewayUrls?: string[]}} [options]
+ *   features — the tenant's enabled features; gatewayUrls — configured IPFS gateways.
  * @returns {string} the edition policy
  */
 function buildEditionPolicy(webPolicy, options = {}) {
   const ctx = {
     features: options.features || [],
-    challenge: Boolean(options.challenge),
     gatewayOrigins: (options.gatewayUrls || []).map(originOf).filter(Boolean),
   };
   const out = [];

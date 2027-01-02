@@ -6,7 +6,6 @@ import { useEndpointsRevision } from './useRpcEndpoints'
 import { NETWORKS } from '../config/networks'
 import { getPortfolioRegistry } from '../config/assetTaxonomy'
 import { readBalancesSettled } from '../lib/portfolio/batchBalances'
-import { hasNoBuildEndpoint } from '../config/sameOriginRpc'
 
 const NONE = []
 
@@ -32,9 +31,7 @@ export function useAccountAssets(accountAddress) {
   // Rebuilt when the member repoints this network (spec 069).
   const provider = useMemo(() => {
     const net = NETWORKS[numericChainId]
-    return net?.rpcUrl || hasNoBuildEndpoint(numericChainId)
-      ? makeReadProvider(net?.rpcUrl, numericChainId)
-      : null
+    return net?.rpcUrl ? makeReadProvider(net.rpcUrl, numericChainId) : null
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [numericChainId, endpointRevision])
 

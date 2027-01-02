@@ -16,6 +16,7 @@ import { normalizeAbi } from '../chains/readContract'
 import { getAddress } from '../evm/address'
 import { SAFE_ABI } from '../../abis/Safe'
 import { getSafeContracts } from '../../config/safeContracts'
+import { otherNetworkRefusal } from '../../config/bundle'
 import { getContractAddressForChain } from '../../config/contracts'
 import { buildSetupInitializer, computeVaultAddress, validateVaultConfig } from './safeVault'
 import { buildSafeTx, computeSafeTxHash, buildPrevalidatedSignatures, encodeExecTransaction } from './vaultTransaction'
@@ -67,6 +68,9 @@ export function buildDeploymentPlan({ owners, threshold, saltNonce, chainIds }) 
   let initializer = null
   let reference = null
   for (const chainId of chainIds) {
+    // Spec 128: refused here, before any chain is probed for the address.
+    const refusal = otherNetworkRefusal(chainId, 'This deployment')
+    if (refusal) throw new Error(refusal)
     const safe = getSafeContracts(chainId)
     if (!safe) throw new Error(`Vaults are not available on chain ${chainId}`)
     const init = buildSetupInitializer(owners, threshold, safe.fallbackHandler)

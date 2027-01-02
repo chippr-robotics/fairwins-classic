@@ -219,7 +219,42 @@ Owner: `mark` (build, outbound policy), `relay` (gateway consumers), `glass` (li
 - [ ] T048 [US4] Set `tenants/classic/manifest.json` to `lifecycle: live` once T041 to T047 pass.
 - [x] T049 [P] [US4] Docs: `docs/developer-guide/etc-network-edition.md` and a CLAUDE.md guardrail
       paragraph (the bound is applied once in `networks.js`; the availability table is the only
-      matrix; the edition has no gateway by default).
+      matrix; the edition has no gateway).
+
+## Phase 5b: One bundle, one network; no gateway (FR-001, FR-002, FR-016, FR-017)
+
+Owner: `satchel`. Added 2027-01-01 on the owner's two decisions.
+
+- [x] T067 `settings.bundle: "per-network"` (manifest, schema, validator, `build:edition` requires it);
+      `applyNetworkBound` narrows to the build's network.
+- [x] T068 Refuse every chain id that arrives from data, by name (the list is in the guide).
+- [x] T069 Hide the other cohort: no testnet-token choice; saved records for the other network are
+      kept and not shown.
+- [x] T070 Remove the branches that served a second network in a same-origin bundle.
+- [x] T071 No gateway: `VITE_RELAYER_URL` and `VITE_CHALLENGE_SITEKEY` are not edition settings;
+      `EDITION.json` drops `gatewayConfigured` and states `networks`.
+- [x] T072 Tests, host contract, guide.
+- [x] T073 The address book shows, counts and edits only this network's rows; no write drops or
+      relabels another network's.
+- [x] T074 A scanned code naming another network is refused in every address field.
+- [x] T075 Wager, open-challenge and pool links carry `chain=`; another network's link is refused.
+- [x] T076 The membership purchase signs with the wallet context's signer, so a wallet that moves
+      mid-purchase is refused.
+- [x] T077 Tests for guards that had none (upload redirect, picker search, network toggle,
+      portfolio, challenge origin).
+- [x] T078 Unlock, device-connect and move-funds steps refuse a wallet on the other network on open.
+- [x] T079 Screening words name only the lists the build's roster holds.
+- [x] T080 Review by the custody and key specialists: "Remove from Protect" keeps the other
+  network's reference, the vault queue asks the write rail of the bundle's own network, an unknown
+  address prefix is refused, and the Safe address set is bounded where it is declared.
+- [x] T081 Every signer checks what it signs: a recovered key, a challenge code key and a device
+  refuse typed data or a transaction for another network, or one that names none.
+- [x] T082 Second review: a recovered key and a device refuse a transaction that names another
+  network by name; a save that leaves a hidden address-book row out keeps it; an API key or
+  assistant session is neither offered nor signed (`unboundGrants.test.jsx`).
+- [x] T083 Third review: a passkey account's typed-data signer asks the same question as the other
+  three before the account is read or the member prompted; a transaction or batch whose chain id
+  is not a number is refused by every signer (`namedNetworkRefusal`).
 
 ## Phase 6: Slice 5 — end-to-end (matrix rows; SC-001 to SC-006)
 
@@ -248,6 +283,23 @@ Owner: `glass`; `witness` for the gates.
       TokenFactory, the mini-app registry, backup pointers and HashPerp to chain 61, including the
       sanctions-list decision.
 - [ ] T057 Note on spec 119 (#1765) that the edition cannot route RPC through the FairWins API.
+
+## Phase 8: Member IPFS settings (FR-017; owner decision, 2027-01-01)
+
+- [x] T058 [US4] Device-only store for a member's gateway and upload endpoint
+      (`lib/network/ipfsSettingsStore.js`), absent from the backup.
+- [x] T059 [US4] Precedence member, build, built-in in `config/externalServices.js`; live binding
+      for `IPFS_GATEWAY`; a member gateway replaces the mini-app gateway.
+- [x] T060 [US4] Probes before saving (`lib/network/ipfsProbe.js`).
+- [x] T061 [US4] Upload to a pinning service or a node's `/api/v0/add`
+      (`lib/network/ipfsMemberUpload.js`).
+- [x] T062 [US4] IPFS section in Network settings (`components/account/IpfsSettings.jsx`), with the
+      kubo CORS commands.
+- [x] T063 [US4] Policy check: `connect-src` already admits a named service; no directive widened.
+- [x] T064 [P] A refused network switch in `FriendMarketsModal` is said in place.
+- [x] T065 [P] [US4] Docs: guide, host contract section 6, CLAUDE.md.
+- [ ] T066 [US4] Exercise against a real kubo node and a real pinning service, including that the
+      public gateway serves the probe CID.
 
 ## Dependencies
 

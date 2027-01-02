@@ -19,7 +19,9 @@ import { useVaultProposals } from '../../hooks/useVaultProposals'
 import { useVaultQueueAcrossChains } from '../../hooks/useVaultQueueAcrossChains'
 import { summarizeQueue } from '../../lib/custody/vaultGroups'
 import { STATUS, approvalsRemaining } from '../../lib/custody/proposalStatus'
-import { chainDisplayName } from '../../lib/custody/chainName'
+import { chainDisplayName, soleNetworkName } from '../../lib/custody/chainName'
+import { resolveWriteRail } from '../../lib/chains/writeRail'
+import { bundleNetworkId, isOutsideBundle } from '../../config/bundle'
 import { chainSwitchRefusal } from '../../lib/chains/submitOn'
 import { describeProposal } from '../../lib/custody/describeProposal'
 import { NETWORKS } from '../../config/networks'
@@ -80,7 +82,7 @@ function chainStatusText(chainId, entry, reading = false) {
 }
 
 export default function VaultQueueView({ group }) {
-  const { chainId: walletChainId, address: connectedAddress, switchNetwork } = useWallet()
+  const { chainId: walletChainId, address: connectedAddress, switchNetwork, signer, loginMethod } = useWallet()
   const queue = useVaultQueueAcrossChains(group)
   const { byChain = {}, rows = [], loading, refresh } = queue
   const connectedInstance = group.connectedInstance || null
@@ -97,8 +99,21 @@ export default function VaultQueueView({ group }) {
    * run through `useVaultProposals`, which is bound to the connected instance, so this is the fact
    * that decides whether a row's buttons can do anything — and it is a property of the signer, not
    * of how the member logged in (lib/chains/writeRail.js).
+   *
+   * Spec 128: a wallet left on a network this bundle does not serve has no rail THERE, and never
+   * will. Every row here is on the bundle's own network and the tap switches the wallet first, so
+   * the question is asked of that network instead.
    */
-  const writeRail = proposals?.writeRail
+  const writeRail = isOutsideBundle(walletChainId)
+    ? resolveWriteRail({
+        chainId: bundleNetworkId(),
+        signer,
+        loginMethod,
+        chainName: soleNetworkName(),
+        walletChainId,
+        canSwitchChain: typeof switchNetwork === 'function',
+      })
+    : proposals?.writeRail
   const canAct = writeRail ? writeRail.available : true
   const railReason = writeRail?.reason || ''
 
@@ -400,7 +415,9 @@ export default function VaultQueueView({ group }) {
       </ul>
 
       <p className="vault-queue__footer custody-hint" role="note">
-        Queued items stay on their own chain. This list is all of them.
+        {soleNetworkName()
+          ? `This list is what is queued on ${soleNetworkName()}.`
+          : 'Queued items stay on their own chain. This list is all of them.'}
       </p>
     </div>
   )

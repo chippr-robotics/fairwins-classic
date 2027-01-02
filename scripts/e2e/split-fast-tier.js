@@ -17,9 +17,14 @@
  *             not a viewport one — running it twice would contradict the policy spec 094 wrote)
  *   phone   — cypress/e2e/fast/** only
  *
+ * SETS. `--set classic` packs the network-edition specs (spec 128, `*-classic-edition-*`), which need
+ * an edition build and so run in their own job. The default set leaves them out; the two together
+ * are every spec on disk (`tierSharding.test.js`).
+ *
  * Usage:
  *   node scripts/e2e/split-fast-tier.js --profile desktop --shards 6 --index 0 --csv
  *   node scripts/e2e/split-fast-tier.js --profile phone --shards 6 --print-all
+ *   node scripts/e2e/split-fast-tier.js --profile phone --set classic --shards 1 --index 0 --csv
  */
 
 const { parseArgs, run } = require('./lib/tier-split')
@@ -29,8 +34,15 @@ const PROFILE_DIRS = {
   phone: ['fast'],
 }
 
+const isClassicSpec = (spec) => /-classic-edition-[^/]*\.cy\.js$/.test(spec)
+
+const SETS = {
+  default: { dirs: null, include: (spec) => !isClassicSpec(spec) },
+  classic: { dirs: ['fast'], include: isClassicSpec },
+}
+
 function main() {
-  const args = parseArgs(process.argv, { extra: { profile: 'desktop' } })
+  const args = parseArgs(process.argv, { extra: { profile: 'desktop', set: 'default' } })
   const dirs = PROFILE_DIRS[args.profile]
   if (!dirs) {
     // Loud, not defaulted: a typo'd profile silently packing the desktop set would put the passkey
@@ -40,9 +52,17 @@ function main() {
     )
     process.exit(1)
   }
+  const set = SETS[args.set]
+  if (!set) {
+    console.error(
+      `::error::split-fast-tier: unknown --set '${args.set}' (expected ${Object.keys(SETS).join(' or ')})`
+    )
+    process.exit(1)
+  }
   run({
-    label: `split-fast-tier(${args.profile})`,
-    dirs,
+    label: `split-fast-tier(${args.profile}${args.set === 'default' ? '' : `, ${args.set}`})`,
+    dirs: set.dirs ?? dirs,
+    include: set.include,
     weightsFile: 'fast-tier-weights.json',
     args,
   })

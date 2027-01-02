@@ -27,6 +27,7 @@ import { NETWORKS } from './networks'
 import { getContractAddressForChain } from './contracts'
 import { getBitcoinNetwork } from './bitcoinNetworks'
 import { getWrappedNative } from './wrappedNative'
+import { bundleNetworkId } from './bundle'
 
 // The five app-aligned regulatory categories (FR-004) plus the honest
 // `unclassified` fallback (FR-012). Order is display order.
@@ -384,12 +385,13 @@ const LOCAL_CHAIN_IDS = new Set([1337])
  * The chains the cross-chain portfolio scans (spec 044 follow-up): every
  * configured network except local sandboxes, mainnets first. Testnets are
  * included only when the member has opted in via the "show testnet assets"
- * preference.
+ * preference, except in a single-network bundle (spec 128), whose one network is
+ * always scanned.
  */
 export function getPortfolioChainIds({ includeTestnets = false } = {}) {
   return Object.values(NETWORKS)
     .filter((net) => !LOCAL_CHAIN_IDS.has(net.chainId))
-    .filter((net) => includeTestnets || !net.isTestnet)
+    .filter((net) => includeTestnets || !net.isTestnet || bundleNetworkId() !== null)
     .sort((a, b) => Number(a.isTestnet) - Number(b.isTestnet))
     .map((net) => net.chainId)
 }

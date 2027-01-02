@@ -21,6 +21,7 @@
  * app reads some by a computed name (`import.meta.env[key]`). So this build passes on only the
  * settings in SETTINGS: any other `VITE_*` name in the environment or in frontend/.env* is blanked
  * and listed (by name, never by value), and with --release a non-empty one refuses the build.
+ * The edition has no FairWins gateway, so no gateway address is a setting.
  * VITE_TENANT_ID and VITE_NETWORK_ID are set from the arguments.
  *
  * No dependency of its own: it drives the Vite the frontend already uses.
@@ -69,13 +70,11 @@ const RPC_VARS = { 61: "VITE_RPC_URL_ETC", 63: "VITE_RPC_URL_MORDOR" };
  */
 const SETTINGS = [
   "VITE_APP_URL",
-  "VITE_CHALLENGE_SITEKEY",
   "VITE_COMMIT_SHA",
   "VITE_IPFS_GATEWAY",
   "VITE_IPFS_UPLOAD_API",
   "VITE_MINIAPP_GATEWAY",
   "VITE_PINATA_GATEWAY",
-  "VITE_RELAYER_URL",
   "VITE_WALLETCONNECT_PROJECT_ID",
   // Token and swap addresses of the edition's two networks (config/networks.js).
   ...["ETC", "MORDOR"].flatMap((network) =>
@@ -232,6 +231,10 @@ function loadEdition(tenantId, chainId, tenantsDir = path.join(ROOT, "tenants"))
   if (manifest.settings.unavailableSurfaces !== "hide") {
     fail(`tenant "${tenantId}" is not a network edition (settings.unavailableSurfaces is not "hide")`);
   }
+  // A bundle is served by one node and signs for its network only.
+  if (manifest.settings.bundle !== "per-network") {
+    fail(`tenant "${tenantId}" does not build one bundle per network (settings.bundle is not "per-network")`);
+  }
   const { mainnet = [], testnet = [] } = manifest.settings.chains;
   const listed = [...mainnet, ...testnet];
   if (!listed.includes(chainId)) {
@@ -378,14 +381,12 @@ async function main(argv) {
   Object.assign(process.env, childEnv.env);
   const env = loadEnv(mode, FRONTEND, "VITE_");
 
-  const gatewayConfigured = (env.VITE_RELAYER_URL || "").trim() !== "";
   const nginxConf = fs.readFileSync(path.join(FRONTEND, "nginx.conf"), "utf8");
   const policy = buildEditionPolicy(parseNginxCsp(nginxConf), {
     features: manifest.settings.features,
     gatewayUrls: [env.VITE_IPFS_GATEWAY, env.VITE_PINATA_GATEWAY, ...(env.VITE_MINIAPP_GATEWAY || "").split(",")]
       .map((url) => (url || "").trim())
       .filter(Boolean),
-    challenge: gatewayConfigured && (env.VITE_CHALLENGE_SITEKEY || "").trim() !== "",
   });
 
   const outDir = path.join(OUT_ROOT, `${tenantId}-${chainId}`);
@@ -404,6 +405,8 @@ async function main(argv) {
       hostContract: HOST_CONTRACT,
       tenantId,
       networkId: chainId,
+      // The bound: the only networks this bundle reads or signs for.
+      networks: [chainId],
       version: version ?? DEV_VERSION,
       // Only --release has been through the refusals, so only it may say so.
       release,
@@ -419,7 +422,6 @@ async function main(argv) {
       // Names only: which settings came from the environment or frontend/.env*.
       inputs: childEnv.inputs,
       reservedPaths: RESERVED_PATHS,
-      gatewayConfigured,
       connectSrc: parsePolicy(policy).get("connect-src").split(" "),
     };
     finishBundle(outDir, { policy, editionConf, info });
@@ -430,7 +432,6 @@ async function main(argv) {
   }
   console.log(`\n[build-edition] wrote ${path.relative(ROOT, outDir)} (${tenantId}, network ${chainId}, ${mode} mode)`);
   console.log(`[build-edition] version ${version ?? DEV_VERSION}, ${release ? "RELEASE" : "not a release"}, rpc ${rpc}`);
-  if (gatewayConfigured) console.log("[build-edition] note: this build configures a gateway (VITE_RELAYER_URL).");
 }
 
 if (require.main === module) {

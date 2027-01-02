@@ -10,6 +10,7 @@
 import { connectHardware } from './adapters'
 import { HardwareSigner } from './hardwareSigner'
 import { HardwareWalletError, HW_ERROR_CODES } from './errors'
+import { otherNetworkRefusal } from '../../config/bundle'
 
 const lower = (a) => String(a || '').toLowerCase()
 
@@ -24,6 +25,9 @@ export async function connectHardwareAccount({ entry, chainId, client }) {
   if (!entry?.address || !entry.vendor || !entry.path) {
     throw new HardwareWalletError(HW_ERROR_CODES.UNKNOWN, 'This saved hardware account is incomplete.')
   }
+  // Spec 128: refused before the device is asked anything.
+  const refusal = otherNetworkRefusal(chainId, 'This account connection')
+  if (refusal) throw new HardwareWalletError(HW_ERROR_CODES.UNKNOWN, refusal)
   const session = await connectHardware(entry.vendor)
   let derived
   try {
