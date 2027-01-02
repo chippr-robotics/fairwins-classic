@@ -12,6 +12,7 @@ import {
 } from '../../constants/wagerDefaults'
 import { ResolutionType, isOracleModelExposed } from '../../constants/wagerDefaults'
 import QRScanner from '../ui/QRScanner'
+import { scanRefusal } from '../../lib/addressBook/scanNetwork'
 import WagerQRCode from '../ui/WagerQRCode'
 import AddressInput from '../ui/AddressInput'
 import AddressBookButton from '../ui/AddressBookButton'
@@ -555,6 +556,15 @@ function FriendMarketsModal({
   }
 
   const handleQrScanSuccess = (decodedText) => {
+    // Spec 128: a code for another network is refused under the field, before anything else.
+    const refusal = scanRefusal(decodedText)
+    if (refusal) {
+      if (qrScanTarget) setErrors((prev) => ({ ...prev, [qrScanTarget]: refusal }))
+      setQrScannerOpen(false)
+      setQrScanTarget(null)
+      return
+    }
+
     // Try to extract Ethereum address from scanned data
     let address = decodedText
     let isFromTrustedSource

@@ -234,6 +234,16 @@ Owner: `satchel`. Added 2027-01-01 on the owner's two decisions.
 - [x] T071 No gateway: `VITE_RELAYER_URL` and `VITE_CHALLENGE_SITEKEY` are not edition settings;
       `EDITION.json` drops `gatewayConfigured` and states `networks`.
 - [x] T072 Tests, host contract, guide.
+- [x] T073 The address book shows, counts and edits only this network's rows; no write drops or
+      relabels another network's.
+- [x] T074 A scanned code naming another network is refused in every address field.
+- [x] T075 Wager, open-challenge and pool links carry `chain=`; another network's link is refused.
+- [x] T076 The membership purchase signs with the wallet context's signer, so a wallet that moves
+      mid-purchase is refused.
+- [x] T077 Tests for guards that had none (upload redirect, picker search, network toggle,
+      portfolio, challenge origin).
+- [x] T078 Unlock, device-connect and move-funds steps refuse a wallet on the other network on open.
+- [x] T079 Screening words name only the lists the build's roster holds.
 
 ## Phase 6: Slice 5 — end-to-end (matrix rows; SC-001 to SC-006)
 

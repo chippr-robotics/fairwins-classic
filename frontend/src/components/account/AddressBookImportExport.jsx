@@ -18,6 +18,7 @@
 import { useState, useRef, useCallback } from 'react'
 import { useWallet } from '../../hooks/useWalletManagement'
 import { exportAddressBook, importAddressBook } from '../../lib/addressBook/addressBookFile'
+import { isOutsideBundle } from '../../config/bundle'
 
 /** Arrow leaving the page into a tray — "take a copy out". */
 function IconExport() {
@@ -97,7 +98,10 @@ export default function AddressBookImportExport({ book, importBook, resolveConfl
           // `signer` is passed for legacy encrypted envelopes only; a plain-text
           // file never touches it.
           const incoming = await importAddressBook(text, { signer })
-          const { conflicts: found } = importBook(incoming)
+          const { conflicts: all } = importBook(incoming)
+          // Spec 128 (FR-016): a conflict on a row for another network is not shown, so the
+          // saved row stays as it is. The key ends in the chain id.
+          const found = all.filter((c) => !isOutsideBundle(c.addressKey.split(':')[1]))
           if (found.length > 0) {
             setConflicts(found)
             setResolutions({})

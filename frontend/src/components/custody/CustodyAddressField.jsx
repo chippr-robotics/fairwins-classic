@@ -14,6 +14,7 @@ import AddressInput from '../ui/AddressInput'
 import AddressBookButton from '../ui/AddressBookButton'
 import QRScanner from '../ui/QRScanner'
 import { extractAddressFromScan } from '../../lib/addressBook/scanAddress'
+import { scanRefusal } from '../../lib/addressBook/scanNetwork'
 
 export default function CustodyAddressField({
   id,
@@ -31,11 +32,13 @@ export default function CustodyAddressField({
   errorMessage,
 }) {
   const [scanOpen, setScanOpen] = useState(false)
+  const [refusal, setRefusal] = useState(null) // spec 128
 
   // QR payloads can be a raw 0x, an EIP-681 `ethereum:` URI, or a share URL — extract from any.
   const handleScan = (decodedText) => {
     const addr = extractAddressFromScan(decodedText)
     if (addr) onChange(addr)
+    setRefusal(scanRefusal(decodedText))
     setScanOpen(false)
   }
 
@@ -84,6 +87,11 @@ export default function CustodyAddressField({
         </button>
       </div>
       {hint && <span className="custody-hint">{hint}</span>}
+      {refusal && (
+        <span className="custody-error" role="alert">
+          {refusal}
+        </span>
+      )}
       <QRScanner isOpen={scanOpen} onClose={() => setScanOpen(false)} onScanSuccess={handleScan} />
     </div>
   )

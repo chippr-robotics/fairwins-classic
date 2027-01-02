@@ -20,6 +20,7 @@ import { useEnsReverseLookup } from './useEnsResolution'
 import { useCallsign } from './useCallsign'
 import { formatCallsign } from '../lib/callsigns/normalizeCallsign'
 import { loadAddressBook, findByAddress as findByAddressPure } from '../lib/addressBook/addressBookStore'
+import { recordChainId } from '../config/bundle'
 import { deriveAddressName } from '../lib/naming/addressName'
 import { isValidEthereumAddress } from '../utils/validation'
 
@@ -45,7 +46,7 @@ export function useOpponentName(address, { chainId: chainIdArg } = {}) {
     let bookName
     if (walletAddress) {
       try {
-        const entry = findByAddressPure(loadAddressBook(walletAddress), address, chainId)
+        const entry = findByAddressPure(loadAddressBook(walletAddress), address, recordChainId(chainId))
         bookName = entry?.contact?.nickname
       } catch {
         // No/unreadable book — fall through to callsign / ENS / generated.

@@ -15,6 +15,7 @@ import { getNetwork, getSelectableNetworks, getCurrentChainId } from '../../conf
 import { addressKey, listEntries } from '../../lib/addressBook/addressBookStore'
 import { isVaultAddress } from '../../lib/custody/vaultAddressBook'
 import { loadVaultReferences } from '../../lib/custody/vaultReferences'
+import { bundleNetworkId, isOutsideBundle } from '../../config/bundle'
 function IconPlus() {
   return (
     <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="ab-icon">
@@ -52,6 +53,7 @@ export default function AddressBookPanel({ address }) {
     contacts,
     addContact,
     updateContact,
+    saveContact,
     deleteContact,
     addAddress,
     removeAddress,
@@ -59,10 +61,25 @@ export default function AddressBookPanel({ address }) {
     importBook,
     resolveConflicts,
   } = useAddressBook()
+  // Spec 128 (FR-016): what this screen lists and counts. A row for a network this build is not
+  // for is kept and not shown, and a contact holding only such rows is not listed.
+  const shownContacts = useMemo(
+    () =>
+      contacts
+        .map((contact) => ({
+          contact,
+          addresses: contact.addresses.filter((a) => !isOutsideBundle(a.chainId)),
+        }))
+        .filter(({ contact, addresses }) => addresses.length > 0 || contact.addresses.length === 0),
+    [contacts],
+  )
   // Every address in the book, screened against every list on every cohort chain — no wallet
   // required (issue #1458 QA round: the per-chain hook rendered a book full of "Unscreened"
   // whenever the wallet was elsewhere, or absent).
-  const bookAddresses = useMemo(() => listEntries(book).map((e) => e.address), [book])
+  const bookAddresses = useMemo(
+    () => listEntries(book).filter((e) => !isOutsideBundle(e.chainId)).map((e) => e.address),
+    [book],
+  )
   const { getVerdict, getVerdictOn } = useEstateScreeningMany(bookAddresses)
 
   const [query, setQuery] = useState('')
@@ -73,34 +90,35 @@ export default function AddressBookPanel({ address }) {
   // Meta row (design 3a): total saved addresses, and how many contacts carry a
   // non-clear screening state.
   const savedCount = useMemo(
-    () => contacts.reduce((n, c) => n + c.addresses.length, 0),
-    [contacts],
+    () => shownContacts.reduce((n, { addresses }) => n + addresses.length, 0),
+    [shownContacts],
   )
   const needsReview = useMemo(
     () =>
-      contacts.filter((c) =>
-        c.addresses.some((a) => {
+      shownContacts.filter(({ addresses }) =>
+        addresses.some((a) => {
           const v = getVerdict(a.address)
           return v === VERDICTS.FLAGGED || v === VERDICTS.PARTIAL || v === VERDICTS.UNSCREENED
         }),
       ).length,
-    [contacts, getVerdict],
+    [shownContacts, getVerdict],
   )
 
   // Filter contacts by the search query (nickname or any address) (FR-015).
   const filteredContacts = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return contacts
-    return contacts.filter(
-      (c) =>
-        c.nickname.toLowerCase().includes(q) ||
-        c.addresses.some((a) => a.address.toLowerCase().includes(q)),
-    )
-  }, [contacts, query])
+    const matches = ({ contact, addresses }) =>
+      !q ||
+      contact.nickname.toLowerCase().includes(q) ||
+      addresses.some((a) => a.address.toLowerCase().includes(q))
+    return shownContacts.filter(matches).map(({ contact }) => contact)
+  }, [shownContacts, query])
 
   const handleSave = useCallback(
     (draft) => {
-      if (editing?.contact) {
+      if (editing?.contact && bundleNetworkId() !== null) {
+        saveContact(editing.contact.id, draft)
+      } else if (editing?.contact) {
         // Edit: update nickname, then reconcile addresses (add new, drop removed).
         const contact = editing.contact
         updateContact(contact.id, { nickname: draft.nickname })
@@ -122,7 +140,7 @@ export default function AddressBookPanel({ address }) {
       }
       setEditing(null)
     },
-    [editing, addContact, updateContact, addAddress, removeAddress],
+    [editing, addContact, updateContact, saveContact, addAddress, removeAddress],
   )
 
   if (!address) {
@@ -184,7 +202,7 @@ export default function AddressBookPanel({ address }) {
             <span className="ab-btn-label">Add contact</span>
           </button>
         </div>
-        {contacts.length > 0 && (
+        {shownContacts.length > 0 && (
           <div className="ab-meta-row">
             <span className="ab-meta-count">
               {savedCount === 1 ? '1 saved address' : `${savedCount} saved addresses`}
@@ -198,7 +216,7 @@ export default function AddressBookPanel({ address }) {
         )}
       </div>
 
-      {contacts.length === 0 ? (
+      {shownContacts.length === 0 ? (
         <div className="ab-empty" role="note">
           <p>No saved contacts yet.</p>
         </div>
@@ -216,7 +234,9 @@ export default function AddressBookPanel({ address }) {
               getVerdictOn={getVerdictOn}
               networkName={networkName}
               // Spec 068 — badge entries that are the member's own multisig vaults.
-              isVault={contact.addresses.some((a) => isVaultAddress(vaultRefs, a.address, a.chainId))}
+              isVault={contact.addresses.some(
+                (a) => !isOutsideBundle(a.chainId) && isVaultAddress(vaultRefs, a.address, a.chainId),
+              )}
               onEdit={(c) => setEditing({ contact: c })}
               onDeleteContact={deleteContact}
             />

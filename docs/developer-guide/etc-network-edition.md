@@ -43,6 +43,11 @@ comes from `config/bundle.js#otherNetworkRefusal`.
 | Path | Refused in |
 | :-- | :-- |
 | Scanned payment request (`@63`) | `components/fairwins/PayPanel.jsx` |
+| Scanned address in any other field (`@63`, `?chain=63`, `etcm:0x…`) | `lib/addressBook/scanNetwork.js`, said under the field |
+| Wager, pool or funding-pool link `?chain=` | `components/routing/SurfaceRoute.jsx` |
+| Open-challenge link or scanned wager link | `components/fairwins/HomeScreen.jsx`, `components/fairwins/WagerActions.jsx` |
+| Unlock, device-connect or move-funds step opened with the wallet elsewhere | `components/account/LegacyUnlockDialog.jsx`, `components/account/HardwareConnectDialog.jsx`, `components/account/LegacyKeyRecoveryPanel.jsx` |
+| Membership purchase with the wallet moved mid-purchase | `components/ui/PremiumPurchaseModal.jsx` signs with the wallet context's signer |
 | Payment link `?chain=` | `components/fairwins/HomeScreen.jsx` |
 | Any network switch, hence `wallet_addEthereumChain` | `lib/network/useDisclosedSwitchChain.js`, `contexts/WalletContext.jsx#switchNetwork` |
 | Wallet transaction or typed data, and `sendCalls` | `lib/network/bundleSigner.js`, `contexts/WalletContext.jsx` |
@@ -51,8 +56,8 @@ comes from `config/bundle.js#otherNetworkRefusal`.
 | Signed-message document | `components/custody/VerifyMessageForm.jsx` (not adopted; the offline check still runs) |
 
 Records saved for the other network (vault references, address-book addresses) are kept and not
-shown. A personal message signature carries no network and is not refused. Open-challenge and wager
-links carry no network, so the app cannot tell which one they were made on.
+shown. A personal message signature carries no network and is not refused. Links are covered under
+[Links](#links-in-a-single-network-bundle).
 
 ## What the edition offers
 
@@ -122,6 +127,29 @@ ipfs config --json API.HTTPHeaders.Access-Control-Allow-Methods '["POST"]'
 ```
 
 The node API controls the whole node. Do not open its port to a network.
+
+## The address book in a single-network bundle
+
+- Lists, counts, badges, search, pickers, the edit form, name lookups and import conflicts cover
+  only the rows for this network. A contact with no such row is not listed.
+- Saving a contact puts the other rows back as they were. A new row is filed under this network,
+  whatever network the wallet is on.
+- **Delete contact** removes the rows you can see. A contact that also holds rows for the other
+  network keeps them, under the same name, and is no longer listed.
+- An import adds rows for either network. A conflict on a hidden row is not asked about, and the
+  saved row stays.
+- The export file is the whole book, hidden rows included.
+- The screening explainer and the in-progress line describe the lists this build's roster holds
+  (`components/ui/screeningRoster.js`): none on 61, the FairWins guard alone on 63.
+
+## Links in a single-network bundle
+
+A single-network bundle puts `chain=<id>` on the links it makes: a wager's accept link, an
+open-challenge or wager-pool phrase link (`/app?oc=take&code=…`) and a funding-pool link
+(`/fund/…`). A bundle opening a link that names another network refuses it by name, because the
+same id means something else there. A link without `chain=` is read as before: links made earlier,
+links typed by hand, a copied address-bar URL of a pool page, and the four words on their own carry
+no network. The default tenant's links are unchanged.
 
 ## No gateway
 

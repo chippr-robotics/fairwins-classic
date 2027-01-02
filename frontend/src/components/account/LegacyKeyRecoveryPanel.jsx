@@ -22,6 +22,7 @@ import { isAddress } from 'viem'
 import { formatUnits } from '../../lib/evm/units'
 import { useWallet } from '../../hooks/useWalletManagement'
 import { useAddressBook } from '../../hooks/useAddressBook'
+import { recordChainId, otherWalletNetworkRefusal } from '../../config/bundle'
 import { getNetwork } from '../../config/networks'
 import { captureLegacyRecovery } from '../../data/ledger/sources/legacyRecoverySource'
 import AddressInput from '../ui/AddressInput'
@@ -136,6 +137,8 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
 
   const network = useMemo(() => getNetwork(chainId), [chainId])
   const networkName = network?.name || 'this network'
+  // Spec 128: moving funds is refused before a passphrase, balance read or destination is asked for.
+  const walletRefusal = otherWalletNetworkRefusal(chainId)
   const nativeSymbol = network?.nativeCurrency?.symbol || 'the native token'
   const nativeDecimals = network?.nativeCurrency?.decimals ?? 18
 
@@ -273,11 +276,12 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
     if (!active) return
     const notes = `Recovered from legacy ${kindNoun(active.kind)}`
     try {
-      const found = findByAddress(active.address, chainId)
+      const bookChainId = recordChainId(chainId) // spec 128
+      const found = findByAddress(active.address, bookChainId)
       if (found) {
         updateContact(found.contact.id, { nickname: bookName || found.contact.nickname })
       } else {
-        addContact({ nickname: bookName || 'Recovered account', addresses: [{ address: active.address, chainId, notes }] })
+        addContact({ nickname: bookName || 'Recovered account', addresses: [{ address: active.address, chainId: bookChainId, notes }] })
       }
       setBookSaved(true)
     } catch (e) {
@@ -692,7 +696,16 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
         )}
 
         {/* Step 3b — unlock a previously stored key before moving funds. */}
-        {step === 'unlock' && (
+        {(step === 'unlock' || step === 'transfer') && walletRefusal && (
+          <div className="recover-step">
+            <p role="alert" className="lkr-notice lkr-notice--error">{walletRefusal}</p>
+            <div className="recover-step__actions">
+              <button type="button" className="btn" onClick={closeWizard}>Cancel</button>
+            </div>
+          </div>
+        )}
+
+        {step === 'unlock' && !walletRefusal && (
           <div className="recover-step">
             {unlockEntry?.protection === 'passkey' ? (
               <>
@@ -734,7 +747,7 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
         )}
 
         {/* Step 5 — move ALL supported assets to a smart account (optional). */}
-        {step === 'transfer' && (
+        {step === 'transfer' && !walletRefusal && (
           <div className="recover-step">
             <p>
               Move the supported assets held by <code>{shortAddr(active?.address)}</code> to a smart account. Send

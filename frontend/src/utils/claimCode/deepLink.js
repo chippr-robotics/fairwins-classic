@@ -4,10 +4,12 @@
  * the code pre-filled. The code is the sharable secret by design — whoever holds it can take the challenge.
  */
 
+import { bundleNetworkId, withBundleChain } from '../../config/bundle.js'
+
 /** Build the take-a-challenge deep link for a code: `<origin>/app?oc=take&code=<encoded words>`. */
 export function buildTakeChallengeUrl(code) {
   const origin = typeof window !== 'undefined' && window.location ? window.location.origin : ''
-  return `${origin}/app?oc=take&code=${encodeURIComponent(code)}`
+  return withBundleChain(`${origin}/app?oc=take&code=${encodeURIComponent(code)}`)
 }
 
 /** Parse a take-a-challenge deep link's query string → the code, or null if it isn't one. */
@@ -33,6 +35,8 @@ export function stripTakeChallengeParams(search) {
   const params = new URLSearchParams(search || '')
   params.delete('oc')
   params.delete('code')
+  // The network a single-network bundle put on the link (spec 128) goes with the code.
+  if (bundleNetworkId() !== null) params.delete('chain')
   const rest = params.toString()
   return rest ? `?${rest}` : ''
 }

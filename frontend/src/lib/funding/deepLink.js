@@ -9,6 +9,8 @@
  * created in Spanish still opens for an English reader (the identity is the index tuple).
  */
 
+import { withBundleChain } from '../../config/bundle'
+
 export const FUNDING_ROUTE_PREFIX = '/fund/'
 
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/
@@ -19,7 +21,7 @@ export function buildFundingPoolUrl({ phrase, address, origin } = {}) {
   const words = typeof phrase === 'string' ? phrase.trim().split(/\s+/).filter(Boolean) : []
   const slug = words.length === 4 ? words.map((w) => encodeURIComponent(w)).join('-') : address
   if (!slug) throw new Error('buildFundingPoolUrl: need a four-word phrase or an address')
-  return `${base}${FUNDING_ROUTE_PREFIX}${slug}`
+  return withBundleChain(`${base}${FUNDING_ROUTE_PREFIX}${slug}`)
 }
 
 /**
