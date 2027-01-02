@@ -572,7 +572,7 @@ function WalletPage() {
                           panel renders for wallet sessions (regain passkey
                           access using a linked wallet). Each self-gates. */}
                       <ControllersPanel />
-                      <RecoverAccountPanel />
+                      {isSurfaceOffered('passkey-recovery') && <RecoverAccountPanel />}
                       {/* Recover an account from a legacy private key or word
                           list, store it encrypted on-device, and move its funds
                           to a smart account. Self-gates to connected sessions. */}

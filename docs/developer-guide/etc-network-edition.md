@@ -66,6 +66,13 @@ The signing checks read the payload, not an argument beside it. Typed data with 
 one written as a string (viem leaves it out of the hashed domain), is refused, and so is a
 transaction a device would sign with no chain id: each would be valid on any network.
 
+Passkey recovery and the bundle's own address:
+
+| What | Where |
+| :-- | :-- |
+| "Recover a passkey account", its search result and the "Lost your passkey?" link are absent on 61 and 63. Neither network has a bundler, so the member would pay a fee to add a passkey that cannot send. Recovery of an old key or word list stays. | `passkey-recovery` in `config/surfaceAvailability.js` |
+| If a bundle's network gains a bundler, the host that recovery tells the member to open is the one that served the page. A node serves the bundle from its own address, not the manifest's `appUrl`. | `servedHost` in `config/bundle.js`, read by `components/account/RecoverAccountPanel.jsx` |
+
 Records saved for the other network (vault references, address-book addresses) are kept and not
 shown. "Remove from Protect" removes only this network's reference. A vault creation record names no
 network and replays to the same address in either bundle, but a vault known only on the other network

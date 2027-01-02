@@ -25,6 +25,7 @@ const DESTINATION_SURFACES = Object.freeze({
   ),
   'home-request-pool': 'funding-pools',
   backup: 'backup',
+  'recover-account': 'passkey-recovery',
   'guttertoken-key': 'assistant-byok',
   // The Settings card of Predict's market categories (spec 128).
   markets: 'predict',

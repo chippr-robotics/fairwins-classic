@@ -70,6 +70,7 @@ function ConnectModalDialog() {
   const [makesKey] = useState(passkeyMakesKey)
   // Spec 128: where no network of the build can create an account, only sign-in is offered.
   const canCreate = isSurfaceOffered('passkey-signup')
+  const canRecover = isSurfaceOffered('passkey-recovery')
 
   // "Back to where this opened" — the methods list normally, the unlock chooser
   // for a returning member (who would otherwise be dropped a step BACKWARDS
@@ -327,20 +328,24 @@ function ConnectModalDialog() {
                 </>
               )}
             </div>
-            <div className="connect-modal__footer">
-              {linkOutAllowed('venue') && (
-                <p>
-                  New to Web3 wallets?{' '}
-                  <a href="https://ethereum.org/en/wallets/" target="_blank" rel="noopener noreferrer">
-                    Learn more
-                  </a>
-                </p>
-              )}
-              <p>
-                Lost your passkey?{' '}
-                <a href="/wallet?tab=security">Recover with a linked wallet</a>
-              </p>
-            </div>
+            {(canRecover || linkOutAllowed('venue')) && (
+              <div className="connect-modal__footer">
+                {linkOutAllowed('venue') && (
+                  <p>
+                    New to Web3 wallets?{' '}
+                    <a href="https://ethereum.org/en/wallets/" target="_blank" rel="noopener noreferrer">
+                      Learn more
+                    </a>
+                  </p>
+                )}
+                {canRecover && (
+                  <p>
+                    Lost your passkey?{' '}
+                    <a href="/wallet?tab=security">Recover with a linked wallet</a>
+                  </p>
+                )}
+              </div>
+            )}
           </>
         )}
 

@@ -66,6 +66,7 @@ describe('classic on Mordor (63), no gateway', () => {
       // No node serves this copy: it reads a stated RPC URL. See "a copy that a node serves".
       'node-console': NETWORK,
       'passkey-signup': NETWORK,
+      'passkey-recovery': NETWORK,
     })
   })
 })
@@ -103,6 +104,7 @@ describe('classic on Ethereum Classic (61), no gateway', () => {
       // No node serves this copy: it reads a stated RPC URL. See "a copy that a node serves".
       'node-console': NETWORK,
       'passkey-signup': NETWORK,
+      'passkey-recovery': NETWORK,
     })
   })
 
