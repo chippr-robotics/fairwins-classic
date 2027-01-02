@@ -56,6 +56,7 @@ import { getAddress } from '../evm/address'
 import { primaryTypeOf } from '../evm/typedData'
 import { getPublicClient } from '../chains/publicClient'
 import { providerLike, waitForReceipt } from '../chains/ethersCompat'
+import { changedField } from '../chains/pinnedFields'
 import { HardwareWalletError, HW_ERROR_CODES } from './errors'
 
 const toBytes = (message) => (typeof message === 'string' ? new TextEncoder().encode(message) : message)
@@ -173,7 +174,9 @@ export class HardwareSigner {
       refuse('HardwareSigner takes a { chainId, client } binding, not a provider.')
     }
     const { chainId = null, client = null } = binding && typeof binding === 'object' ? binding : {}
-    this.chainId = chainId == null ? null : Number(chainId)
+    // A caller may hand over a client alone; its chain is then the one this signer is for.
+    const bound = chainId ?? client?.chain?.id ?? null
+    this.chainId = bound == null ? null : Number(bound)
     this.client = client ?? (this.chainId == null ? null : getPublicClient(this.chainId))
     this.chain = this.client?.chain ?? (this.chainId == null ? null : { id: this.chainId })
     // The ethers-`Provider`-shaped view every other converted rail hands its callers, so
@@ -230,6 +233,14 @@ export class HardwareSigner {
       throw new HardwareWalletError(HW_ERROR_CODES.UNKNOWN, 'This transaction is not from the connected hardware account.')
     }
     const tx = toViemTransaction(fields)
+    // A bound signer signs for its own chain only, and this is asked before the device is. viem's
+    // `prepareTransactionRequest` copies the `chainId` of a node's `eth_fillTransaction` answer over
+    // the one asked for without comparing them, so a prepared request can name another chain.
+    if (this.chainId != null && tx.chainId !== this.chainId) {
+      refuse(
+        `This device account is signing on chain ${this.chainId}, but the transaction was prepared for ${fields.chainId == null ? 'no named chain' : `chain ${fields.chainId}`}, so nothing has been signed. Check the RPC endpoint for chain ${this.chainId} in Network settings, then try again.`,
+      )
+    }
     const unsignedSerialized = serializeTransaction(tx)
 
     // Trezor signs from structured fields; Ledger from the unsigned serialization. Build both once.
@@ -273,9 +284,9 @@ export class HardwareSigner {
     if (!this.client) {
       refuse('This hardware session is not bound to a network, so nothing has been sent.')
     }
-    const request = await this.client.prepareTransactionRequest({
-      account: this.address,
-      chain: this.chain,
+    const asked = {
+      // Named here so viem has nothing to ask the node for when the caller pinned the rest.
+      ...(this.chainId != null ? { chainId: this.chainId } : {}),
       to: tx.to,
       ...(tx.data !== undefined ? { data: tx.data } : {}),
       ...(tx.value !== undefined ? { value: BigInt(tx.value) } : {}),
@@ -285,7 +296,16 @@ export class HardwareSigner {
       ...(tx.maxFeePerGas != null ? { maxFeePerGas: BigInt(tx.maxFeePerGas) } : {}),
       ...(tx.maxPriorityFeePerGas != null ? { maxPriorityFeePerGas: BigInt(tx.maxPriorityFeePerGas) } : {}),
       ...(tx.gasPrice != null ? { gasPrice: BigInt(tx.gasPrice) } : {}),
-    })
+    }
+    const request = await this.client.prepareTransactionRequest({ ...asked, account: this.address, chain: this.chain })
+    // Compared as `signTransaction` will serialize it, and before the device is asked. A direct
+    // `signTransaction` call has nothing to compare with: there, the request is what was asked.
+    const changed = changedField(asked, toViemTransaction(request))
+    if (changed) {
+      refuse(
+        `The network connection changed the ${changed} of this transaction on chain ${this.chainId ?? this.chain?.id}, so nothing has been signed. Check the RPC endpoint for that chain in Network settings, then try again.`,
+      )
+    }
     const serialized = await this.signTransaction({ ...request, from: undefined })
     const hash = await this.client.sendRawTransaction({ serializedTransaction: serialized })
     // Spec 111: a vendor that keeps its own signing log (Sigil's disk usage log) is told which
