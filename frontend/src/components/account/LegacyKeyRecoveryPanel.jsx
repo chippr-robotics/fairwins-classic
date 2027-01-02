@@ -395,14 +395,15 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
   )
 
   // Tokens present but no native to pay gas ⇒ nothing can be moved from here.
-  const noNativeForGas = Boolean(quote && !quote.hasNative && quote.holdings.length > 0)
+  // `hasNative` is null when the coin could not be read, which is not the same as having none.
+  const noNativeForGas = Boolean(quote && quote.hasNative === false && quote.holdings.length > 0)
+  const unreadSymbols = quote ? quote.unread.map((a) => a.symbol) : []
 
   // Assets no fee could be worked out for. They are named, because the total leaves them out.
-  const noFee = quote?.hasNative ? quote.holdings.filter((h) => h.feeLimit == null) : []
+  const noFee = quote && !noNativeForGas ? quote.holdings.filter((h) => h.feeLimit == null) : []
   const noFeeSymbols = noFee.map((h) => h.asset.symbol)
-  // Coin cannot refuse a transfer, so when it is on the list the network's answer is the cause.
   const noFeeReason = noFee.some((h) => h.asset.kind === 'native')
-    ? 'The network did not give a usable answer.'
+    ? 'The destination may not accept the transfer, or the network did not give a usable answer.'
     : 'The token may be refusing the transfer, or the network did not answer.'
   const nothingHasAFee = Boolean(quote) && noFeeSymbols.length === quote.holdings.length
 
@@ -803,9 +804,10 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
 
             {quote && (
               <div className="lkr-quote" role="status">
-                {quote.holdings.length === 0 ? (
+                {quote.holdings.length === 0 && unreadSymbols.length === 0 && (
                   <p className="lkr-quote__empty">No supported-asset balances found on {networkName} for this account.</p>
-                ) : (
+                )}
+                {quote.holdings.length > 0 && (
                   <>
                     {quote.holdings.map((h) => (
                       <div key={h.asset.id || h.asset.symbol}>
@@ -813,7 +815,7 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
                         <strong>{formatUnits(h.balance, h.asset.decimals ?? 18)}</strong>
                       </div>
                     ))}
-                    {quote.hasNative && !nothingHasAFee && (
+                    {!noNativeForGas && !nothingHasAFee && (
                       <>
                         <div className="lkr-quote__fee">
                           <span>Estimated network fee</span>
@@ -823,6 +825,12 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
                           <span>Network fee limit</span>
                           <strong>{formatUnits(quote.networkFeeLimit, nativeDecimals)} {nativeSymbol}</strong>
                         </div>
+                        {quote.hasL1DataFee && (
+                          <p className="recover-step__meta-line">
+                            On this network part of the fee is set when the transaction is included, so the final fee
+                            can be higher than this limit.
+                          </p>
+                        )}
                       </>
                     )}
                     {noFeeSymbols.length > 0 && (
@@ -832,6 +840,12 @@ function LegacyKeyRecoveryPanel({ deps = {}, defaultOpen = false }) {
                       </p>
                     )}
                   </>
+                )}
+                {unreadSymbols.length > 0 && (
+                  <p className="lkr-notice lkr-notice--warn">
+                    {unreadSymbols.join(', ')} could not be read, so {unreadSymbols.length === 1 ? 'it' : 'they'} will
+                    not be moved. Check balances again.
+                  </p>
                 )}
                 {noNativeForGas && (
                   <p className="lkr-quote__empty">

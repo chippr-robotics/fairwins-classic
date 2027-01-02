@@ -58,6 +58,7 @@ vi.mock('../../config/assetTaxonomy', () => ({
  *   the last entry stands for every read after it (this is how a fee that RISES mid-sweep is
  *   modelled, and the sweep reads the fee once per leg)
  * @param {boolean} [opts.legacyFees] - price in `gasPrice` only, as ETC/Mordor do
+ * @param {string} [opts.destinationCode] - the destination's code; with none, sending it coin is not estimated
  * @param {bigint} [opts.estimateGas] - what `eth_estimateGas` answers
  * @param {bigint} [opts.gasUsed] - gas each mined transfer burns, debited from the coin balance
  * @param {string} [opts.failToken] - a token whose transfer cannot even be estimated (pre-broadcast)
@@ -69,6 +70,7 @@ function makeNode(balances, opts = {}) {
   const {
     prices = [GAS], legacyFees = false, estimateGas = 21000n, gasUsed = 0n,
     failToken = null, failBroadcast = null, frozenBalance = null,
+    destinationCode = '0x',
   } = opts
   const sent = []
   const receipts = new Map()
@@ -84,6 +86,8 @@ function makeNode(balances, opts = {}) {
         return '0x64'
       case 'eth_getBalance':
         return hex(frozenBalance ?? balances.native ?? 0n)
+      case 'eth_getCode':
+        return destinationCode
       case 'eth_getTransactionCount':
         return '0x7'
       case 'eth_gasPrice':
@@ -190,7 +194,7 @@ describe('supportedAssetsForChain', () => {
 
 describe('quoteAllAssets', () => {
   it('lists non-zero balances, ERC-20s first then native, and reserves gas', async () => {
-    const q = await quote(makeNode({ native: 10n ** 17n, [USDC]: 5_000_000n }))
+    const q = await quote(makeNode({ native: 10n ** 17n, [USDC]: 5_000_000n }), { to: TO })
     expect(q.from).toBe(LEGACY_ADDR)
     expect(q.holdings.map((h) => h.asset.symbol)).toEqual(['USDC', 'ETH']) // DAI zero → excluded
     expect(q.hasNative).toBe(true)
@@ -205,7 +209,7 @@ describe('quoteAllAssets', () => {
 
   it('sizes the native reserve + gas limit from a gas estimate to the destination', async () => {
     // A smart-account recipient needs more than 21k; estimate to `to` and buffer 20%.
-    const node = makeNode({ native: 10n ** 18n }, { estimateGas: 90_000n })
+    const node = makeNode({ native: 10n ** 18n }, { estimateGas: 90_000n, destinationCode: '0x6001' })
     const q = await quote(node, { to: TO })
     expect(q.nativeGasLimit).toBe((90_000n * 12n) / 10n) // 108000
     expect(q.nativeGasReserve).toBe(((90_000n * 12n) / 10n) * GAS)
