@@ -440,9 +440,9 @@ describe('a recovered account while the wallet is on Mordor', () => {
   })
 
   it('is not swept or quoted', async () => {
-    const { sweepAllAssets, quoteAllAssets, sweepNativeToSmartAccount, quoteNativeSweep } = await legacy()
+    const { sweepAllAssets, quoteAllAssets } = await legacy()
     const args = { kind: 'privateKey', secret, to: TO, chainId: 63 }
-    for (const ask of [sweepAllAssets, quoteAllAssets, sweepNativeToSmartAccount, quoteNativeSweep]) {
+    for (const ask of [sweepAllAssets, quoteAllAssets]) {
       await expect(ask(args)).rejects.toThrow(refused('This transfer'))
     }
   })

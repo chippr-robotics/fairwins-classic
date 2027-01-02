@@ -13,8 +13,6 @@ import {
   encryptLegacySecret,
   decryptLegacySecret,
   legacyKeyVault,
-  quoteNativeSweep,
-  sweepNativeToSmartAccount,
   addressFromSecret,
   signerForSecret,
 } from '../../lib/recovery/legacyKeys'
@@ -186,39 +184,8 @@ function makeNode({ balance = 0n, gasPrice = 2_000_000_000n, chainId = 1, nonce 
   }
 }
 
-describe('native sweep', () => {
-  const to = '0x' + 'c'.repeat(40)
-  const GAS = 2_000_000_000n
-
-  it('quotes sendable = balance minus a padded gas reserve', async () => {
-    const { client } = makeNode({ balance: 10n ** 17n }) // 0.1 ETH
-    const q = await quoteNativeSweep({ kind: 'privateKey', secret: PK, client })
-    expect(q.from).toBe(EXPECTED_ADDR)
-    // reserve = 21000 * 2gwei * 1.2
-    const expectedReserve = (21000n * GAS * 12n) / 10n
-    expect(q.gasReserve).toBe(expectedReserve)
-    expect(q.sendable).toBe(10n ** 17n - expectedReserve)
-  })
-
-  it('reports zero sendable when the balance cannot cover the fee', async () => {
-    const { client } = makeNode({ balance: 1000n })
-    const q = await quoteNativeSweep({ kind: 'privateKey', secret: PK, client })
-    expect(q.sendable).toBe(0n)
-  })
-
-  it('sweep refuses an invalid destination', async () => {
-    await expect(
-      sweepNativeToSmartAccount({ kind: 'privateKey', secret: PK, to: 'nope', client: makeNode({ balance: 10n ** 18n }).client })
-    ).rejects.toThrow(/valid destination/i)
-  })
-
-  it('sweep refuses when there is nothing to move after fees', async () => {
-    await expect(
-      sweepNativeToSmartAccount({ kind: 'privateKey', secret: PK, to, client: makeNode({ balance: 1n }).client })
-    ).rejects.toThrow(/nothing to transfer/i)
-  })
-
-  it('addressFromSecret derives the same address for key and phrase', () => {
+describe('addressFromSecret', () => {
+  it('derives the same address for key and phrase', () => {
     expect(addressFromSecret({ kind: 'privateKey', secret: PK })).toBe(EXPECTED_ADDR)
     expect(addressFromSecret({ kind: 'mnemonic', secret: MNEMONIC })).toBe(EXPECTED_ADDR)
   })

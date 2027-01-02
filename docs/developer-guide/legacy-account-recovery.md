@@ -38,8 +38,29 @@ gateway — that composes existing subsystems.
   limit shown for it, or when the node's gas estimate is above the ceiling for that kind of transfer.
   A refused price is not carried to the next leg. The quote stands for one account, one destination
   and one network; changing any of them withdraws it. Not covered: a node that overstates the fee
-  when the quote is read (the member sees the figure and can decline), and the separate data fee on
-  Optimism and Base, which is outside the gas price.
+  when the quote is read (the member sees the figure and can decline).
+- **An unread balance is not a zero.** An asset whose balance could not be read is listed in the
+  quote's `unread`, named in the panel, and not sent. `hasNative` is `null` when the coin is one of
+  them, so the panel does not say the account has none. The sweep reads balances again: an asset that
+  cannot be read then is a `failed` outcome, and the other assets still move. So "Funds moved" never
+  appears over an asset nobody could read.
+- **The gas for sending coin is known or it is not sent.** An address with no code takes 21,000. A
+  contract (a deployed passkey account is one) needs the network's estimate. If the estimate or the
+  code read fails, the coin has no fee and stays. Arbitrum always needs the estimate, because its gas
+  includes the cost of posting to Ethereum. The limit that is signed is 20% above either figure.
+- **Optimism and Base charge a second fee**, for posting the transaction to Ethereum. It is taken
+  from the account's coin on top of gas times price, and no field of the transaction limits it. Each
+  asset's `fee` and `feeLimit` include it, and the coin transfer leaves it behind. It is read with
+  viem's `estimateL1Fee`, which asks the chain's `GasPriceOracle` contract, and half as much again is
+  set aside, which covers three Ethereum blocks of base-fee rise. It is read again before each
+  transfer and held to the limit that was shown. The limit bounds what is signed, not what is charged:
+  this fee is set when the transaction is included, so the final fee can be higher. The quote's
+  `hasL1DataFee` is true on these chains, and the panel then says so under the limit. If it cannot be read, that asset has no fee and is
+  not sent. The chains are named in `OP_STACK_CHAINS` in `legacyKeys.js`, because `NETWORKS` has no
+  field for this; a new chain of this kind has to be added there. **This has been tested only against
+  a fake node, never a live Optimism or Base node.** The separate operator fee those chains can also
+  switch on is not read; if one is charged, the network can refuse the coin transfer, or the
+  transfer can wait without confirming.
 - **Recovered accounts are first-class.** Saving to the address book uses `useAddressBook()`
   (`findByAddress` → `addContact`/`updateContact`) so the account is usable on every picker. The
   encrypted records ride the spec-032 backup via the `legacyRecoveredKeys` synced object (not
