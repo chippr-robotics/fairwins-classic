@@ -33,6 +33,8 @@ import { SAFE_ABI } from '../../abis/Safe'
 import { computeSafeTxHash } from '../custody/vaultTransaction'
 import { buildActiveAccountSafeTx } from '../custody/submitAsActiveAccount'
 import { emitProposal } from '../custody/proposalHub'
+import { namedNetworkRefusal } from '../../config/bundle'
+import { signedNetworkRefusal } from '../network/bundleSigner'
 
 const SAFE_ABI_PARSED = normalizeAbi(SAFE_ABI)
 
@@ -112,6 +114,10 @@ export function createSafeProposingSigner({
     signTypedData: refuseKeyless,
 
     async sendTransaction(tx = {}) {
+      // Spec 128: the owner's signer sees only the publish and the approval, never the network this
+      // call names nor the one the Safe hash is made for. Both are asked before anything is read.
+      const refusal = namedNetworkRefusal(tx.chainId, 'This proposal') ?? signedNetworkRefusal(chainId)
+      if (refusal) throw new Error(refusal)
       if (!hubAddress) {
         throw new Error('Safe proposals are not configured on this network, so nothing was proposed.')
       }
