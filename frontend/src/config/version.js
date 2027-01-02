@@ -15,9 +15,12 @@
 const UNRELEASED_PREFIX = 'unreleased+'
 const UNKNOWN = 'unknown'
 
-/** Vite inlines these at build time; both are absent in dev and in any un-passed build arg. */
-function raw(key) {
-  const value = import.meta.env?.[key]
+/**
+ * Vite inlines these at build time; both are absent in dev and in any un-passed build arg.
+ * Each is read statically at its call site: indexing the env object by a variable would make
+ * Vite publish every VITE_ variable in the build environment (B-086).
+ */
+function trimmed(value) {
   return typeof value === 'string' ? value.trim() : ''
 }
 
@@ -27,7 +30,7 @@ const RC_RE = /^v\d+\.\d+\.\d+-rc\.\d+$/
 
 /** The build's commit SHA, shortened for display. Empty when unavailable. */
 export function gitSha({ short = true } = {}) {
-  const sha = raw('VITE_GIT_SHA')
+  const sha = trimmed(import.meta.env?.VITE_GIT_SHA)
   if (!sha) return ''
   return short ? sha.slice(0, 7) : sha
 }
@@ -37,13 +40,13 @@ export function gitSha({ short = true } = {}) {
  * presents a version or discloses an unreleased build.
  */
 export function isReleased() {
-  const v = raw('VITE_APP_VERSION')
+  const v = trimmed(import.meta.env?.VITE_APP_VERSION)
   return RELEASE_RE.test(v) || RC_RE.test(v)
 }
 
 /** True specifically for a release candidate (a staging build). */
 export function isReleaseCandidate() {
-  return RC_RE.test(raw('VITE_APP_VERSION'))
+  return RC_RE.test(trimmed(import.meta.env?.VITE_APP_VERSION))
 }
 
 /**
@@ -55,7 +58,7 @@ export function isReleaseCandidate() {
  *   unreleased        anything else with no SHA either
  */
 export function appVersion() {
-  const v = raw('VITE_APP_VERSION')
+  const v = trimmed(import.meta.env?.VITE_APP_VERSION)
   if (RELEASE_RE.test(v) || RC_RE.test(v)) return v
 
   // Deliberately ignores whatever `v` actually contained. A build arg carrying something that is

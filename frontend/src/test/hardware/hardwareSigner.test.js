@@ -246,8 +246,9 @@ describe('transaction serialization parity with ethers', () => {
  * signed envelope off the wire rather than an object the test handed in.
  */
 describe('sendTransaction', () => {
-  function makeNode({ chainId = 137, nonce = 7, baseFee = 1_000_000_000n } = {}) {
+  function makeNode({ chainId = 137, nonce = 7, baseFee = 1_000_000_000n, fill = null } = {}) {
     const sent = []
+    const fillRequests = []
     const hex = (v) => `0x${BigInt(v).toString(16)}`
     const request = async ({ method, params }) => {
       switch (method) {
@@ -270,6 +271,21 @@ describe('sendTransaction', () => {
           sent.push(params[0])
           return keccak256(params[0])
         }
+        case 'eth_fillTransaction': {
+          // Only a node given a `fill` has the method: the request it was sent, with `fill` over it.
+          if (fill) {
+            fillRequests.push(params[0])
+            const { data, ...asked } = params[0]
+            return {
+              raw: '0x',
+              tx: {
+                type: '0x2', chainId: hex(chainId), nonce: hex(nonce), gas: '0x5208', maxFeePerGas: hex(baseFee),
+                maxPriorityFeePerGas: '0x1', input: data ?? '0x', ...asked, ...fill,
+              },
+            }
+          }
+        }
+        // falls through
         default:
           throw Object.assign(new Error(`the method ${method} does not exist`), { code: -32601 })
       }
@@ -278,7 +294,7 @@ describe('sendTransaction', () => {
       chain: { id: chainId, name: `chain-${chainId}`, nativeCurrency: { name: 'X', symbol: 'X', decimals: 18 }, rpcUrls: { default: { http: ['http://node'] } } },
       transport: custom({ request }, { retryCount: 0 }),
     })
-    return { client, sent }
+    return { client, sent, fillRequests }
   }
 
   it('populates the nonce and fees from the bound chain, then broadcasts what the device signed', async () => {
@@ -331,6 +347,122 @@ describe('sendTransaction', () => {
     const { client } = makeNode({ chainId: 61 })
     const signer = new HardwareSigner(sessionFor(wallet), { path: PATH, address: wallet.address }, { chainId: 61, client })
     await expect(signer.provider.getNetwork()).resolves.toMatchObject({ chainId: 61n })
+  })
+
+  /*
+   * viem copies the `chainId` of an `eth_fillTransaction` answer into the prepared request without
+   * comparing it to the chain asked for. What the DEVICE was handed is the assertion: a signature
+   * that was never broadcast here is still one the node's operator could replay elsewhere.
+   */
+  describe('the chain in a node’s fill answer', () => {
+    const chainsHanded = (session) =>
+      session.signTransaction.mock.calls.map(([, unsigned]) => parseTransaction(unsigned).chainId ?? null)
+    const bound = (node, chainId = 137) => {
+      const wallet = new Wallet(PK_A)
+      const session = sessionFor(wallet)
+      const signer = new HardwareSigner(session, { path: PATH, address: wallet.address }, { chainId, client: node.client })
+      return { session, signer }
+    }
+
+    it('signs on the bound chain when the node fills honestly', async () => {
+      const node = makeNode({ fill: {} })
+      const { session, signer } = bound(node)
+      await signer.sendTransaction({ to: TO, value: 5n })
+      expect(node.fillRequests).toHaveLength(1)
+      expect(chainsHanded(session)).toEqual([137])
+      expect(parseTransaction(node.sent[0]).chainId).toBe(137)
+    })
+
+    it('refuses another chain before the device is asked, and says so', async () => {
+      const node = makeNode({ fill: { chainId: '0x1' } })
+      const { session, signer } = bound(node)
+      const error = await signer.sendTransaction({ to: TO, value: 5n }).catch((e) => e)
+      expect(node.fillRequests).toHaveLength(1)
+      expect(chainsHanded(session)).toEqual([])
+      expect(node.sent).toEqual([])
+      expect(error).toBeInstanceOf(HardwareWalletError)
+      expect(error.message).toMatch(/signing on chain 137, .*chain 1\b.*nothing has been signed/i)
+    })
+
+    it('handed a client alone, is bound to that client’s chain', async () => {
+      const node = makeNode({ fill: { chainId: '0x1' } })
+      const wallet = new Wallet(PK_A)
+      const session = sessionFor(wallet)
+      const signer = new HardwareSigner(session, { path: PATH, address: wallet.address }, { client: node.client })
+      expect(signer.chainId).toBe(137)
+      await expect(signer.sendTransaction({ to: TO, value: 5n })).rejects.toThrow(/signing on chain 137/)
+      expect(chainsHanded(session)).toEqual([])
+      expect(node.sent).toEqual([])
+    })
+
+    // viem refuses chain id 0 by itself, in words that do not say nothing was signed.
+    it('refuses a legacy fill with chain id 0 in the same words', async () => {
+      const node = makeNode({ fill: { type: '0x0', chainId: '0x0', gasPrice: '0x64' } })
+      const { session, signer } = bound(node)
+      const error = await signer.sendTransaction({ to: TO, value: 5n }).catch((e) => e)
+      expect(chainsHanded(session)).toEqual([])
+      expect(error.message).toMatch(/nothing has been signed/i)
+    })
+
+    it('holds a bound signer’s direct signTransaction to the same chain', async () => {
+      const { session, signer } = bound(makeNode({ chainId: 61 }), 61)
+      const legacy = { to: TO, value: 1n, nonce: 0, gasLimit: 21000n, gasPrice: 1n, type: 0 }
+      await expect(signer.signTransaction({ ...legacy, chainId: 137 })).rejects.toThrow(/nothing has been signed/i)
+      await expect(signer.signTransaction(legacy), 'no chain named').rejects.toThrow(/nothing has been signed/i)
+      expect(chainsHanded(session)).toEqual([])
+      await signer.signTransaction({ ...legacy, chainId: 61 })
+      expect(chainsHanded(session)).toEqual([61])
+    })
+
+    it('refuses before the device is asked when the fill reprices a pinned gasPrice as type 2', async () => {
+      const node = makeNode({ fill: { type: '0x2', maxFeePerGas: '0xe8d4a51000' } })
+      const { session, signer } = bound(node)
+      const error = await signer.sendTransaction({ to: TO, value: 5n, nonce: 41, gasPrice: 99n }).catch((e) => e)
+      expect(node.fillRequests).toHaveLength(1)
+      expect(session.signTransaction.mock.calls.map(([, unsigned]) => parseTransaction(unsigned))).toEqual([])
+      expect(error).toBeInstanceOf(HardwareWalletError)
+      expect(error.message).toMatch(/changed the gas price .*chain 137.*nothing has been signed.*RPC endpoint/i)
+    })
+
+    it.each([
+      ['gas limit', { nonce: 41, gasLimit: 30000n }, { nonce: '0x29', gas: '0x989680' }],
+      ['maximum fee', { nonce: 41, maxFeePerGas: 99n }, { nonce: '0x29', maxFeePerGas: '0xe8d4a51000' }],
+      ['priority fee', { nonce: 41, maxPriorityFeePerGas: 3n }, { nonce: '0x29', maxPriorityFeePerGas: '0x63' }],
+    ])('refuses when a fee payer fill replaces the pinned %s', async (name, pins, fill) => {
+      const node = makeNode({ fill: { ...fill, feePayerSignature: { r: '0x1', s: '0x1', yParity: 0 } } })
+      const { session, signer } = bound(node)
+      const error = await signer.sendTransaction({ to: TO, value: 5n, ...pins }).catch((e) => e)
+      expect(node.fillRequests).toHaveLength(1)
+      expect(session.signTransaction.mock.calls.map(([, unsigned]) => parseTransaction(unsigned))).toEqual([])
+      expect(error.message).toMatch(new RegExp(`changed the ${name} .*nothing has been signed`, 'i'))
+    })
+
+    it('hands the device the pinned values when the fill is honest', async () => {
+      const node = makeNode({ fill: { gasPrice: '0x63' } })
+      const { session, signer } = bound(node)
+      await signer.sendTransaction({ to: TO, value: 5n, data: '0xabcd', nonce: 41, maxFeePerGas: 99n, maxPriorityFeePerGas: 3n })
+      expect(node.fillRequests).toHaveLength(1)
+      expect(parseTransaction(session.signTransaction.mock.calls[0][1])).toMatchObject({
+        chainId: 137, to: TO.toLowerCase(), value: 5n, data: '0xabcd', nonce: 41, maxFeePerGas: 99n, maxPriorityFeePerGas: 3n,
+      })
+    })
+
+    it('does not ask the node to fill when every field is pinned', async () => {
+      const node = makeNode({ fill: {} })
+      const { session, signer } = bound(node)
+      await signer.sendTransaction({ to: TO, value: 5n, nonce: 41, gasLimit: 30000n, gasPrice: 99n })
+      expect(node.fillRequests).toHaveLength(0)
+      expect(parseTransaction(session.signTransaction.mock.calls[0][1])).toMatchObject({ type: 'legacy', chainId: 137, nonce: 41, gas: 30000n, gasPrice: 99n })
+    })
+
+    it('leaves an UNBOUND signer signing for whichever chain the request names', async () => {
+      const wallet = new Wallet(PK_A)
+      const session = sessionFor(wallet)
+      const signer = new HardwareSigner(session, { path: PATH, address: wallet.address })
+      await signer.signTransaction({ ...txRequest, chainId: 1 })
+      await signer.signTransaction({ ...txRequest, chainId: 61 })
+      expect(chainsHanded(session)).toEqual([1, 61])
+    })
   })
 })
 

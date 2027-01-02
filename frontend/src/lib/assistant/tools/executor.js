@@ -53,8 +53,8 @@ export const ROUTE_PATHS = Object.freeze({
 })
 
 /**
- * Defaults for path parameters the model left out of a POLYMARKET read. Polygon is where Predict
- * lives (spec 057). Every other tool defaults to the build's network (spec 128).
+ * Defaults for path parameters the model left out of a POLYMARKET read: Polygon is where Predict
+ * lives (spec 057). Every other read defaults `chainId` to the build's network.
  */
 export const PATH_PARAM_DEFAULTS = Object.freeze({ chainId: 137 })
 

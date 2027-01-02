@@ -38,6 +38,7 @@ vi.mock('../lib/chains/readContract', async (importOriginal) => {
 
 import { buildMembershipPurchaseCalls, checkApprovalNeededForAddress, getRoleHash } from '../utils/blockchainService'
 import { ethers } from 'ethers'
+import { NETWORKS, membershipChainId } from '../config/networks'
 
 const MM_ADDR = '0x00c3ef4e02Ef00Ad6eE955dF5022A22F6ea73dae'
 const TOKEN_ADDR = '0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174'
@@ -137,6 +138,13 @@ describe('buildMembershipPurchaseCalls (passkey batch)', () => {
     await expect(
       buildMembershipPurchaseCalls(makeProvider(), ACCOUNT, ROLE, 1, 'purchase', null),
     ).rejects.toThrow(/no membership contract/i)
+  })
+
+  it('names the membership network when the contract has no code on the chain', async () => {
+    const provider = { ...makeProvider(), getCode: async () => '0x' }
+    await expect(
+      buildMembershipPurchaseCalls(provider, ACCOUNT, ROLE, 1, 'purchase', null),
+    ).rejects.toThrow(`Please switch to ${NETWORKS[membershipChainId()].name} and try again.`)
   })
 
   it('throws on a missing provider or account', async () => {

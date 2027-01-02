@@ -22,12 +22,7 @@ import { WAGER_REGISTRY_ABI } from '../abis/WagerRegistry'
 import { MEMBERSHIP_MANAGER_ABI } from '../abis/MembershipManager'
 import { readTermsReference } from './termsReference'
 
-/**
- * The name of the network membership lives on in THIS build (spec 071: one home per cohort;
- * spec 128: the home is the tenant's own). Used where a member is told which network to switch
- * to. These messages said "Polygon", which is the wrong instruction in a testnet build and in
- * any edition whose home is another network.
- */
+/** The network membership lives on in this build, for telling a member where to switch. */
 function membershipNetworkName() {
   return getNetwork(membershipChainId())?.name || 'the membership network'
 }

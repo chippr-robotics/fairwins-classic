@@ -1513,7 +1513,10 @@ at specs/128-etc-network-edition/plan.md
   credential.
   (5) **`VITE_` variables cannot be secured by moving them** — they compile into the client bundle
   and are public once shipped. `check:env-hygiene` reports them as a NOTE, not a failure: the fix is
-  a scoped, publicly-safe credential, not a hiding place.
+  a scoped, publicly-safe credential, not a hiding place. **Never read `import.meta.env` by a computed
+  key or as a whole object** (backlog B-086): Vite then inlines every `VITE_` variable present at build,
+  read by the app or not, so write `import.meta.env.VITE_NAME` literally (gated by
+  `frontend/src/test/build/importMetaEnvStatic.test.js` and the Frontend Build job's canary).
   (6) **The workstation identity is declared Terraform** (`chippr-tf-modules//modules/ops-workstation`,
   SHA-pinned): **no service-account key file, ever** — operators impersonate, so revocation is one
   list entry and every access is attributed to a named human. `serviceAccountTokenCreator` is granted

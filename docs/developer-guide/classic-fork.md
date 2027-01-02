@@ -59,6 +59,11 @@ git push origin --tags                        # the version gate reads release t
 Then open a pull request from `staging` into `main`, with a conventional title (the
 `Change classification` check reads it), and merge it with a merge commit.
 
+When the two branches conflict, do not resolve on `staging`. Branch from `main`, merge the
+platform's `staging` commit into that branch, resolve there and open the pull request from it.
+Where both sides carry the same change, take the platform's text and keep only what this edition
+adds, so the next sync has less to resolve.
+
 **A push to `staging` runs the workflow files in the pushed commit.** Sync only from a platform
 commit that carries the repository guards. Before that change is in the platform's `staging`,
 its `staging-deploy.yml` would tag a release candidate here.

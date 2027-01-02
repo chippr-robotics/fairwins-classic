@@ -12,10 +12,10 @@ import { useAddressBook } from '../../hooks/useAddressBook'
 import { useEstateScreeningMany } from '../../hooks/useEstateScreening'
 import { VERDICTS } from '../../lib/screening/verdict'
 import { getNetwork, getSelectableNetworks, getCurrentChainId } from '../../config/networks'
-import { addressKey, listEntries } from '../../lib/addressBook/addressBookStore'
+import { listEntries } from '../../lib/addressBook/addressBookStore'
 import { isVaultAddress } from '../../lib/custody/vaultAddressBook'
 import { loadVaultReferences } from '../../lib/custody/vaultReferences'
-import { bundleNetworkId, isOutsideBundle } from '../../config/bundle'
+import { isOutsideBundle } from '../../config/bundle'
 function IconPlus() {
   return (
     <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="ab-icon">
@@ -52,11 +52,8 @@ export default function AddressBookPanel({ address }) {
     book,
     contacts,
     addContact,
-    updateContact,
     saveContact,
     deleteContact,
-    addAddress,
-    removeAddress,
     findByAddress,
     importBook,
     resolveConflicts,
@@ -116,31 +113,14 @@ export default function AddressBookPanel({ address }) {
 
   const handleSave = useCallback(
     (draft) => {
-      if (editing?.contact && bundleNetworkId() !== null) {
+      if (editing?.contact) {
         saveContact(editing.contact.id, draft)
-      } else if (editing?.contact) {
-        // Edit: update nickname, then reconcile addresses (add new, drop removed).
-        const contact = editing.contact
-        updateContact(contact.id, { nickname: draft.nickname })
-        const existingKeys = new Set(
-          contact.addresses.map((a) => addressKey(a.address, a.chainId)),
-        )
-        const draftKeys = new Set(draft.addresses.map((a) => addressKey(a.address, a.chainId)))
-        draft.addresses.forEach((a) => {
-          if (!existingKeys.has(addressKey(a.address, a.chainId))) {
-            addAddress(contact.id, a)
-          }
-        })
-        contact.addresses.forEach((a) => {
-          const key = addressKey(a.address, a.chainId)
-          if (!draftKeys.has(key)) removeAddress(contact.id, key)
-        })
       } else {
         addContact(draft)
       }
       setEditing(null)
     },
-    [editing, addContact, updateContact, saveContact, addAddress, removeAddress],
+    [editing, addContact, saveContact],
   )
 
   if (!address) {
