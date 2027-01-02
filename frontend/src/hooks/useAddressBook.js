@@ -10,6 +10,7 @@ import {
   loadAddressBook,
   saveAddressBook,
   createEmptyBook,
+  addressKey,
   addContact as addContactPure,
   updateContact as updateContactPure,
   deleteContact as deleteContactPure,
@@ -76,6 +77,30 @@ export function useAddressBook() {
     [book, commit],
   )
 
+  // The edit form's save, as ONE write. Each function above starts from the book of the render it
+  // was made in, so calling three of them in one handler kept only the last: a rename was lost,
+  // and replacing a contact's only address left it with none (backlog B-098). `draft.addresses`
+  // is the whole list the contact should hold.
+  const saveContact = useCallback(
+    (id, draft) => {
+      const rows = book.contacts.find((c) => c.id === id)?.addresses ?? []
+      const key = (a) => addressKey(a.address, a.chainId)
+      const saved = new Set(rows.map(key))
+      const wanted = new Set(draft.addresses.map(key))
+      let next = updateContactPure(book, id, { nickname: draft.nickname })
+      for (const row of rows) {
+        if (!wanted.has(key(row))) next = removeAddressPure(next, id, key(row))
+      }
+      for (const row of draft.addresses) {
+        next = saved.has(key(row))
+          ? updateAddressPure(next, id, key(row), { notes: row.notes })
+          : addAddressPure(next, id, row)
+      }
+      return commit(next)
+    },
+    [book, commit],
+  )
+
   const findByAddress = useCallback((addr, chainId) => findByAddressPure(book, addr, chainId), [book])
   const search = useCallback((query) => searchEntriesPure(book, query), [book])
   const entries = useMemo(() => listEntriesPure(book), [book])
@@ -104,6 +129,7 @@ export function useAddressBook() {
     entries,
     addContact,
     updateContact,
+    saveContact,
     deleteContact,
     addAddress,
     updateAddress,
