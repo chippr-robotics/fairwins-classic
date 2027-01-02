@@ -256,6 +256,16 @@ describe('a key this app holds', () => {
     expect(lying.sent).toEqual([])
   })
 
+  it('has no signer for a client on Mordor, whether or not the chain is named', async () => {
+    await build('classic', 61)
+    const { localKeySigner } = await import('../../lib/chains/localKeySigner')
+    const account = privateKeyToAccount(generatePrivateKey())
+    const mordor = { ...nodeClient('0x3f'), chain: { id: 63, name: 'Ethereum Classic Mordor' } }
+    expect(localKeySigner({ account, client: mordor })).toBeNull()
+    expect(localKeySigner({ account, chainId: 63, client: mordor })).toBeNull()
+    expect(localKeySigner({ account, client: nodeClient('0x3d') })?.address).toBe(account.address)
+  })
+
   it('is not sent a transaction that names Mordor', async () => {
     const node = nodeClient('0x3d')
     await expect((await unlocked(node)).sendTransaction({ to: TO, value: 1n, chainId: 63 })).rejects.toThrow(
@@ -298,9 +308,32 @@ describe('a hardware account', () => {
   it('is not asked for a transaction for Mordor, nor for one with no chain id (replayable)', async () => {
     const { session, signer } = await device({ chainId: 61 })
     const tx = { type: 0, to: TO, value: 1n, nonce: 0, gasLimit: 21000n, gasPrice: 1n }
+    const said = (named) => `signing on chain 61, but the transaction was prepared for ${named}, so nothing has been signed.`
+    await expect(signer.signTransaction({ ...tx, chainId: 63 })).rejects.toThrow(said('chain 63'))
+    await expect(signer.signTransaction(tx)).rejects.toThrow(said('no named chain'))
+    expect(session.signTransaction).not.toHaveBeenCalled()
+  })
+
+  it('bound to no network, is not asked for either, and is told which network the app serves', async () => {
+    const { session, signer } = await device(null)
+    const tx = { type: 0, to: TO, value: 1n, nonce: 0, gasLimit: 21000n, gasPrice: 1n }
     await expect(signer.signTransaction({ ...tx, chainId: 63 })).rejects.toThrow(USE)
     await expect(signer.signTransaction(tx)).rejects.toThrow(UNNAMED)
     expect(session.signTransaction).not.toHaveBeenCalled()
+  })
+
+  // The node named Mordor, not the member: the refusal points at the connection.
+  it('is not asked when the node fills in Mordor, and the refusal names the connection', async () => {
+    const { createPublicClient, custom } = await import('viem')
+    const node = nodeClient('0x3f')
+    const client = createPublicClient({ chain: node.chain, transport: custom(node, { retryCount: 0 }) })
+    const { session, signer } = await device({ chainId: 61, client })
+    await expect(signer.sendTransaction({ to: TO, value: 1n })).rejects.toThrow(
+      /signing on chain 61, but the transaction was prepared for chain 63, so nothing has been signed\. Check the RPC endpoint for chain 61/,
+    )
+    expect(node.request.mock.calls.map(([call]) => call.method)).toEqual(['eth_fillTransaction'])
+    expect(session.signTransaction).not.toHaveBeenCalled()
+    expect(node.sent).toEqual([])
   })
 
   it('is not sent a transaction that names Mordor', async () => {

@@ -56,7 +56,7 @@ import { getAddress } from '../evm/address'
 import { primaryTypeOf } from '../evm/typedData'
 import { getPublicClient } from '../chains/publicClient'
 import { providerLike, waitForReceipt } from '../chains/ethersCompat'
-import { namedNetworkRefusal, otherNetworkRefusal } from '../../config/bundle'
+import { bundleNetworkId, namedNetworkRefusal, otherNetworkRefusal } from '../../config/bundle'
 import { signedNetworkRefusal } from '../network/bundleSigner'
 import { changedField } from '../chains/pinnedFields'
 import { HardwareWalletError, HW_ERROR_CODES } from './errors'
@@ -242,7 +242,8 @@ export class HardwareSigner {
       throw new HardwareWalletError(HW_ERROR_CODES.UNKNOWN, 'This transaction is not from the connected hardware account.')
     }
     const tx = toViemTransaction(fields)
-    assertSignedNetwork(tx.chainId)
+    // Bound to the bundle's own network, the check below refuses every other chain and names the cause.
+    if (this.chainId !== bundleNetworkId()) assertSignedNetwork(tx.chainId)
     // A bound signer signs for its own chain only, and this is asked before the device is. viem's
     // `prepareTransactionRequest` copies the `chainId` of a node's `eth_fillTransaction` answer over
     // the one asked for without comparing them, so a prepared request can name another chain.

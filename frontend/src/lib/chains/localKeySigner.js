@@ -149,14 +149,14 @@ function accountForSend(account, chainId, asked) {
  * @returns {object|null} the ethers duck type, or null when the chain has no RPC route
  */
 export function localKeySigner({ account: key, chainId, client }) {
-  // Spec 128: a single-network bundle builds no signer for another network.
-  if (isOutsideBundle(chainId)) return null
   const publicClient = client ?? getPublicClient(chainId)
   if (!key || !publicClient) return null
   const account = bundleAccount(key)
   const chain = publicClient.chain ?? { id: Number(chainId) }
   // A caller may hand over a client alone; its chain is then the one this signer is for.
   const signingChainId = Number(chainId ?? chain.id)
+  // Spec 128: a single-network bundle builds no signer for another network.
+  if (isOutsideBundle(signingChainId)) return null
 
   /*
    * One wallet client over the SAME transport the reads use, so a populated nonce and the balance
