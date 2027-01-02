@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const zlib = require("node:zlib");
 const { execFileSync } = require("node:child_process");
-const { parseNginxCsp } = require("../../native/nativeCsp.js");
+const { parseNginxCsp, parsePolicy } = require("../../native/nativeCsp.js");
 const { buildEditionPolicy, editionNginxConf } = require("../editionCsp.js");
 const {
   HOST_CONTRACT,
@@ -262,6 +262,21 @@ test("verification applies the same checks to a package", () => {
 
 test("the policy drops the gateway's challenge origin from every directive", () => {
   // Turnstile guards the gateway, and an edition has none.
-  assert.ok(nginxConf.includes("https://challenges.cloudflare.com"), "the premise: the web policy names it");
-  assert.ok(!String(policy).includes("challenges.cloudflare.com"), policy);
+  // Compared source by source, as a browser reads a policy, not as text.
+  const CHALLENGE_HOST = "challenges.cloudflare.com";
+  const hostsOf = (text) =>
+    [...parsePolicy(text).values()]
+      .flatMap((value) => value.split(/\s+/))
+      .filter((source) => /^https?:\/\//.test(source))
+      // Not `new URL`: a policy source may carry a wildcard host or port.
+      .map((source) => source.replace(/^https?:\/\//, "").split(/[/:]/)[0]);
+  assert.ok(
+    hostsOf(parseNginxCsp(nginxConf)).some((host) => host === CHALLENGE_HOST),
+    "the premise: the web policy names it",
+  );
+  assert.deepStrictEqual(
+    hostsOf(policy).filter((host) => host === CHALLENGE_HOST),
+    [],
+    policy,
+  );
 });
