@@ -523,3 +523,9 @@
   font-size: 0.8125rem;
   color: var(--warning-text);
 }
+
+/* The current section's label is body-sized text, so it takes the text teal, not the fill teal
+   (4.06:1 on the row's tint, measured). The shared rail's own rule is unchanged. */
+.node-console .portal-nav-item.active {
+  color: var(--accent-color);
+}

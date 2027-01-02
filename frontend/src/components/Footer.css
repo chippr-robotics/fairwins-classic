@@ -80,8 +80,8 @@
   font-size: 0.75rem;
   line-height: 1.2;
   letter-spacing: 0.01em;
-  color: var(--text-tertiary, var(--text-muted));
-  opacity: 0.75;
+  /* The muted token alone: it clears AA. At 75% opacity it measured 2.97:1 on the page. */
+  color: var(--text-muted);
 }
 
 .app-footer--drawer .app-footer-build {
